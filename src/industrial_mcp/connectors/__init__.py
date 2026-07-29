@@ -1,0 +1,2 @@
+"""Industrial connector adapters."""
+

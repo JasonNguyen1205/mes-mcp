@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "industrial-mcp"
+version = "0.3.0"
+description = "Industrial MCP tool library scaffold for fCoder."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastmcp>=2.14.1",
+    "mcp>=2.0.0",
+    "pydantic>=2.13.4",
+    "pydantic-settings>=2.8.0",
+    "pyyaml>=6.0.3",
+    "structlog>=26.1.0",
+]
+
+[project.scripts]
+fcoder-mcp = "industrial_mcp.__main__:main"
+industrial-mcp = "industrial_mcp.__main__:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
