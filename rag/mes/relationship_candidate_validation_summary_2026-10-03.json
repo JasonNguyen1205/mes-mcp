@@ -1,0 +1,333 @@
+{
+  "generated_on": "2026-10-03",
+  "small_indexed_full_table": {
+    "selected": 741,
+    "queried": 741,
+    "errors": 0,
+    "positive_overlap": 471,
+    "zero_overlap": 270,
+    "method": "Full-table distinct-value overlap for same-name, same-type candidate columns where both objects are <=10,000 estimated rows and both columns are indexed. Read-only; no raw values returned."
+  },
+  "small_semantic_full_table": {
+    "selected": 2071,
+    "queried": 2071,
+    "errors": 0,
+    "positive_overlap": 573,
+    "zero_overlap": 1498,
+    "method": "Full-table distinct-value overlap for same-name, same-type semantic-key columns where both objects have <=10,000 estimated rows. Read-only; no raw values returned."
+  },
+  "small_semantic_categories": {
+    "partial_overlap": 409,
+    "one_side_subset": 158,
+    "zero_overlap": 1498,
+    "exact_value_set_equality": 5,
+    "high_bidirectional_overlap": 1
+  },
+  "large_semantic_bounded_sample": {
+    "candidate_pairs": 785,
+    "unique_endpoints": 73,
+    "sampled_pairs": 785,
+    "endpoint_errors": 0,
+    "positive_overlap": 48,
+    "zero_overlap": 737,
+    "sample_limit_per_endpoint": 100,
+    "method": "Unordered bounded first-100 non-null values per indexed key column; exact in-memory equality; raw values never persisted. This is candidate evidence only.",
+    "rejected_sequence_collision_pairs": 3,
+    "not_promoted_independent_sequence_pairs": 3,
+    "interpretation": "Raw sample overlap counts include sequence-like numeric identifiers. BARCODE_ID pairs with independent trigger/sequence assignments are rejected or explicitly not promoted; see trace_surrogate_key_sequence_map_2026-10-03.json."
+  },
+  "interpretation": "Overlap is candidate evidence only. Numeric BARCODE_ID overlaps across tables with independent trigger/sequence generators are not logical joins; see rejected candidates and sequence map. Low-cardinality DEPARTMENT/LINE_ID/MATERIAL_STATE overlaps are explicitly separated and must not be treated as row keys.",
+  "high_overlap_examples": [
+    {
+      "owner": "TRACE",
+      "table_a": "SAP_OPERATION_LIST",
+      "table_b": "SAP_SHOP_ORDERS",
+      "column": "ORDER_NO",
+      "A_DISTINCT": 661,
+      "B_DISTINCT": 808,
+      "OVERLAP_A": 661,
+      "ratio_a": 1.0,
+      "ratio_b": 0.8181
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "CUSTOMER_VERSION_MASTER_DATA",
+      "table_b": "PACKING_MASTER_LIST",
+      "column": "PART_NO",
+      "A_DISTINCT": 171,
+      "B_DISTINCT": 166,
+      "OVERLAP_A": 156,
+      "ratio_a": 0.9123,
+      "ratio_b": 0.9398
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "SAP_OPERATION_LIST",
+      "table_b": "SAP_SHOP_ORDERS",
+      "column": "PART_NO",
+      "A_DISTINCT": 480,
+      "B_DISTINCT": 525,
+      "OVERLAP_A": 480,
+      "ratio_a": 1.0,
+      "ratio_b": 0.9143
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "DATA_ATE_PRE_POTTING",
+      "table_b": "DATA_HIGH_VOLTAGE",
+      "column": "BARCODE",
+      "sample_distinct_a": 76,
+      "sample_distinct_b": 99,
+      "sample_overlap": 75,
+      "sample_overlap_ratio_a": 0.9868,
+      "sample_overlap_ratio_b": 0.7576
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "DATA_ATE_PRE_POTTING",
+      "table_b": "DATA_LASER_MARKING",
+      "column": "BARCODE",
+      "sample_distinct_a": 76,
+      "sample_distinct_b": 100,
+      "sample_overlap": 74,
+      "sample_overlap_ratio_a": 0.9737,
+      "sample_overlap_ratio_b": 0.74
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "DATA_HIGH_VOLTAGE",
+      "table_b": "DATA_LASER_MARKING",
+      "column": "BARCODE",
+      "sample_distinct_a": 99,
+      "sample_distinct_b": 100,
+      "sample_overlap": 98,
+      "sample_overlap_ratio_a": 0.9899,
+      "sample_overlap_ratio_b": 0.98
+    }
+  ],
+  "rejected_sequence_collision_pairs": 3,
+  "not_promoted_independent_sequence_pairs": 3,
+  "low_cardinality_or_non-key_overlap_examples": [
+    {
+      "owner": "TRACE",
+      "table_a": "MV_PROD_ORDER_MASTER_VIEW",
+      "table_b": "PRODUCTION_PLAN_IFS",
+      "column": "DEPARTMENT",
+      "A_DISTINCT": 9,
+      "B_DISTINCT": 10,
+      "OVERLAP_A": 9,
+      "ratio_a": 1.0,
+      "ratio_b": 0.9
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "IFS_MACH_RUN_FACTOR_SUM",
+      "table_b": "LINE",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 15,
+      "B_DISTINCT": 12,
+      "OVERLAP_A": 12,
+      "ratio_a": 0.8,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "IFS_MACH_RUN_FACTOR_SUM",
+      "table_b": "MV_PROD_ORDER_MASTER_VIEW",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 15,
+      "B_DISTINCT": 14,
+      "OVERLAP_A": 14,
+      "ratio_a": 0.9333,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "IFS_MACH_RUN_FACTOR_SUM",
+      "table_b": "PRODUCTION_PLAN_IFS",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 15,
+      "B_DISTINCT": 15,
+      "OVERLAP_A": 15,
+      "ratio_a": 1.0,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "LINE",
+      "table_b": "PRODUCTION_PLAN_IFS",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 12,
+      "B_DISTINCT": 15,
+      "OVERLAP_A": 12,
+      "ratio_a": 1.0,
+      "ratio_b": 0.8
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "MV_PROD_ORDER_MASTER_VIEW",
+      "table_b": "PRODUCTION_PLAN_IFS",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 14,
+      "B_DISTINCT": 15,
+      "OVERLAP_A": 14,
+      "ratio_a": 1.0,
+      "ratio_b": 0.9333
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "PRODUCTION_PLAN_LINES",
+      "table_b": "SI_PPH",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 4,
+      "B_DISTINCT": 5,
+      "OVERLAP_A": 4,
+      "ratio_a": 1.0,
+      "ratio_b": 0.8
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "PRODUCTION_PLAN_SMT",
+      "table_b": "SI_PPH_SMD",
+      "column": "DEPARTMENT_NO",
+      "A_DISTINCT": 2,
+      "B_DISTINCT": 2,
+      "OVERLAP_A": 2,
+      "ratio_a": 1.0,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "THT_INSTRUCTION",
+      "table_b": "THT_INSTRUCTION_ADJUST",
+      "column": "LINE_ID",
+      "A_DISTINCT": 2,
+      "B_DISTINCT": 2,
+      "OVERLAP_A": 2,
+      "ratio_a": 1.0,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "TRS_PROD_LAYOUT",
+      "table_b": "WIP_CONTROL",
+      "column": "PART_NO",
+      "A_DISTINCT": 1,
+      "B_DISTINCT": 1,
+      "OVERLAP_A": 1,
+      "ratio_a": 1.0,
+      "ratio_b": 1.0
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "PRODUCTION_PLAN_IFS",
+      "table_b": "PRODUCTION_PLAN_SMT",
+      "column": "MATERIAL_STATE",
+      "A_DISTINCT": 1,
+      "B_DISTINCT": 1,
+      "OVERLAP_A": 1,
+      "ratio_a": 1.0,
+      "ratio_b": 1.0
+    }
+  ],
+  "all_small_metadata_full_table": {
+    "candidate_pairs": 5480,
+    "unique_endpoints": 768,
+    "cached_endpoints": 768,
+    "endpoint_errors": 0,
+    "pair_errors": 0,
+    "categories": {
+      "partial_overlap": 1098,
+      "zero_overlap": 2085,
+      "one_empty": 1101,
+      "b_subset_of_a": 394,
+      "both_empty": 113,
+      "exact_value_set_equality": 325,
+      "a_subset_of_b": 362,
+      "high_bidirectional_overlap": 2
+    },
+    "elapsed_seconds": 25.6
+  },
+  "candidate_coverage": {
+    "unique_metadata_candidates": 39090,
+    "full_table_small_pairs": 5480,
+    "bounded_large_pairs_attempted": 33610,
+    "large_pairs_with_comparison": 33588,
+    "large_pairs_endpoint_error": 22,
+    "total_pairs_with_value_evidence": 39068,
+    "total_pairs_not_compared": 22,
+    "coverage_pct": 99.9437,
+    "note": "Small and large scopes are disjoint. Previous 741 indexed, 2,071 semantic and 785 large sample runs are subsets of these comprehensive runs; do not add them."
+  },
+  "all_small_metadata_interpretation": "Among 325 exact value-set equalities, 322 have at most 10 distinct values and are low-cardinality domains; the only three with >10 are MONTHH, WEEK and DEPARTMENT_NO, which are not entity keys. The two high bidirectional overlaps are CUSTOMER_VERSION_MASTER_DATA.PART_NO/PACKING_MASTER_LIST.PART_NO and GSID_PATTERN.PATTERN_ID/GSID_PATTERN_DETAIL.PATTERN_ID; the latter is code-confirmed as a header/detail join. Empty endpoints are non-evidence.",
+  "sequence_collision_rejections": {
+    "sequence_assignments_documented": 28,
+    "rule": "Same-named ID/IDX across independent table-specific sequences is rejected as row identity unless code establishes a separate business relation."
+  },
+  "all_large_metadata_sample_validation": {
+    "candidate_pairs": 33610,
+    "unique_endpoints": 1929,
+    "cached_endpoints": 1928,
+    "endpoint_errors": 1,
+    "pair_errors": 22,
+    "categories": {
+      "zero_overlap_sample": 14295,
+      "positive_overlap_sample": 9780,
+      "one_empty_sample": 2797,
+      "high_bidirectional_sample_overlap": 6654,
+      "both_empty_sample": 62,
+      "endpoint_error": 22
+    },
+    "elapsed_seconds": 121.1
+  },
+  "large_sample_interpretation": {
+    "small_full_table": {
+      "pairs": 5480,
+      "categories": {
+        "partial_overlap": 1098,
+        "zero_overlap": 2085,
+        "one_empty": 1101,
+        "b_subset_of_a": 394,
+        "both_empty": 113,
+        "exact_value_set_equality": 325,
+        "a_subset_of_b": 362,
+        "high_bidirectional_overlap": 2
+      },
+      "exact_sets_low_cardinality": 322,
+      "exact_sets_more_than_10_values": 3,
+      "high_bidirectional": 2
+    },
+    "large_bounded_sample": {
+      "pairs": 33610,
+      "categories": {
+        "zero_overlap_sample": 14295,
+        "positive_overlap_sample": 9780,
+        "one_empty_sample": 2797,
+        "high_bidirectional_sample_overlap": 6654,
+        "both_empty_sample": 62,
+        "endpoint_error": 22
+      },
+      "high_bidirectional_with_at_most_10_distinct_values": 6332,
+      "high_bidirectional_with_more_than_10_distinct_values": 322,
+      "higher_cardinality_columns": [
+        "DAYY",
+        "TIMEE",
+        "MONTHH",
+        "WEEK",
+        "DEPARTMENT_NO",
+        "SHIFT_ID",
+        "WORK_CENTER_DESCRIPTION",
+        "WORK_CENTER_NO"
+      ],
+      "interpretation": "Most high overlaps are low-cardinality fields. The higher-cardinality matches are mostly date/time buckets; work-center overlaps are separately verified against SAP_WORK_CENTER. Large samples alone did not promote new relationships."
+    },
+    "large_sample_error": [
+      {
+        "owner": "TRACE",
+        "table": "FINAL_RESULT_OF_FG",
+        "column": "REMARK",
+        "error": "DPY-4024: call timeout of 15000 ms exceeded"
+      }
+    ]
+  }
+}

@@ -1,0 +1,206 @@
+{
+  "generated_on": "2026-10-03",
+  "evidence": "Live DBMS_METADATA.GET_DDL for enabled BEFORE INSERT triggers. When target ID is NULL, each trigger obtains NEXTVAL from its own sequence. These are independent surrogate-key generators, not cross-table foreign keys.",
+  "mappings": [
+    {
+      "table": "TRACE.BARCODE",
+      "column": "BARCODE_ID",
+      "trigger": "BARCODE_TRG",
+      "sequence": "BARCODE_SEQ"
+    },
+    {
+      "table": "TRACE.FINISHED_GOOD_TR",
+      "column": "BARCODE_ID",
+      "trigger": "FINISHED_GOOD_TR_TRG",
+      "sequence": "FINISHED_GOOD_TR_SEQ"
+    },
+    {
+      "table": "TRACE.SEMI_GOOD_SMD",
+      "column": "BARCODE_ID",
+      "trigger": "SEMI_GOOD_SMD_TRG",
+      "sequence": "SEMI_GOOD_SMD_SEQ"
+    },
+    {
+      "table": "TRACE.FINISHED_GOOD_PS",
+      "column": "BARCODE_ID",
+      "trigger": "FINISHED_GOOD_PS_TRG",
+      "sequence": "FINISHED_GOOD_PS_SEQ"
+    },
+    {
+      "table": "TRACE.LINK_BARCODE_HOUSING",
+      "column": "BARCODE_ID",
+      "trigger": "LINK_BARCODE_HOUSING_TRG",
+      "sequence": "LINK_BARCODE_HOUSING_SEQ"
+    },
+    {
+      "table": "TRACE.LINK_BARCODE_PANEL",
+      "column": "PANEL_ID",
+      "trigger": "LINK_BARCODE_PANEL_TRG",
+      "sequence": "LINK_BARCODE_PANEL_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_LINK_CHILDREN_BOARD",
+      "column": "IDX",
+      "trigger": "DATA_LINK_CHILDREN_BOARD_TRG",
+      "sequence": "DATA_LINK_CHILDREN_BOARD_SEQ"
+    },
+    {
+      "table": "TRACE.GSID_SERIAL_ID",
+      "column": "SERIAL_ID",
+      "trigger": "GSID_SERIAL_ID_TRG",
+      "sequence": "GSID_SERIAL_ID_SEQ"
+    },
+    {
+      "table": "TRACE.STIHL_SERIAL_NUMBER",
+      "column": "BARCODE",
+      "trigger": "STIHL_SERIAL_NUMBER_TRG",
+      "sequence": "STIHL_SERIAL_NUMBER_SEQ"
+    },
+    {
+      "table": "TRACE.STIHL_TRANSFER_STATE",
+      "column": "IDX",
+      "trigger": "STIHL_TRANSFER_STATE_TRG",
+      "sequence": "STIHL_TRANSFER_STATE_SEQ"
+    },
+    {
+      "table": "TRACE.LINK_BARCODE_PANEL_BACKUP",
+      "column": "PANEL_ID",
+      "trigger": "LINK_BARCODE_PANEL_BACKUP_TRG",
+      "sequence": "LINK_BARCODE_PANEL_SEQ",
+      "note": "Shares sequence generator with LINK_BARCODE_PANEL.PANEL_ID; this does not by itself prove row identity or backup-copy semantics."
+    },
+    {
+      "table": "TRACE.CERTIFY",
+      "column": "IDX",
+      "trigger": "CERTIFY_TRG",
+      "sequence": "CERTIFY_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_CABLE_DIMENSION_CHECK",
+      "column": "IDX",
+      "trigger": "DATA_CABLE_DIMENSION_CHECK_TRG",
+      "sequence": "DATA_CABLE_DIMENSION_CHECK_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_EFFICIENCY",
+      "column": "IDX",
+      "trigger": "DATA_EFFICIENCY_TRG",
+      "sequence": "DATA_EFFICIENCY_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_FINAL_TEST_TRANSFORMER",
+      "column": "IDX",
+      "trigger": "DATA_FINAL_TEST_TRANSFORMER_T",
+      "sequence": "DATA_FINAL_TEST_TRANSFORMER_S"
+    },
+    {
+      "table": "TRACE.DATA_IC_UPLOADED_MEMORY",
+      "column": "IDX",
+      "trigger": "DATA_IC_UPLOADED_MEMORY_TRG",
+      "sequence": "DATA_IC_UPLOADED_MEMORY_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_MI",
+      "column": "IDX",
+      "trigger": "DATA_MI_TRG",
+      "sequence": "DATA_MI_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_PRE_ATS_1",
+      "column": "IDX",
+      "trigger": "DATA_PRE_ATS_1_TRG",
+      "sequence": "DATA_PRE_ATS_1_SEQ"
+    },
+    {
+      "table": "TRACE.DATA_VACUUM_TEST",
+      "column": "IDX",
+      "trigger": "DATA_VACUUM_TEST_TRG",
+      "sequence": "DATA_VACUUM_TEST_SEQ"
+    },
+    {
+      "table": "TRACE.GSID_SN_TRANSFER_LOG",
+      "column": "ID",
+      "trigger": "GSID_SN_TRANSFER_TRG",
+      "sequence": "GSID_SN_TRANSFER_SEQ"
+    },
+    {
+      "table": "TRACE.NG_CODE",
+      "column": "IDX",
+      "trigger": "NG_CODE_TRG",
+      "sequence": "NG_CODE_SEQ"
+    },
+    {
+      "table": "TRACE.SI_DEPARTMENT",
+      "column": "ID",
+      "trigger": "SI_DEPARTMENT_TRG",
+      "sequence": "SI_DEPARTMENT_SEQ"
+    },
+    {
+      "table": "TRACE.SI_FAMILY",
+      "column": "ID",
+      "trigger": "SI_FAMILY_TRG",
+      "sequence": "SI_FAMILY_SEQ"
+    },
+    {
+      "table": "TRACE.SI_MANUF_TOOL_TYPE",
+      "column": "ID",
+      "trigger": "SI_MANUF_TOOL_TYPE_TRG",
+      "sequence": "SI_MANUF_TOOL_TYPE_SEQ"
+    },
+    {
+      "table": "TRACE.SI_PPH_SMD",
+      "column": "ID",
+      "trigger": "SI_PPH_SMD_TRG",
+      "sequence": "SI_PPH_SMD_SEQ"
+    },
+    {
+      "table": "TRACE.SI_PRODUCT",
+      "column": "ID",
+      "trigger": "SI_PRODUCT_TRG",
+      "sequence": "SI_PRODUCT_SEQ"
+    },
+    {
+      "table": "TRACE.SI_STATION",
+      "column": "ID",
+      "trigger": "SI_STATION_TRG",
+      "sequence": "SI_STATION_SEQ"
+    },
+    {
+      "table": "TRACE.TARGET_FPY",
+      "column": "IDX",
+      "trigger": "TARGET_FPY_TRG",
+      "sequence": "TARGET_FPY_SEQ"
+    }
+  ],
+  "independent_sequence_collision_domains": [
+    {
+      "column": "IDX",
+      "tables": [
+        "CERTIFY",
+        "DATA_CABLE_DIMENSION_CHECK",
+        "DATA_EFFICIENCY",
+        "DATA_FINAL_TEST_TRANSFORMER",
+        "DATA_IC_UPLOADED_MEMORY",
+        "DATA_MI",
+        "DATA_PRE_ATS_1",
+        "DATA_VACUUM_TEST",
+        "NG_CODE",
+        "TARGET_FPY"
+      ],
+      "interpretation": "Each listed trigger uses its own sequence; same-named IDX overlaps across these tables are not row identity."
+    },
+    {
+      "column": "ID",
+      "tables": [
+        "GSID_SN_TRANSFER_LOG",
+        "SI_DEPARTMENT",
+        "SI_FAMILY",
+        "SI_MANUF_TOOL_TYPE",
+        "SI_PPH_SMD",
+        "SI_PRODUCT",
+        "SI_STATION"
+      ],
+      "interpretation": "Each listed trigger uses its own sequence; same-named ID overlaps across these tables are not row identity."
+    }
+  ]
+}

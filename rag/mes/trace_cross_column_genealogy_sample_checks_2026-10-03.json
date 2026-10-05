@@ -1,0 +1,195 @@
+{
+  "generated_on": "2026-10-03",
+  "method": "Read-only bounded probes over first 1,000 non-null source rows (unordered, not random or temporal). Only aggregate counts persisted; no identifier values persisted. Sample evidence only.",
+  "checks": [
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL.PCB_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 1000,
+      "distinct_source_values": 1000,
+      "matched_rows": 1000,
+      "same_ORDER_NO_rows": 1000,
+      "same_PART_NO_rows": 1000,
+      "status": "STRONG_SAMPLE_MAPPING_CANDIDATE",
+      "interpretation": "All sampled PCB_BARCODE values exist as BARCODE.BARCODE and agree on ORDER_NO and PART_NO. Not full-table verified."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL.PANEL_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL.PANEL_BARCODE2",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL.PCB_BARCODE",
+      "target": "TRACE.MES_INTERNAL_UID.INTERNAL_UID",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "The PCB barcode did not match INTERNAL_UID in this first-row sample; this does not disprove the administrator-confirmed station semantics or other mapping paths."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.BARCODE_ID",
+      "target": "TRACE.BARCODE.BARCODE_ID",
+      "sample_rows": 1000,
+      "distinct_source_values": 1000,
+      "matched_rows": 946,
+      "same_ORDER_NO_rows": 0,
+      "same_PART_NO_rows": 9,
+      "order_diff_rows_among_matches": 946,
+      "part_diff_rows_among_matches": 937,
+      "status": "REJECTED_AS_SHARED_KEY_SEQUENCE_COLLISION",
+      "interpretation": "The housing trigger assigns BARCODE_ID from LINK_BARCODE_HOUSING_SEQ, while BARCODE.BARCODE_ID comes from BARCODE_SEQ. The 946/1,000 numeric overlaps are not a valid row key; order matches were 0 and part matches 9. Do not join these tables on BARCODE_ID."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.FRIWO_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.CUSTOMER_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.FRIWO_BARCODE",
+      "target": "TRACE.MES_INTERNAL_UID.INTERNAL_UID",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.CUSTOMER_BARCODE",
+      "target": "TRACE.MES_INTERNAL_UID.CUSTOMER_UID",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.MES_INTERNAL_UID.EXTERNAL_UID",
+      "target": "TRACE.GSID_SERIAL_ID.SERIAL_ID",
+      "sample_rows": 1000,
+      "matched_rows": 100,
+      "same_ORDER_NO_FA_rows": 100,
+      "same_PART_NO_FA_rows": 100,
+      "status": "STRONG_SAMPLE_CANDIDATE",
+      "interpretation": "All 100 matched external UIDs also agree on MES_INTERNAL_UID.ORDER_NO_FA and PART_NO_FA with GSID order/part. This is consistent with a generated external/customer serial mapping, but remains sample-only."
+    },
+    {
+      "source": "TRACE.MES_INTERNAL_UID.INTERNAL_UID",
+      "target": "TRACE.GSID_SERIAL_ID.SERIAL_ID",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.MES_INTERNAL_UID.CUSTOMER_UID",
+      "target": "TRACE.GSID_SERIAL_ID.SERIAL_ID",
+      "sample_rows": 1000,
+      "matched_rows": 0,
+      "status": "NO_OVERLAP_IN_BOUNDED_SAMPLE",
+      "interpretation": "No conclusion about full-table relation."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.FRIWO_BARCODE / CUSTOMER_BARCODE",
+      "target": "TRACE.MES_INTERNAL_UID.EXTERNAL_UID",
+      "status": "QUERY_TIMEOUT_NO_RESULT",
+      "error": "DPY-4024 call timeout after 60 seconds",
+      "interpretation": "The bounded probe could not complete; no relationship conclusion."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL.PCB_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 5000,
+      "distinct_source_values": 5000,
+      "matched_rows": 5000,
+      "same_ORDER_NO_rows": 5000,
+      "same_PART_NO_rows": 5000,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003, capped at 5,000 non-null rows",
+      "status": "STRONG_BLOCK_SAMPLE_MAPPING_CANDIDATE",
+      "interpretation": "A block sample across the large table reproduced 100% barcode/order/part matches. Still not full-table verified; full join timed out."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.FRIWO_BARCODE",
+      "target": "TRACE.BARCODE.BARCODE",
+      "sample_rows": 5000,
+      "matched_rows": 0,
+      "same_ORDER_NO_rows": 0,
+      "same_PART_NO_rows": 0,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003, capped at 5,000 non-null rows",
+      "status": "NO_OVERLAP_IN_BLOCK_SAMPLE",
+      "interpretation": "The code-defined supplier-link path says FRIWO_BARCODE is generated internal code, but this current table sample did not map to BARCODE.BARCODE. The path may be limited to a different population/lifecycle; do not assume all current rows follow it."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.CUSTOMER_BARCODE",
+      "target": "TRACE.GSID_SERIAL_ID.SERIAL_ID",
+      "sample_rows": 5000,
+      "matched_rows": 0,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003, capped at 5,000 non-null rows",
+      "status": "NO_OVERLAP_IN_BLOCK_SAMPLE",
+      "interpretation": "The code-defined supplier-link path uses a GSID serial, but this current table sample did not map to GSID_SERIAL_ID.SERIAL_ID. Code path exists; current row mapping remains unresolved."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_PANEL_BACKUP.PCB_BARCODE",
+      "target": "TRACE.LINK_BARCODE_PANEL.PCB_BARCODE",
+      "sample_rows": 100,
+      "matched_rows": 100,
+      "same_PANEL_ID_rows": 0,
+      "same_PANEL_BARCODE_and_PANEL_BARCODE2_rows": 22,
+      "method": "First 100 non-null backup rows; target lookup by indexed PCB_BARCODE; no raw values persisted",
+      "status": "SAMPLE_OVERLAP_NOT_ROW_COPY",
+      "interpretation": "All sampled backup PCB barcodes exist in current panel links, but none shared PANEL_ID and only 22 shared both panel barcode fields. This suggests shared PCB identity with potentially different panel-link versions; backup lifecycle is not established."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.FRIWO_BARCODE",
+      "target": "TRACE.FINISHED_GOOD_PS.INTERNAL_BARCODE",
+      "sample_rows": 5000,
+      "matched_rows": 4960,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003, 5,000 housing rows; indexed target lookup",
+      "status": "STRONG_BLOCK_SAMPLE_MAPPING_CANDIDATE",
+      "interpretation": "4,960 sampled internal/Friwo barcodes exist in FINISHED_GOOD_PS.INTERNAL_BARCODE."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.CUSTOMER_BARCODE",
+      "target": "TRACE.FINISHED_GOOD_PS.BARCODE",
+      "sample_rows": 5000,
+      "matched_rows": 4954,
+      "same_FG_row_with_FRIWO_and_customer": 4954,
+      "same_ORDER_NO_rows": 2230,
+      "same_PART_NO_rows": 4954,
+      "FG_ORDER_NO_null_rows_among_pair_matches": 2724,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003, 5,000 housing rows; indexed target lookups",
+      "status": "STRONG_BLOCK_SAMPLE_MAPPING_CANDIDATE_WITH_ORDER_NULLS",
+      "interpretation": "4,954 rows matched both FRIWO→INTERNAL_BARCODE and CUSTOMER→BARCODE on the same FINISHED_GOOD_PS row. All 4,954 had matching PART_NO; only 2,230 had matching ORDER_NO because 2,724 matched FG rows had ORDER_NO NULL. This is strong sample evidence, not full-table verification."
+    },
+    {
+      "source": "TRACE.LINK_BARCODE_HOUSING.CUSTOMER_BARCODE",
+      "target": "TRACE.FINISHED_GOOD_PS.SERIAL_NUMBER",
+      "sample_rows": 5000,
+      "matched_rows": 0,
+      "method": "SAMPLE BLOCK (0.1%) SEED 20261003",
+      "status": "NO_OVERLAP_IN_BLOCK_SAMPLE",
+      "interpretation": "No direct customer barcode to serial_number matches in this sample."
+    }
+  ],
+  "sequence_key_caution": "Independent trigger/sequence assignments are recorded in trace_surrogate_key_sequence_map_2026-10-03.json. Numeric ID overlap across these tables is not relational evidence.",
+  "sample_method_note": "First-1,000-row samples are unordered and potentially biased; block samples improve coverage but remain samples. A timeout or zero sample overlap is not proof of absence. Targeted backup probe used first 100 rows because the block sample returned no rows."
+}

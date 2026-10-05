@@ -1,0 +1,51 @@
+digraph MES_Data_Relationships {
+ graph [rankdir=LR, label="TRACE + LINECONTROL data relationships | 2026-10-03", labelloc=t, fontsize=18];
+ node [shape=box, style="rounded", fontsize=10];
+ edge [fontsize=8];
+ subgraph cluster_legend { label="Evidence class"; color=gray;
+  V [label="Verified mapping",shape=note]; P [label="Verified partial",shape=note]; C [label="Code-confirmed lifecycle",shape=note]; S [label="Sample-only",shape=note]; H [label="Candidate only",shape=note];
+  V -> P [style=solid]; P -> C [style=dashed]; C -> S [style=bold]; S -> H [style=dotted];
+ }
+ "TRACE.LINK_ORDER_PCB" -> "TRACE.LINKED_ORDER_NO" [label="ORDER_NO = ORDER_NO",style=dashed,color="#b7791f"];
+ "TRACE.LINK_ORDER_PCB" -> "TRACE.LINKED_ORDER_NO" [label="CHILD_ORDER_NO = LINKED_ORDER_NO",style=dashed,color="#b7791f"];
+ "TRACE.SAP_OPERATION_LIST" -> "TRACE.SAP_SHOP_ORDERS" [label="ORDER_NO = ORDER_NO",style=solid,color="#2f6f4e"];
+ "TRACE.FINISHED_GOOD_TR" -> "TRACE.BARCODE" [label="BARCODE = BARCODE",style=dashed,color="#b7791f"];
+ "TRACE.DATA_MI" -> "TRACE.DATA_ICT" [label="BARCODE = BARCODE",style=solid,color="#2f6f4e"];
+ "TRACE.DATA_MI" -> "TRACE.DATA_ATS" [label="BARCODE = BARCODE",style=dashed,color="#b7791f"];
+ "TRACE.MV_FINISHED_GOOD_PS" -> "TRACE.MODEL_PROPERTIES" [label="PART_NO = PART_NO",style=solid,color="#2f6f4e"];
+ "TRACE.TARGET_FPY" -> "TRACE.MODEL_PROPERTIES" [label="PART_NO = PART_NO",style=solid,color="#2f6f4e"];
+ "TRACE.PACKING_MASTER_LIST" -> "TRACE.MODEL_PROPERTIES" [label="PART_NO = PART_NO",style=solid,color="#2f6f4e"];
+ "TRACE.CUSTOMER_VERSION_MASTER_DATA" -> "TRACE.MODEL_PROPERTIES" [label="PART_NO = PART_NO",style=solid,color="#2f6f4e"];
+ "TRACE.SAFETY_QUANTITY_SMD" -> "TRACE.MODEL_PROPERTIES" [label="PART_NO = PART_NO",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_LINES" -> "TRACE.LINE" [label="LINE_ID = LINE_ID",style=dashed,color="#b7791f"];
+ "TRACE.PRODUCTION_PLAN_SMT" -> "TRACE.PRODUCTION_PLAN_IFS" [label="ORDER_NO+PART_NO = ORDER_NO+PART_NO",style=solid,color="#2f6f4e"];
+ "LINECONTROL.LINE_EVENTS" -> "TRACE.LINE" [label="LINE_ID = LINE_ID",style=dashed,color="#b7791f"];
+ "LINECONTROL.LINE_EVENTS" -> "LINECONTROL.LINE_STATE" [label="STATE_ID = ID",style=solid,color="#2f6f4e"];
+ "LINECONTROL.LINE_LAST_STATE" -> "LINECONTROL.MV_PRD_LAYOUT_STATUS" [label="ORDER_NO = ORDER_NO",style=dashed,color="#b7791f"];
+ "LINECONTROL.LINE_LAST_STATE" -> "LINECONTROL.MV_PRD_LAYOUT_STATUS" [label="PART_NO = PART_NO",style=dashed,color="#b7791f"];
+ "LINECONTROL.LINE_LAST_STATE" -> "TRACE.LINE" [label="LINE = LINE_DESCRIPTION",style=solid,color="#2f6f4e"];
+ "LINECONTROL.LINE_LAST_STATE" -> "LINECONTROL.MATERIAL_TRANSFER" [label="ORDER_NO = ORDER_NO",style=dashed,color="#b7791f"];
+ "TRACE.WORKER_SKILL" -> "TRACE.SKILL" [label="SKILL_NO2 = SKILL_NO2",style=solid,color="#2f6f4e"];
+ "TRACE.GSID_PATTERN_DETAIL" -> "TRACE.GSID_PATTERN" [label="PATTERN_ID = PATTERN_ID",style=dashed,color="#b7791f"];
+ "TRACE.MENU_PERMISSION" -> "TRACE.MENU_OF_APPLICATION" [label="MENU_ID = MENU_ID",style=dashed,color="#b7791f"];
+ "TRACE.PRODUCTION_PLAN_IFS" -> "TRACE.SAP_OPERATION_LIST" [label="AUFNR = AUFNR",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_IFS" -> "TRACE.SAP_OPERATION_LIST" [label="AUFPL = AUFPL",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_IFS" -> "TRACE.SAP_SHOP_ORDERS" [label="AUFNR = AUFNR",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_IFS" -> "TRACE.SAP_SHOP_ORDERS" [label="AUFPL = AUFPL",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_IFS" -> "TRACE.SAP_WORK_CENTER" [label="WORK_CENTER_NO = WORK_CENTER_NO",style=solid,color="#2f6f4e"];
+ "TRACE.MV_PROD_ORDER_MASTER_VIEW" -> "TRACE.SAP_WORK_CENTER" [label="WORK_CENTER_NO = WORK_CENTER_NO",style=solid,color="#2f6f4e"];
+ "TRACE.PRODUCTION_PLAN_DWH_HISTORY" -> "TRACE.SAP_WORK_CENTER" [label="WORK_CENTER_NO = WORK_CENTER_NO",style=dashed,color="#b7791f"];
+ "LINECONTROL.TO_CHAR(LINE_EVENTS" -> "LINECONTROL.SHOP_ORDER_HISTORY" [label="ORDER_ID) = ORDER_NO",style=dashed,color="#b7791f"];
+ "TRACE.LEAD_BARCODE" -> "TRACE.LEAD_BARCODE_PRINTING" [label="LEAD_BARCODE candidate",style=dotted,color=gray,constraint=false];
+ "TRACE.SI_PROGRAMS_ASM" -> "TRACE.SI_PROGRAMS_AVAILABLE" [label="SI_PROGRAMS_ASM candidate",style=dotted,color=gray,constraint=false];
+ "TRACE.MASTER_PRODUCTION_SCHEDULE" -> "TRACE.PRODUCTION_PLAN_IFS" [label="MASTER_PRODUCTION_SCHEDULE candidate",style=dotted,color=gray,constraint=false];
+ "TRACE.MV_PROD_ORDER_MASTER_VIEW" -> "TRACE.PRODUCTION_PLAN_IFS" [label="MV_PROD_ORDER_MASTER_VIEW candidate",style=dotted,color=gray,constraint=false];
+ "TRACE.SI_PPH" -> "TRACE.TEMP_PPH" [label="SI_PPH candidate",style=dotted,color=gray,constraint=false];
+ "TRACE.FINISHED_GOOD_PS" -> "TRACE.FINISHED_GOOD_PS_HISTORY" [label="copied before delete",style=bold,color="#356aa0"];
+ "TRACE.LINK_BARCODE_HOUSING" -> "TRACE.LINK_BARCODE_HOUSING_HISTORY" [label="copied before unlink/change",style=bold,color="#356aa0"];
+ "TRACE.LINK_BARCODE_PANEL_BACKUP" -> "TRACE.LINK_BARCODE_PANEL" [label="PCB_BARCODE sample overlap",style=dotted,color="#777777",constraint=false];
+ "TRACE.LINK_BARCODE_HOUSING" -> "TRACE.FINISHED_GOOD_PS" [label="housing barcode sample mapping",style=dotted,color="#777777",constraint=false];
+ "TRACE.DATA_ATE_PRE_POTTING" -> "TRACE.DATA_HIGH_VOLTAGE" [label="BARCODE block-sample overlap",style=dotted,color="#777777",constraint=false];
+ "TRACE.DATA_HIGH_VOLTAGE" -> "TRACE.DATA_LASER_MARKING" [label="BARCODE block-sample overlap",style=dotted,color="#777777",constraint=false];
+ // Candidate and sample-only edges are not asserted as full-table joins.
+}

@@ -1,0 +1,2284 @@
+{
+  "generated_on": "2026-10-03",
+  "scope": "TRACE and LINECONTROL enabled/disabled trigger dependencies on sequences, excluding APEX workspace objects",
+  "trigger_sequence_rows": 126,
+  "distinct_tables": 126,
+  "distinct_sequences": 125,
+  "unparsed_column_assignments": 0,
+  "entries": [
+    {
+      "owner": "LINECONTROL",
+      "table_name": "LINE_COMMENTS",
+      "trigger_name": "LINE_COMMENTS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "LINE_COMMENTS_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINE_COMMENTS_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "LINE_EVENTS",
+      "trigger_name": "LINE_EVENTS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "LINE_EVENTS_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID",
+        "LINE_ID",
+        "ORDER_ID",
+        "STATE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINE_EVENTS_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "LINE_STATE",
+      "trigger_name": "LINE_STATE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "LINE_STATE_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINE_STATE_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "PROD_LINE_LAYOUT",
+      "trigger_name": "PROD_LINE_LAYOUT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "PROD_LINE_LAYOUT_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "PROD_LINE_LAYOUT_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "PROD_LINE_LAYOUT_BACKUP",
+      "trigger_name": "PROD_LINE_LAYOUT_BACKUP_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "PROD_LINE_LAYOUT_BACKUP_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "PROD_LINE_LAYOUT_BACKUP_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "SKILL_EVENTS",
+      "trigger_name": "SKILL_EVENTS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "SKILL_EVENTS_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SKILL_EVENTS_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "SKILL_LAYOUT",
+      "trigger_name": "SKILL_LAYOUT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "SKILL_LAYOUT_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SKILL_LAYOUT_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "SKILL_LIST",
+      "trigger_name": "SKILL_LIST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "SKILL_LIST_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SKILL_LIST_SEQ"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "table_name": "SKILL_MATRIX",
+      "trigger_name": "SKILL_MATRIX_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "LINECONTROL",
+      "sequence_name": "SKILL_MATRIX_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SKILL_MATRIX_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ACCOUNT",
+      "trigger_name": "ACCOUNT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ACCOUNT_SEQ",
+      "sequence_assigned_columns": [
+        "USER_ID"
+      ],
+      "new_columns_referenced": [
+        "USER_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ACCOUNT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "AREA",
+      "trigger_name": "AREA_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "AREA_SEQ",
+      "sequence_assigned_columns": [
+        "AREA_ID"
+      ],
+      "new_columns_referenced": [
+        "AREA_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "AREA_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ATE_HEADER_REVISION",
+      "trigger_name": "ATE_HEADER_REVISION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ATE_HEADER_REVISION_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ATE_HEADER_REVISION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "BARCODE",
+      "trigger_name": "BARCODE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "BARCODE_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE",
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "BARCODE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "BARCODE_CABLE",
+      "trigger_name": "BARCODE_CABLE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "BARCODE_CABLE_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE",
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "BARCODE_CABLE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "CERTIFY",
+      "trigger_name": "CERTIFY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "CERTIFY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "CERTIFY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_AOI",
+      "trigger_name": "DATA_AOI_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_AOI_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_AOI_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_AOI_REWORK",
+      "trigger_name": "DATA_AOI_REWORK",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_AOI_REWORK_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_AOI_REWORK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_ATE",
+      "trigger_name": "DATA_ATE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_ATE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_ATE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_ATE_PRE_POTTING",
+      "trigger_name": "DATA_ATE_PRE_POTTING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_ATE_PRE_POTTING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_ATE_PRE_POTTING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_ATS",
+      "trigger_name": "DATA_ATS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_ATS_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_ATS_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_BURN_STATION",
+      "trigger_name": "DATA_BURN_STATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_BURN_STATION_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_BURN_STATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_BUS_SIGNAL",
+      "trigger_name": "DATA_BUS_SIGNAL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_BUS_SIGNAL_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_BUS_SIGNAL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_CABLE_DIMENSION_CHECK",
+      "trigger_name": "DATA_CABLE_DIMENSION_CHECK_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_CABLE_DIMENSION_CHECK_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_CABLE_DIMENSION_CHECK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_CHECK_CABLE",
+      "trigger_name": "DATA_CHECK_CABLE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_CHECK_CABLE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_CHECK_CABLE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_CHECK_LED",
+      "trigger_name": "DATA_CHECK_LED_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_CHECK_LED_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_CHECK_LED_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_CUSTOMER_REPORT",
+      "trigger_name": "BOSCH_REPORT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "BOSCH_REPORT_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "BOSCH_REPORT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_EFFICIENCY",
+      "trigger_name": "DATA_EFFICIENCY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_EFFICIENCY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_EFFICIENCY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FAN_TEST",
+      "trigger_name": "DATA_FAN_TEST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FAN_TEST_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FAN_TEST_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST",
+      "trigger_name": "DATA_FINAL_TEST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST_1",
+      "trigger_name": "DATA_FINAL_TEST_1_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_1_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_1_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST_2",
+      "trigger_name": "DATA_FINAL_TEST_2_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_2_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_2_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST_3",
+      "trigger_name": "DATA_FINAL_TEST_3_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_3_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_3_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST_4",
+      "trigger_name": "DATA_FINAL_TEST_4_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_4_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_4_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FINAL_TEST_TRANSFORMER",
+      "trigger_name": "DATA_FINAL_TEST_TRANSFORMER_T",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FINAL_TEST_TRANSFORMER_S",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FINAL_TEST_TRANSFORMER_S"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FREQUENCY",
+      "trigger_name": "DATA_FREQUENCY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FREQUENCY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FREQUENCY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_FUNCTION_TEST",
+      "trigger_name": "DATA_FUNCTION_TEST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_FUNCTION_TEST_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_FUNCTION_TEST_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_HIGH_VOLTAGE",
+      "trigger_name": "DATA_HIGH_VOLTAGE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_HIGH_VOLTAGE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_HIGH_VOLTAGE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_ICT",
+      "trigger_name": "DATA_ICT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_ICT_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_ICT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_IC_UPLOADED_MEMORY",
+      "trigger_name": "DATA_IC_UPLOADED_MEMORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_IC_UPLOADED_MEMORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_IC_UPLOADED_MEMORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_LASER_MARKING",
+      "trigger_name": "DATA_LASER_MARKING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_LASER_MARKING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_LASER_MARKING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_LASER_TRIMMING",
+      "trigger_name": "DATA_LASER_TRIMMING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_LASER_TRIMMING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_LASER_TRIMMING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_LEAKAGE_CURRENT",
+      "trigger_name": "DATA_LEAKAGE_CURRENT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_LEAKAGE_CURRENT_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_LEAKAGE_CURRENT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_LINK_CHILDREN_BOARD",
+      "trigger_name": "DATA_LINK_CHILDREN_BOARD_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_LINK_CHILDREN_BOARD_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_LINK_CHILDREN_BOARD_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_MI",
+      "trigger_name": "DATA_MI_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_MI_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_MI_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_PCBA_HEIGHT_CHECK",
+      "trigger_name": "DATA_PCBA_HEIGHT_CHECK_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_PCBA_HEIGHT_CHECK_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_PCBA_HEIGHT_CHECK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_PIN_CHECK",
+      "trigger_name": "DATA_BIN_CHECK_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_BIN_CHECK_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_BIN_CHECK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_POTTING",
+      "trigger_name": "DATA_POTTING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_POTTING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_POTTING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_PRE_ATS_1",
+      "trigger_name": "DATA_PRE_ATS_1_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_PRE_ATS_1_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_PRE_ATS_1_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_REWORK",
+      "trigger_name": "DATA_REWORK_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_REWORK_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_REWORK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_SCREWING",
+      "trigger_name": "DATA_SCREWING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_SCREWING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_SCREWING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_SMD",
+      "trigger_name": "DATA_SMD_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_SMD_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_SMD_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_THT",
+      "trigger_name": "DATA_THT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_THT_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_THT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_UPLOADED_MEMORY",
+      "trigger_name": "DATA_UPLOADED_MEMORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_UPLOADED_MEMORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_UPLOADED_MEMORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_VACUUM_TEST",
+      "trigger_name": "DATA_VACUUM_TEST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_VACUUM_TEST_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_VACUUM_TEST_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_VARNISH",
+      "trigger_name": "DATA_VARNISH_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_VARNISH_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_VARNISH_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_VISUAL_INSPECTION",
+      "trigger_name": "DATA_VISUAL_INSPECTION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_VISUAL_INSPECTION_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_VISUAL_INSPECTION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DATA_WELDING",
+      "trigger_name": "DATA_WELDING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DATA_WELDING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DATA_WELDING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DENSITY_OF_MATERIAL",
+      "trigger_name": "DENSITY_OF_MATERIAL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DENSITY_OF_MATERIAL_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DENSITY_OF_MATERIAL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DEPARTMENT_RELATING",
+      "trigger_name": "DEPARTMENT_RELATING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DEPARTMENT_RELATING_SEQ",
+      "sequence_assigned_columns": [
+        "DEPARTMENT_ID"
+      ],
+      "new_columns_referenced": [
+        "DEPARTMENT_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DEPARTMENT_RELATING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "DOWNTIME_CODE",
+      "trigger_name": "DOWNTIME_CODE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "DOWNTIME_CODE_SEQ",
+      "sequence_assigned_columns": [
+        "DOWNTIME_ID"
+      ],
+      "new_columns_referenced": [
+        "DOWNTIME_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "DOWNTIME_CODE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "EFFICIENCY_OPERATOR",
+      "trigger_name": "EFFICIENCY_OPERATOR_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "EFFICIENCY_OPERATOR_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "EFFICIENCY_OPERATOR_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "FINAL_RESULT_OF_FG",
+      "trigger_name": "FINAL_RESULT_OF_FG_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "FINAL_RESULT_OF_FG_SEQ",
+      "sequence_assigned_columns": [
+        "FINAL_RESULT_ID"
+      ],
+      "new_columns_referenced": [
+        "FINAL_RESULT_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "FINAL_RESULT_OF_FG_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "FINISHED_GOOD_PS",
+      "trigger_name": "FINISHED_GOOD_PS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "FINISHED_GOOD_PS_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "FINISHED_GOOD_PS_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "FINISHED_GOOD_TR",
+      "trigger_name": "FINISHED_GOOD_TR_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "FINISHED_GOOD_TR_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "FINISHED_GOOD_TR_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "FINISHED_PRE_POTTING_PS",
+      "trigger_name": "FINISHED_PRE_POTTING_PS_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "FINISHED_PRE_POTTING_PS_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "FINISHED_PRE_POTTING_PS_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "GSID_DYNAMIC_PLATFORM",
+      "trigger_name": "GSID_DYNAMIC_PLATFORM_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "GSID_DYNAMIC_PLATFORM_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "GSID_DYNAMIC_PLATFORM_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "GSID_PATTERN",
+      "trigger_name": "GSID_PATTERN_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "GSID_PATTERN_SEQ",
+      "sequence_assigned_columns": [
+        "PATTERN_ID"
+      ],
+      "new_columns_referenced": [
+        "PATTERN_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "GSID_PATTERN_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "GSID_PATTERN_DETAIL",
+      "trigger_name": "GSID_PATTERN_DETAIL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "GSID_PATTERN_DETAIL_SEQ",
+      "sequence_assigned_columns": [
+        "PATTERN_DETAIL_ID"
+      ],
+      "new_columns_referenced": [
+        "PATTERN_DETAIL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "GSID_PATTERN_DETAIL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "GSID_SERIAL_ID",
+      "trigger_name": "GSID_SERIAL_ID_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "GSID_SERIAL_ID_SEQ",
+      "sequence_assigned_columns": [
+        "SERIAL_ID"
+      ],
+      "new_columns_referenced": [
+        "SERIAL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "GSID_SERIAL_ID_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "GSID_SN_TRANSFER_LOG",
+      "trigger_name": "GSID_SN_TRANSFER_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "GSID_SN_TRANSFER_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "GSID_SN_TRANSFER_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "HU_HISTORY",
+      "trigger_name": "HU_HISTORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "HU_HISTORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "HU_HISTORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ICT_HEADER",
+      "trigger_name": "ICT_HEADER_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ICT_HEADER_SEQ2",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ICT_HEADER_SEQ2"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "IC_INVENTORY",
+      "trigger_name": "IC_INVENTORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "IC_INVENTORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "IC_INVENTORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "INSTRUMENT_SETUP",
+      "trigger_name": "INSTRUMENT_SETUP_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "INSTRUMENT_SETUP_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "INSTRUMENT_SETUP_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ISSUE_HISTORY",
+      "trigger_name": "ISSUE_HISTORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ISSUE_HISTORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ISSUE_HISTORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LEAD_BARCODE",
+      "trigger_name": "LEAD_BARCODE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LEAD_BARCODE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LEAD_BARCODE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LEAD_BARCODE_PRINTING",
+      "trigger_name": "LEAD_BARCODE_PRINTING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LEAD_BARCODE_PRINTING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LEAD_BARCODE_PRINTING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LINE",
+      "trigger_name": "LINE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LINE_SEQ",
+      "sequence_assigned_columns": [
+        "LINE_ID"
+      ],
+      "new_columns_referenced": [
+        "LINE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LINK_BARCODE_HOUSING",
+      "trigger_name": "LINK_BARCODE_HOUSING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LINK_BARCODE_HOUSING_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINK_BARCODE_HOUSING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LINK_BARCODE_PANEL",
+      "trigger_name": "LINK_BARCODE_PANEL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LINK_BARCODE_PANEL_SEQ",
+      "sequence_assigned_columns": [
+        "PANEL_ID"
+      ],
+      "new_columns_referenced": [
+        "PANEL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINK_BARCODE_PANEL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LINK_BARCODE_PANEL_BACKUP",
+      "trigger_name": "LINK_BARCODE_PANEL_BACKUP_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LINK_BARCODE_PANEL_SEQ",
+      "sequence_assigned_columns": [
+        "PANEL_ID"
+      ],
+      "new_columns_referenced": [
+        "PANEL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LINK_BARCODE_PANEL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LIST_JIG_BY_PART_NO",
+      "trigger_name": "LIST_JIG_BY_PART_NO_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LIST_JIG_BY_PART_NO_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LIST_JIG_BY_PART_NO_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "LIST_PCBA_BY_PCBRAW",
+      "trigger_name": "LIST_PCBA_BY_PCBRAW_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "LIST_PCBA_BY_PCBRAW_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "LIST_PCBA_BY_PCBRAW_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "MATERIAL_TRANSFER_BB",
+      "trigger_name": "MATERIAL_TRANSFER_BB_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "MATERIAL_TRANSFER_BB_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "MATERIAL_TRANSFER_BB_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "MATERIAL_TRANSFER_SMD",
+      "trigger_name": "MATERIAL_TRANSFER_SMD_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "MATERIAL_TRANSFER_SMD_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "MATERIAL_TRANSFER_SMD_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "MENU_OF_APPLICATION",
+      "trigger_name": "MENU_OF_APPLICATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "MENU_OF_APPLICATION_SEQ",
+      "sequence_assigned_columns": [
+        "MENU_ID"
+      ],
+      "new_columns_referenced": [
+        "MENU_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "MENU_OF_APPLICATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "MENU_PERMISSION",
+      "trigger_name": "MENU_PERMISSION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "MENU_PERMISSION_SEQ",
+      "sequence_assigned_columns": [
+        "MENU_PERMISSION_ID"
+      ],
+      "new_columns_referenced": [
+        "MENU_PERMISSION_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "MENU_PERMISSION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "MODEL_PROPERTIES",
+      "trigger_name": "MODEL_PROPERTIES_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "MODEL_PROPERTIES_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "MODEL_PROPERTIES_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "NG_CODE",
+      "trigger_name": "NG_CODE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "NG_CODE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "NG_CODE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "OEE_DETAIL",
+      "trigger_name": "OEE_DETAIL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "OEE_DETAIL_SEQ",
+      "sequence_assigned_columns": [
+        "DETAIL_ID"
+      ],
+      "new_columns_referenced": [
+        "DETAIL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "OEE_DETAIL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "OEE_METRIC",
+      "trigger_name": "OEE_METRIC_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "OEE_METRIC_SEQ",
+      "sequence_assigned_columns": [
+        "METRIC_ID"
+      ],
+      "new_columns_referenced": [
+        "METRIC_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "OEE_METRIC_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "PACKING_MASTER_LIST",
+      "trigger_name": "PACKING_MASTER_LIST_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "PACKING_MASTER_LIST_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "PACKING_MASTER_LIST_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "PLANNING",
+      "trigger_name": "PLANNING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "PLANNING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "PLANNING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "POTTING_MACHINES_MAINTENANCE",
+      "trigger_name": "POTTING_MACHINES_MAINTENANCE_",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "POTTING_MACHINES_MAINTENANCE_",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "POTTING_MACHINES_MAINTENANCE_"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "PRODUCTION_STAFF",
+      "trigger_name": "PRODUCTION_STAFF_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "PRODUCTION_STAFF_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "PRODUCTION_STAFF_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ROUTING",
+      "trigger_name": "ROUTING_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ROUTING_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ROUTING_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "ROUTING_STATION",
+      "trigger_name": "ROUTING_STATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "ROUTING_STATION_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "ROUTING_STATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SCRAP",
+      "trigger_name": "SCRAP_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SCRAP_SEQ",
+      "sequence_assigned_columns": [
+        "SCRAP_ID"
+      ],
+      "new_columns_referenced": [
+        "SCRAP_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SCRAP_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SCRAP_TYPE",
+      "trigger_name": "SCRAP_TYPE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SCRAP_TYPE_SEQ",
+      "sequence_assigned_columns": [
+        "SCRAP_TYPE_ID"
+      ],
+      "new_columns_referenced": [
+        "SCRAP_TYPE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SCRAP_TYPE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SEMI_GOOD_SMD",
+      "trigger_name": "SEMI_GOOD_SMD_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SEMI_GOOD_SMD_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE_ID"
+      ],
+      "new_columns_referenced": [
+        "BARCODE_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SEMI_GOOD_SMD_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SHIFT",
+      "trigger_name": "SHIFT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SHIFT_SEQ",
+      "sequence_assigned_columns": [
+        "SHIFT_ID"
+      ],
+      "new_columns_referenced": [
+        "SHIFT_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SHIFT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_DEPARTMENT",
+      "trigger_name": "SI_DEPARTMENT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_DEPARTMENT_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_DEPARTMENT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_EQUIPMENT_PLAN",
+      "trigger_name": "SI_EQUIPMENT_PLAN_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_EQUIPMENT_PLAN_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_EQUIPMENT_PLAN_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_FAMILY",
+      "trigger_name": "SI_FAMILY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_FAMILY_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_FAMILY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_MANUFACTURING_TOOL",
+      "trigger_name": "SI_MANUFACTURING_TOOL_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_MANUFACTURING_TOOL_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_MANUFACTURING_TOOL_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_MANUF_TOOL_LINK",
+      "trigger_name": "SI_MANUF_TOOL_LINK_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_MANUF_TOOL_LINK_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_MANUF_TOOL_LINK_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_PM_HISTORY",
+      "trigger_name": "SI_PM_HISTORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_PM_HISTORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_PM_HISTORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_PPH",
+      "trigger_name": "SI_PPH_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_PPH_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_PPH_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_PPH_SMD",
+      "trigger_name": "SI_PPH_SMD_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_PPH_SMD_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_PPH_SMD_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_PRODUCT",
+      "trigger_name": "SI_PRODUCT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_PRODUCT_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_PRODUCT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "SI_STATION",
+      "trigger_name": "SI_STATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "SI_STATION_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "SI_STATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "STATION",
+      "trigger_name": "STATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "STATION_SEQ",
+      "sequence_assigned_columns": [
+        "STATION_ID"
+      ],
+      "new_columns_referenced": [
+        "STATION_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "STATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "STIHL_SERIAL_NUMBER",
+      "trigger_name": "STIHL_SERIAL_NUMBER_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "STIHL_SERIAL_NUMBER_SEQ",
+      "sequence_assigned_columns": [
+        "BARCODE"
+      ],
+      "new_columns_referenced": [
+        "BARCODE"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "STIHL_SERIAL_NUMBER_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "STIHL_TRANSFER_STATE",
+      "trigger_name": "STIHL_TRANSFER_STATE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "STIHL_TRANSFER_STATE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "STIHL_TRANSFER_STATE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "TARGET_FPY",
+      "trigger_name": "TARGET_FPY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "TARGET_FPY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "TARGET_FPY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "TESTING_DEVICE",
+      "trigger_name": "TESTING_DEVICE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "TESTING_DEVICE_SEQ",
+      "sequence_assigned_columns": [
+        "TOOL_ID"
+      ],
+      "new_columns_referenced": [
+        "TOOL_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "TESTING_DEVICE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "THT_INSTRUCTION",
+      "trigger_name": "THT_INSTRUCTION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "THT_INSTRUCTION_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "THT_INSTRUCTION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "TOOL_LOCATION",
+      "trigger_name": "TOOL_LOCATION_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "TOOL_LOCATION_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "TOOL_LOCATION_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "TRS_PROD_HISTORY",
+      "trigger_name": "TRS_PROD_HISTORY_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "TRS_PROD_HISTORY_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "TRS_PROD_HISTORY_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "TRS_PROD_LAYOUT",
+      "trigger_name": "TRS_PROD_LAYOUT_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "TRS_PROD_LAYOUT_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "TRS_PROD_LAYOUT_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "UPH",
+      "trigger_name": "UPH_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "UPH_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "UPH_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "VS_COORDINATES",
+      "trigger_name": "VS_COORDINATES_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "VS_COORDINATES_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "VS_COORDINATES_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "VS_SAMPLE",
+      "trigger_name": "VS_SMAPLE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "VS_SMAPLE_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "VS_SMAPLE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "VS_TYPE",
+      "trigger_name": "VS_TYPE_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "VS_TYPE_SEQ",
+      "sequence_assigned_columns": [
+        "ID"
+      ],
+      "new_columns_referenced": [
+        "ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "VS_TYPE_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "WAREHOUSE_TRANSFER",
+      "trigger_name": "WAREHOUSE_TRANSFER_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "WAREHOUSE_TRANSFER_SEQ",
+      "sequence_assigned_columns": [
+        "TRANSFER_ID"
+      ],
+      "new_columns_referenced": [
+        "TRANSFER_ID"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "WAREHOUSE_TRANSFER_SEQ"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "table_name": "WAVE_PROFILES",
+      "trigger_name": "WAVE_PROFILES_TRG",
+      "status": "ENABLED",
+      "sequence_owner": "TRACE",
+      "sequence_name": "WAVE_PROFILES_SEQ",
+      "sequence_assigned_columns": [
+        "IDX"
+      ],
+      "new_columns_referenced": [
+        "IDX"
+      ],
+      "sequence_column_parse_status": "parsed",
+      "source_sequence_tokens": [
+        "WAVE_PROFILES_SEQ"
+      ]
+    }
+  ],
+  "interpretation": "A trigger-to-sequence dependency identifies a generated surrogate-key domain. Equal numeric values across tables with different sequences are not evidence of row identity. A shared sequence is also not proof of row-copy semantics; inspect DML code."
+}

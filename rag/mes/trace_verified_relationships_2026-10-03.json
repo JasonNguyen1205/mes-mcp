@@ -1,0 +1,559 @@
+{
+  "verified_relationships": [
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.LINK_ORDER_PCB -> TRACE.LINKED_ORDER_NO",
+      "status": "VERIFIED_DATABASE_RELATIONSHIP_WITH_EXCEPTIONS",
+      "mapping": {
+        "LINK_ORDER_PCB.ORDER_NO": "LINKED_ORDER_NO.ORDER_NO",
+        "LINK_ORDER_PCB.CHILD_ORDER_NO": "LINKED_ORDER_NO.LINKED_ORDER_NO"
+      },
+      "verification_method": "Read-only full-table aggregate/EXISTS joins; no identifier values returned.",
+      "counts": {
+        "LINK_ORDER_PCB_rows": 173,
+        "distinct_ORDER_NO": 162,
+        "distinct_CHILD_ORDER_NO": 171,
+        "distinct_order_child_pairs": 173,
+        "max_CHILD_ORDER_NO_per_ORDER_NO": 4,
+        "max_ORDER_NO_per_CHILD_ORDER_NO": 2,
+        "ORDER_NO_component": {
+          "source_non_null_rows": 173,
+          "source_distinct": 162,
+          "matched_rows": 171,
+          "matched_distinct": 160,
+          "unmatched_rows": 2,
+          "target_rows": 10301,
+          "target_distinct": 8597,
+          "reverse_matched_distinct": 160
+        },
+        "CHILD_ORDER_NO_component": {
+          "source_non_null_rows": 173,
+          "source_distinct": 171,
+          "matched_rows": 171,
+          "matched_distinct": 169,
+          "unmatched_rows": 2,
+          "target_rows": 10299,
+          "target_distinct": 8860,
+          "reverse_matched_distinct": 169
+        },
+        "exact_pair_same_direction": {
+          "matched_rows": 171,
+          "matched_distinct_pairs": 171
+        },
+        "exact_pair_reversed_direction": {
+          "matched_rows": 0,
+          "matched_distinct_pairs": 0
+        },
+        "LINKED_ORDER_NO_target_rows_latest": 10408,
+        "LINKED_ORDER_NO_distinct_orders": 8597,
+        "LINKED_ORDER_NO_distinct_linked_orders": 8860,
+        "LINKED_ORDER_NO_distinct_pairs": 10220,
+        "LINKED_ORDER_NO_duplicate_pair_groups": 81,
+        "LINKED_ORDER_NO_max_linked_per_order": 6,
+        "LINKED_ORDER_NO_max_orders_per_linked_order": 197,
+        "unmatched_source_pairs_parent_component_present": 0,
+        "unmatched_source_pairs_child_component_present": 0
+      },
+      "interpretation": "The two-column mapping in the stated direction is strongly supported: 171 of 173 LINK_ORDER_PCB pairs match exactly in LINKED_ORDER_NO; 2 source pairs are unmatched and neither endpoint appears independently in the target columns. The observed LINK_ORDER_PCB relation is not 1:1 (max 4 child orders per parent, 2 parents per child). LINKED_ORDER_NO is broader and not a simple mirror: latest query returned 10,408 rows, 10,220 distinct pairs, 81 duplicate pair groups, and fan-out up to 6 linked orders per order / 197 orders per linked order. Treat its grain and lifecycle separately.",
+      "limitations": [
+        "Counts reflect live table contents at query time; LINKED_ORDER_NO changed during this investigation.",
+        "Do not infer that LINKED_ORDER_NO is a complete authoritative mirror of LINK_ORDER_PCB.",
+        "Business-confirmed many-to-many semantics remain separately sourced from administrator confirmation."
+      ]
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.SAP_OPERATION_LIST.ORDER_NO = TRACE.SAP_SHOP_ORDERS.ORDER_NO",
+      "status": "VERIFIED_DATABASE_RELATIONSHIP_WITH_ATTRIBUTE_CONSISTENCY",
+      "mapping": {
+        "SAP_OPERATION_LIST.ORDER_NO": "SAP_SHOP_ORDERS.ORDER_NO"
+      },
+      "verification_method": "Read-only full-table join and aggregate; no identifiers returned.",
+      "counts": {
+        "operation_rows": 1971,
+        "operation_distinct_orders": 661,
+        "shop_order_rows": 808,
+        "shop_order_distinct_orders": 808,
+        "matched_operation_orders": 661,
+        "joined_rows": 1971,
+        "distinct_order_operations": 1971,
+        "part_number_match_rows": 1971,
+        "part_number_mismatch_rows": 0,
+        "max_operations_per_order": 8
+      },
+      "interpretation": "All 661 distinct orders in SAP_OPERATION_LIST match a distinct order in SAP_SHOP_ORDERS. The join yields one row per operation (1,971 rows), up to 8 distinct operations per order, and PART_NO agrees on all joined rows. This supports a shop-order header to operation-detail relationship in the local snapshots.",
+      "limitations": [
+        "No declared FK or unique constraint on ORDER_NO was found in the inventory.",
+        "The 808 shop-order rows are locally distinct by ORDER_NO at query time; upstream SAP lifecycle and refresh semantics are not established by this join."
+      ]
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.FINISHED_GOOD_TR.BARCODE = TRACE.BARCODE.BARCODE",
+      "status": "VERIFIED_DATABASE_MAPPING_WITH_DUPLICATES_AND_EXCEPTIONS",
+      "mapping": {
+        "TRACE.FINISHED_GOOD_TR.BARCODE": "TRACE.BARCODE.BARCODE"
+      },
+      "key_evidence": {
+        "BARCODE.BARCODE": "enabled unique constraint BARCODE_UK1",
+        "FINISHED_GOOD_TR.BARCODE": "not unique in source; 34 duplicate groups, max 2 rows per barcode"
+      },
+      "verification_method": "Read-only full-table EXISTS comparison plus order/part consistency; no raw barcodes returned.",
+      "counts": {
+        "source_rows": 317964,
+        "source_distinct_barcodes": 317930,
+        "matched_barcode_rows": 317506,
+        "unmatched_rows": 458,
+        "order_match_rows": 317318,
+        "order_mismatch_rows_among_barcode_matches": 188,
+        "order_and_part_match_rows": 317317,
+        "part_mismatch_rows_after_order_match": 1,
+        "duplicate_barcode_groups": 34,
+        "duplicate_extra_rows": 34,
+        "max_rows_per_barcode": 2
+      },
+      "interpretation": "The business barcode string, not BARCODE_ID, is the supported logical join. 317,506 of 317,964 source rows match the unique BARCODE.BARCODE master value. Order and part agree on 317,317 rows. Source duplicates and 458 unmatched rows remain; preserve row grain and lifecycle context.",
+      "limitations": [
+        "No FK constraint connects these tables.",
+        "The full LINK_BARCODE_PANEL-to-BARCODE string join timed out at 60 seconds; only 1,000-row sample evidence is available there."
+      ]
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.DATA_MI.BARCODE = TRACE.DATA_ICT.BARCODE",
+      "status": "DATABASE_VERIFIED_FULL_SOURCE_COVERAGE",
+      "mapping": {
+        "DATA_MI.BARCODE": "DATA_ICT.BARCODE"
+      },
+      "verification_method": "Full-table EXISTS probe over all non-null DATA_MI rows; no raw barcodes returned.",
+      "counts": {
+        "source_rows": 362,
+        "source_distinct_barcodes": 362,
+        "matched_rows": 362,
+        "order_match_rows": 362,
+        "order_part_match_rows": 362
+      },
+      "interpretation": "All 362 DATA_MI source barcodes match DATA_ICT and agree on order/part. This is a verified value mapping, not a declared FK or proof of station succession."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.DATA_MI.BARCODE = TRACE.DATA_ATS.BARCODE",
+      "status": "DATABASE_VERIFIED_PARTIAL_OVERLAP",
+      "mapping": {
+        "DATA_MI.BARCODE": "DATA_ATS.BARCODE"
+      },
+      "verification_method": "Full-table EXISTS probe over all non-null DATA_MI rows; no raw barcodes returned.",
+      "counts": {
+        "source_rows": 362,
+        "source_distinct_barcodes": 362,
+        "matched_rows": 172,
+        "order_match_rows": 172,
+        "order_part_match_rows": 172,
+        "unmatched_rows": 190
+      },
+      "interpretation": "172 of 362 DATA_MI source barcodes have a DATA_ATS match; every matched barcode agrees on order/part. This is a partial observed station overlap, not a universal dependency."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.MV_FINISHED_GOOD_PS.PART_NO = TRACE.MODEL_PROPERTIES.PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "MV_FINISHED_GOOD_PS.PART_NO": "MODEL_PROPERTIES.PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 738,
+        "matched_distinct": 738,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "MODEL_PROPERTIES.PART_NO has enabled unique primary key",
+      "interpretation": "The unique MODEL_PROPERTIES.PART_NO master contains every distinct part in MV_FINISHED_GOOD_PS."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.TARGET_FPY.PART_NO = TRACE.MODEL_PROPERTIES.PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "TARGET_FPY.PART_NO": "MODEL_PROPERTIES.PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 472,
+        "matched_distinct": 472,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "MODEL_PROPERTIES.PART_NO has enabled unique primary key",
+      "interpretation": "The unique MODEL_PROPERTIES.PART_NO master contains every distinct part in TARGET_FPY."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PACKING_MASTER_LIST.PART_NO = TRACE.MODEL_PROPERTIES.PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "PACKING_MASTER_LIST.PART_NO": "MODEL_PROPERTIES.PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 166,
+        "matched_distinct": 166,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "MODEL_PROPERTIES.PART_NO has enabled unique primary key",
+      "interpretation": "The unique MODEL_PROPERTIES.PART_NO master contains every distinct part in PACKING_MASTER_LIST."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.CUSTOMER_VERSION_MASTER_DATA.PART_NO = TRACE.MODEL_PROPERTIES.PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "CUSTOMER_VERSION_MASTER_DATA.PART_NO": "MODEL_PROPERTIES.PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 171,
+        "matched_distinct": 171,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "MODEL_PROPERTIES.PART_NO has enabled unique primary key",
+      "interpretation": "The unique MODEL_PROPERTIES.PART_NO master contains every distinct part in CUSTOMER_VERSION_MASTER_DATA."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.SAFETY_QUANTITY_SMD.PART_NO = TRACE.MODEL_PROPERTIES.PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "SAFETY_QUANTITY_SMD.PART_NO": "MODEL_PROPERTIES.PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 18,
+        "matched_distinct": 18,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "MODEL_PROPERTIES.PART_NO has enabled unique primary key",
+      "interpretation": "The unique MODEL_PROPERTIES.PART_NO master contains every distinct part in SAFETY_QUANTITY_SMD."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_LINES.LINE_ID = TRACE.LINE.LINE_ID",
+      "status": "DATABASE_VERIFIED_PARTIAL_MAPPING",
+      "mapping": {
+        "PRODUCTION_PLAN_LINES.LINE_ID": "LINE.LINE_ID"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 22,
+        "matched_distinct": 21,
+        "unmatched_distinct": 1
+      },
+      "target_key_evidence": "LINE.LINE_ID has enabled unique primary key",
+      "interpretation": "LINE.LINE_ID is a unique primary key; 21 of 22 distinct plan-line IDs map to the line master. One unmatched ID remains."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO = TRACE.PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO",
+      "status": "DATABASE_VERIFIED_SUBSET_MAPPING",
+      "mapping": {
+        "PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO": "PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO"
+      },
+      "verification_method": "Full distinct-value set comparison over the complete small source object; no raw identifiers returned. Reproducible SQL: verify_small_dimension_relationships_2026-10-03.sql.",
+      "counts": {
+        "source_distinct": 142,
+        "matched_distinct": 142,
+        "unmatched_distinct": 0
+      },
+      "target_key_evidence": "No declared FK; full distinct order/part value overlap only.",
+      "interpretation": "All 142 distinct SMT order/part pairs match IFS; order-only coverage is also 142/142. Preserve composite context and row grain."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "LINECONTROL.LINE_EVENTS.LINE_ID -> TRACE.LINE.LINE_ID",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "LINE_EVENTS.LINE_ID": "TRACE.LINE.LINE_ID"
+      },
+      "verification_method": "Full-table EXISTS check plus LINE_EVENTS_TRG source inspection; aggregate only.",
+      "counts": {
+        "LINE_EVENTS_rows": 117251,
+        "mapped_rows": 117211,
+        "unmapped_rows": 40,
+        "distinct_source_line_ids": 18,
+        "unmapped_distinct_line_ids": 1
+      },
+      "interpretation": "Trigger resolves TRACE.LINE.LINE_DESCRIPTION by :NEW.LINE_ID; 40 existing event rows reference one unmatched line ID. Preserve exception rather than assuming FK integrity."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "LINECONTROL.LINE_EVENTS.STATE_ID -> LINECONTROL.LINE_STATE.ID",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "LINE_EVENTS.STATE_ID": "LINE_STATE.ID"
+      },
+      "verification_method": "Full-table EXISTS check plus LINE_EVENTS_TRG source inspection; aggregate only.",
+      "counts": {
+        "LINE_EVENTS_rows": 117251,
+        "mapped_rows": 117251,
+        "distinct_state_ids": 14
+      },
+      "interpretation": "Trigger reads LINE_STATE.DESCRIPTION_VN using :NEW.STATE_ID; all current event state IDs map to state master."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "LINECONTROL.LINE_LAST_STATE.ORDER_NO+PART_NO -> LINECONTROL.MV_PRD_LAYOUT_STATUS.ORDER_NO+PART_NO",
+      "status": "PARTIAL_COMPOSITE_OVERLAP_CODE_CONTEXT_CONFIRMED",
+      "mapping": {
+        "LINE_LAST_STATE.ORDER_NO": "MV_PRD_LAYOUT_STATUS.ORDER_NO",
+        "LINE_LAST_STATE.PART_NO": "MV_PRD_LAYOUT_STATUS.PART_NO"
+      },
+      "verification_method": "Full row-level EXISTS check; cross-schema consumer source inspection.",
+      "counts": {
+        "source_rows": 17,
+        "composite_matches": 9,
+        "order_matches": 9,
+        "part_matches": 9
+      },
+      "interpretation": "Nine current line-state rows match both order and part in layout status. TRACE consumers treat LINE_LAST_STATE as current line/order/part context; the two objects are not equivalent."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "LINECONTROL.LINE_LAST_STATE.LINE -> TRACE.LINE.LINE_DESCRIPTION",
+      "status": "FULL_CURRENT_SNAPSHOT_MATCH_CODE_CONFIRMED",
+      "mapping": {
+        "LINE_LAST_STATE.LINE": "TRACE.LINE.LINE_DESCRIPTION"
+      },
+      "verification_method": "Full-table exact and trimmed comparison plus trigger/consumer source inspection; aggregate only.",
+      "counts": {
+        "source_rows": 17,
+        "exact_matches": 17,
+        "trimmed_matches": 17
+      },
+      "interpretation": "All current line-state names resolve to the TRACE line master description. This is a current-snapshot mapping; line description uniqueness/cardinality should be considered when joining."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "LINECONTROL.LINE_LAST_STATE.ORDER_NO -> TRACE.MATERIAL_TRANSFER.ORDER_NO",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "LINE_LAST_STATE.ORDER_NO": "MATERIAL_TRANSFER.ORDER_NO"
+      },
+      "verification_method": "Full current LINE_LAST_STATE row-level EXISTS check plus TRS_MATERIAL_TRANSFER_PGK source inspection.",
+      "counts": {
+        "LINE_LAST_STATE_rows": 17,
+        "matched_order_part_rows": 5
+      },
+      "interpretation": "MI refill package explicitly joins material-transfer order to current line-state order (and prefixes line with MI_); only five of 17 current line-state rows match the current material-transfer table on order and part. Snapshot partiality is not proof of a broken relationship."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.WORKER_SKILL.SKILL_NO2 -> TRACE.SKILL.SKILL_NO2",
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "mapping": {
+        "WORKER_SKILL.SKILL_NO2": "SKILL.SKILL_NO2"
+      },
+      "verification_method": "Full-table distinct-key intersection and EXISTS row coverage; parent unique primary key confirmed in dictionary.",
+      "counts": {
+        "SKILL_rows": 102,
+        "SKILL_distinct_keys": 102,
+        "WORKER_SKILL_rows": 6632,
+        "WORKER_SKILL_distinct_keys": 92,
+        "distinct_overlap": 92,
+        "WORKER_SKILL_rows_matched": 6632
+      },
+      "interpretation": "Every worker-skill row maps to the unique skill master in the current snapshot; no declared FK is assumed."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.GSID_PATTERN_DETAIL.PATTERN_ID -> TRACE.GSID_PATTERN.PATTERN_ID",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "GSID_PATTERN_DETAIL.PATTERN_ID": "GSID_PATTERN.PATTERN_ID"
+      },
+      "verification_method": "Full-table EXISTS check, parent unique PK confirmed, and GSID_COMMON_PKG source inspection.",
+      "counts": {
+        "detail_rows": 5480,
+        "detail_distinct_pattern_ids": 851,
+        "pattern_rows": 853,
+        "pattern_distinct_ids": 853,
+        "distinct_overlap": 844,
+        "detail_rows_matched": 5439,
+        "unmatched_detail_rows": 41
+      },
+      "interpretation": "Code uses header/detail join by PATTERN_ID. 41 detail rows reference 7 distinct IDs absent from parent; 9 parent patterns have no details."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.MENU_PERMISSION.MENU_ID -> TRACE.MENU_OF_APPLICATION.MENU_ID",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "MENU_PERMISSION.MENU_ID": "MENU_OF_APPLICATION.MENU_ID"
+      },
+      "verification_method": "Full-table EXISTS check, parent unique PK confirmed, and TRS_MENU_PERMISSION_PKG source inspection.",
+      "counts": {
+        "permission_rows": 4555,
+        "permission_distinct_menu_ids": 206,
+        "menu_rows": 200,
+        "menu_distinct_ids": 200,
+        "distinct_overlap": 200,
+        "permission_rows_matched": 4544,
+        "unmatched_permission_rows": 11
+      },
+      "interpretation": "Application permission routines join menu rows by MENU_ID. 11 permission rows reference 6 distinct IDs absent from the menu master."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL -> TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL",
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "mapping": {
+        "PRODUCTION_PLAN_IFS.AUFNR": "SAP_OPERATION_LIST.AUFNR",
+        "PRODUCTION_PLAN_IFS.AUFPL": "SAP_OPERATION_LIST.AUFPL"
+      },
+      "verification_method": "Full-table row-level EXISTS check; order and part context also matched.",
+      "counts": {
+        "source_rows": 1520,
+        "distinct_AUFNR": 468,
+        "distinct_AUFPL": 468,
+        "AUFNR_AUFPL_rows_matched": 1520,
+        "ORDER_NO_PART_NO_context_matched": 1520
+      },
+      "interpretation": "All IFS planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL -> TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL",
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "mapping": {
+        "PRODUCTION_PLAN_IFS.AUFNR": "SAP_SHOP_ORDERS.AUFNR",
+        "PRODUCTION_PLAN_IFS.AUFPL": "SAP_SHOP_ORDERS.AUFPL"
+      },
+      "verification_method": "Full-table row-level EXISTS check; order and part context also matched.",
+      "counts": {
+        "source_rows": 1520,
+        "distinct_AUFNR": 468,
+        "distinct_AUFPL": 468,
+        "AUFNR_AUFPL_rows_matched": 1520,
+        "ORDER_NO_PART_NO_context_matched": 1520
+      },
+      "interpretation": "All IFS planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_IFS.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "PRODUCTION_PLAN_IFS.WORK_CENTER_NO": "SAP_WORK_CENTER.WORK_CENTER_NO"
+      },
+      "verification_method": "Full-table EXISTS check; target unique primary key confirmed; TRACE source-code consumer inspection.",
+      "counts": {
+        "source_rows": 1537,
+        "source_distinct_work_centers": 42,
+        "matched_rows": 1537,
+        "unmatched_rows": 0
+      },
+      "interpretation": "All current IFS planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO": "SAP_WORK_CENTER.WORK_CENTER_NO"
+      },
+      "verification_method": "Full-table EXISTS check; target unique primary key confirmed; TRACE source-code consumer inspection.",
+      "counts": {
+        "source_rows": 594,
+        "source_distinct_work_centers": 40,
+        "matched_rows": 594,
+        "unmatched_rows": 0
+      },
+      "interpretation": "All current order-master view rows map to the unique work-center master."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "TRACE",
+      "relationship_id": "TRACE.PRODUCTION_PLAN_DWH_HISTORY.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "mapping": {
+        "PRODUCTION_PLAN_DWH_HISTORY.WORK_CENTER_NO": "SAP_WORK_CENTER.WORK_CENTER_NO"
+      },
+      "verification_method": "Full-table EXISTS check; target unique primary key confirmed; TRACE source-code consumer inspection.",
+      "counts": {
+        "source_rows": 71760,
+        "source_distinct_work_centers": 68,
+        "matched_rows": 71734,
+        "unmatched_rows": 26
+      },
+      "interpretation": "Routing procedures join DWH history to the work-center master; 26 rows have work-center values not present in the current master snapshot."
+    },
+    {
+      "generated_on": "2026-10-03",
+      "owner": "LINECONTROL",
+      "relationship_id": "TO_CHAR(LINECONTROL.LINE_EVENTS.ORDER_ID) -> TRACE.SHOP_ORDER_HISTORY.ORDER_NO",
+      "status": "PARTIAL_FULL_DISTINCT_VALUE_MAPPING_CODE_CONTEXT_CONFIRMED",
+      "mapping": {
+        "TO_CHAR(LINE_EVENTS.ORDER_ID)": "SHOP_ORDER_HISTORY.ORDER_NO"
+      },
+      "verification_method": "Full distinct event-order set compared against complete SHOP_ORDER_HISTORY order set; full event-row coverage counted; trigger and P_GET_LINE_EFF source context reviewed.",
+      "counts": {
+        "event_order_ids": 9524,
+        "event_rows": 117251,
+        "matched_distinct_order_ids": 9086,
+        "matched_event_rows": 88164,
+        "unmatched_distinct_order_ids": 438,
+        "matched_orders_multi_part": 0,
+        "max_history_rows_per_matched_order": 1,
+        "shop_order_history_rows": 33575,
+        "shop_order_history_distinct_order_no": 29176,
+        "mps_matched_order_ids": 2163,
+        "ifs_matched_order_ids": 61,
+        "last_state_matched_order_ids": 12
+      },
+      "interpretation": "Exact TO_CHAR mapping covers 9,086/9,524 event order IDs. Matched subset has one history row/part per order, but SHOP_ORDER_HISTORY is not globally unique by ORDER_NO. Do not assume all event IDs are present in current order history or that MPS/IFS is a full historical source."
+    }
+  ],
+  "rejected_candidates": [
+    {
+      "mapping": "FINISHED_GOOD_TR.BARCODE_ID = BARCODE.BARCODE_ID",
+      "status": "REJECTED_AS_LOGICAL_JOIN_KEY",
+      "evidence": "Independent insert triggers use FINISHED_GOOD_TR_SEQ and BARCODE_SEQ. Full ID join returned 313,743 rows, but 0 joined rows had equal BARCODE strings; only 76 had equal ORDER_NO and 496 equal PART_NO. Numeric overlap is sequence-space collision, not row identity."
+    },
+    {
+      "mapping": "FINISHED_GOOD_TR.BARCODE_ID = SEMI_GOOD_SMD.BARCODE_ID",
+      "status": "REJECTED_AS_LOGICAL_JOIN_KEY",
+      "evidence": "Independent insert triggers use FINISHED_GOOD_TR_SEQ and SEMI_GOOD_SMD_SEQ. Full ID join returned 309,494 rows, but 0 joined rows had equal BARCODE strings, ORDER_NO or PART_NO."
+    },
+    {
+      "mapping": "LINK_BARCODE_HOUSING.BARCODE_ID = BARCODE.BARCODE_ID",
+      "status": "REJECTED_AS_LOGICAL_JOIN_KEY",
+      "evidence": "Independent insert triggers use LINK_BARCODE_HOUSING_SEQ and BARCODE_SEQ. Bounded sample had 946/1,000 numeric ID overlaps but 0 order matches and only 9 part matches; do not join on this generated surrogate."
+    },
+    {
+      "mapping": "Same-named TRACE.ID / TRACE.IDX across independently sequenced tables (including GSID_SN_TRANSFER_LOG, SI_* masters, DATA_MI, DATA_VACUUM_TEST, DATA_CABLE_DIMENSION_CHECK, DATA_EFFICIENCY, DATA_FINAL_TEST_TRANSFORMER, DATA_IC_UPLOADED_MEMORY, DATA_PRE_ATS_1, NG_CODE, TARGET_FPY and CERTIFY)",
+      "status": "REJECTED_AS_GENERIC_SURROGATE_JOIN",
+      "evidence": "Live enabled BEFORE INSERT triggers assign these columns from distinct table-specific sequences (see trace_surrogate_key_sequence_map_2026-10-03.json). Full distinct-value overlap, subset and exact-set matches are sequence-domain coincidences, not logical row relationships; use business keys or code-confirmed foreign-key columns."
+    }
+  ]
+}

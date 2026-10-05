@@ -1,0 +1,406 @@
+{
+  "generated_on": "2026-10-03",
+  "mview_count": 20,
+  "materialized_views": [
+    {
+      "owner": "LINECONTROL",
+      "mview_name": "MV_PRD_LAYOUT_STATUS",
+      "metadata": {
+        "OWNER": "LINECONTROL",
+        "MVIEW_NAME": "MV_PRD_LAYOUT_STATUS",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-03 01:20:10",
+        "LAST_REFRESH_END_TIME": "2026-10-03 01:20:10",
+        "STALENESS": "NEEDS_COMPILE",
+        "COMPILE_STATE": "NEEDS_COMPILE",
+        "MASTER_LINK": null
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"LINECONTROL\".\"MV_PRD_LAYOUT_STATUS\" (\"ORDER_NO\", \"PART_NO\", \"LINE\", \"REVISED_QTY_DUE\", \"PRODUCED_QTY\", \"POSITION\", \"STATION_NAME\", \"HAS_TOOLING\", \"TOOL_TYPE_ID\", \"EQUIPMENT_ID\", \"HAS_MACHINE\", \"MACHINE_TYPE_ID\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"LINECONTROLDB\"   NO INMEMORY \n   CACHE \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT T1.ORDER_NO\n,T1.PART_NO\n,T1.LINE\n,T1.REVISED_QTY_DUE\n,T1.PRODUCED_QTY\n,T2.POSITION\n,T2.STATION_NAME\n,T2.HAS_TOOLING\n,T2.TOOL_TYPE_ID\n,T3.EQUIPMENT_ID\n,T2.HAS_MACHINE\n,T2.MACHINE_TYPE_ID\nFROM \nLINE_LAST_STATE T1 INNER JOIN  PROD_LINE_LAYOUT T2 ON T1.PART_NO = T2.PART_NO \nLEFT JOIN TRACE.SI_EQUIPMENT_PLAN T3 ON T1.ORDER_NO = T3.ORDER_NO AND T3.VALID = 0 AND T3.WORK_CENTER_NO = T2.ID",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_8D_DOCUMENT",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_8D_DOCUMENT",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2023-11-02 11:13:20",
+        "LAST_REFRESH_END_TIME": "2023-11-02 11:13:20",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_8D_DOCUMENT\" (\"DOC_NUMBER\", \"REQUIRED_START\", \"PART_NO\", \"USER_ID\", \"CHARG\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select QMNUM AS DOC_NUMBER, TO_DATE(STRMN,'YYYYMMDD') AS REQUIRED_START, LPAD(LTRIM(MATNR,'0'),8,'0') AS PART_NO,aenam AS USER_ID,charg from sapsr3.qmel@s4 where length(matnr)>2 and QMART = 'PK'",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_HUSQVARNA_PCB_LV",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_HUSQVARNA_PCB_LV",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 06:50:28",
+        "LAST_REFRESH_END_TIME": "2026-10-02 06:50:28",
+        "STALENESS": "UNKNOWN",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": null
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_HUSQVARNA_PCB_LV\" (\"FG_PART\", \"SUB_PART\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING TRUSTED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select distinct FG_PART, SUB_PART\nfrom TRACE.MV_PCB_LEVEL\nwhere FG_PART in (select distinct lpad(PART_NO, 8, 0)\n                  from MODEL_PROPERTIES\n                  where ROUTING_STATION like 'Husqvarna%')\n  and LV > 1",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MASTER_PCB_LEVEL",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MASTER_PCB_LEVEL",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-06-03 14:55:31",
+        "LAST_REFRESH_END_TIME": "2026-06-03 15:01:08",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"DWH_PROD\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MASTER_PCB_LEVEL\" (\"FG_PART\", \"LV\", \"SUB_PART\", \"COMP_PART\", \"QPA\", \"ST\", \"FG_QT\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select * from V_MASTER_PCB_LEVEL@DWH_PROD",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MASTER_PRICE",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MASTER_PRICE",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-03 01:20:10",
+        "LAST_REFRESH_END_TIME": "2026-10-03 01:20:12",
+        "STALENESS": "FRESH",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": null
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MASTER_PRICE\" (\"MATNR\", \"PRICE\", \"KONWA\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT * FROM (\n(SELECT * FROM MV_PRICE_TO_GER) UNION \n(SELECT * FROM MV_PRICE_TO_CUSTOMER  where MATNR not in (select matnr from MV_PRICE_TO_GER))\nunion \n(select * from MV_PRICE_VN_TO_CUSTOMER where MATNR not in (select matnr from MV_PRICE_TO_CUSTOMER\nunion\nselect matnr from MV_PRICE_TO_GER)\n))",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MASTER_ROUTING_SAP",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MASTER_ROUTING_SAP",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 06:50:28",
+        "LAST_REFRESH_END_TIME": "2026-10-02 06:52:29",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MASTER_ROUTING_SAP\" (\"ACTIVE\", \"STATUS\", \"MATNR\", \"WERKS\", \"PLNAL\", \"VORNR\", \"STEUS\", \"ARBPL\", \"LAR01\", \"VGE01\", \"VGW01\", \"LAR02\", \"VGE02\", \"VGW02\", \"LAR03\", \"VGE03\", \"LABOR\", \"PART_NO\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n    NVL(ITAB1.LOEKZ, 0)         AS ACTIVE,\n    NVL(ITAB2.LOEKZ, 0)         AS STATUS,\n    NVL(ITAB1.MATNR, 0)         AS MATNR,\n    NVL(ITAB1.WERKS, 0)         AS WERKS,\n    NVL(ITAB1.PLNAL, 0)         AS PLNAL,\n    NVL(ITAB3.VORNR, 0)         AS VORNR,\n    NVL(ITAB3.STEUS, 0)         AS STEUS,\n    NVL(ITAB4.ARBPL, 0)         AS ARBPL,\n    NVL(ITAB3.LAR01, 0)         AS LAR01,\n    NVL(ITAB3.VGE01, 0)         AS VGE01,\n    NVL(ITAB3.VGW01, 0)         AS VGW01,\n    NVL(ITAB3.LAR02, 0)         AS LAR02,\n    NVL(ITAB3.VGE02, 0)         AS VGE02,\n    NVL(ITAB3.VGW02, 0)         AS VGW02,\n    NVL(ITAB3.LAR03, 0)         AS LAR03,\n    NVL(ITAB3.VGE03, 0)         AS VGE03,\n    NVL(ITAB3.VGW03, 0)         AS LABOR,\n    NVL(LPAD(LTRIM(ITAB1.MATNR,'0'), 8, '0'), 0) AS PART_NO\nFROM SAPSR3.MAPL@S4 ITAB1\nINNER JOIN SAPSR3.PLAS@S4 ITAB2 \n    ON ITAB1.PLNTY = ITAB2.PLNTY  \n   AND ITAB1.PLNNR = ITAB2.PLNNR \n   AND ITAB1.PLNAL = ITAB2.PLNAL\nINNER JOIN SAPSR3.PLPO@S4 ITAB3 \n    ON ITAB3.PLNTY = ITAB2.PLNTY  \n   AND ITAB3.PLNNR = ITAB2.PLNNR \n   AND ITAB3.PLNKN = ITAB2.PLNKN\nINNER JOIN SAPSR3.CRHD@S4 ITAB4 \n    ON ITAB4.OBJTY = 'A'  \n   AND ITAB4.OBJID = ITAB3.ARBID",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MATERIAL_GROUP",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MATERIAL_GROUP",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 06:50:28",
+        "LAST_REFRESH_END_TIME": "2026-10-02 06:50:58",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MATERIAL_GROUP\" (\"MATNR\", \"MAKTX\", \"MATKL\", \"ZZCATEGORY_LEAD\", \"ZZDESCRIPTION\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select itab1.MATNR, itab2.maktx, itab1.MATKL , itab1.ZZCATEGORY_LEAD, itab3.ZZDESCRIPTION FROM\nSAPSR3.MARA@S4  ITAB1\nINNER JOIN SAPSR3.MAKT@S4  ITAB2 ON itab1.mandt = itab2.mandt and ITAB1.MATNR = ITAB2.MATNR AND ITAB2.SPRAS = 'E'\nleft join SAPSR3.ZFW_CATEG_LEAD@S4  ITAB3 on itab1.ZZCATEGORY_LEAD = itab3.ZZCATEGORY_LEAD\nwhere itab1.mandt = '500'",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MATERIAL_IN_OUT_SAP",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MATERIAL_IN_OUT_SAP",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 22:47:33",
+        "LAST_REFRESH_END_TIME": "2026-10-02 23:07:47",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"DWH_PROD\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MATERIAL_IN_OUT_SAP\" (\"COSTS\", \"GR_GI\", \"BUDAT_MKPF\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n   CACHE \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select * from trace.V_MATERIAL_IN_OUT@dwh_prod",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MATERIAL_ISSUE",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MATERIAL_ISSUE",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-03 00:24:05",
+        "LAST_REFRESH_END_TIME": "2026-10-03 00:51:36",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MATERIAL_ISSUE\" (\"COMPONENT_PART\", \"QTY\", \"LOT_BATCH\", \"ORDER_NO\", \"DATE_TRANSFER\", \"HU\", \"EXPIRED_DATE\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n        \n        lpad(ltrim(productno,'0'),8,'0') AS COMPONENT_PART,   \n        \n        t1.nista AS QTY,\n        T1.charg AS LOT_BATCH,\n        ltrim(t1.REFDOCNO,0) as ORDER_NO,\n        \n        SYSDATE AS DATE_TRANSFER,\n        \n        NVL(t1.NLENR,'') AS HU,\n        t1.VFDAT AS EXPIRED_DATE\n      FROM SAPSR3.ZFWVN_PP_WT_PSA3@S4 t1\n      WHERE\n--\t\tltrim(t1.REFDOCNO,0) IN (SELECT DISTINCT(ORDER_NO) FROM PRODUCTION_PLAN_IFS)\n--\t\tAND  \n\t\tlength(T1.charg) > 0 AND T1.nista > 0 \nunion all\nSELECT\n        \n        lpad(ltrim(productno,'0'),8,'0') AS COMPONENT_PART,   \n        \n        t2.nista AS QTY,\n        T2.charg AS LOT_BATCH,\n        ltrim(t2.REFDOCNO,0) as ORDER_NO,\n        \n        SYSDATE AS DATE_TRANSFER,\n        \n        NVL(t2.NLENR,'') AS HU,\n        t2.VFDAT AS EXPIRED_DATE\n      FROM SAPSR3.ZFWVN_PP_WT_PSA4@S4 t2\n      WHERE\n      CAST(t2.RSPOS AS NUMBER)=CAST(t2.REFITEMNO AS NUMBER)\n--\t\tltrim(t1.REFDOCNO,0) IN (SELECT DISTINCT(ORDER_NO) FROM PRODUCTION_PLAN_IFS)\n--\t\tAND  \n        and\n\t\tlength(T2.charg) > 0 AND T2.nista > 0",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_MATERIAL_ISSUE_SMT",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_MATERIAL_ISSUE_SMT",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-04-26 02:02:02",
+        "LAST_REFRESH_END_TIME": "2026-04-26 02:19:34",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"DWH_PROD\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_MATERIAL_ISSUE_SMT\" (\"COMPONENT_PART\", \"QTY\", \"LOT_BATCH\", \"ORDER_NO\", \"DATE_TRANSFER\", \"HU\", \"EXPIRED_DATE\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n            T1.COMPONENT_PART AS COMPONENT_PART,  \n            t1.QTY AS QTY,\n            T1.LOT_BATCH AS LOT_BATCH,\n            t1.ORDER_NO as ORDER_NO,\n            SYSDATE AS DATE_TRANSFER,                \n            NVL(t1.HU,'') AS HU,\n            t1.EXPIRED_DATE AS EXPIRED_DATE\n          FROM V_MATERIAL_ISSUED@DWH_PROD t1  WHERE --T1.LGORT IN ('673C','673P') and\n           substr(t1.ORDER_NO,-7) in( select distinct(order_no)  from PRODUCTION_PLAN_SMT)\n           AND  length(T1.LOT_BATCH) > 0 AND T1.QTY > 0",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PCB_LEVEL",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PCB_LEVEL",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FAST",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2024-03-18 05:18:05",
+        "LAST_REFRESH_END_TIME": "2024-03-18 06:00:24",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "NEEDS_COMPILE",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PCB_LEVEL\" (\"FG_PART\", \"LV\", \"SUB_PART\", \"COMP_PART\", \"QPA\", \"ST\", \"FG_QT\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FAST ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 12/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select LPAD(LTRIM(FINISH_GOOD,0),8,0) AS FG_PART,LV,LPAD(LTRIM(SUB_FG,0),8,0) AS SUB_PART,LPAD(LTRIM(COMPONENT,0),8,0) AS COMP_PART,QPA,ST,FG_QT from (\nSELECT  Connect_By_Root(ITABX.PLANT), Connect_By_Root(ITABX.FG) as Finish_Good ,\nLEVEL AS LV, ITABX.FG as Sub_FG , ITABX.IDNRK as Component,TO_DATE(itabX.DATUV,'YYYYMMDD') as valid_from, TO_DATE(itabX.VALID_TO,'YYYYMMDD') as VALID_TO\n,itabX.MENGE AS QPA\n,itabX.MEINS AS ST\n,itabX.FG_QT AS FG_QT\nfrom  ( select ITAB1.WERKS as PLANT, ITAB1.MATNR as FG, Itab4.IDNRK,ITAB4.DATUV,ITAB4.VALID_TO,ITAB4.MENGE,ITAB4.MEINS,ITAB2.BMENG AS FG_QT FROM SAPSR3.MAST@S4 ITAB1 \n        inner join SAPSR3.STKO@S4  ITAB2 on ITAB1.STLNR = ITAB2.STLNR AND ITAB1.STLAL = ITAB2.STLAL\n        INNER JOIN SAPSR3.STAS@S4 ITAB3 ON ITAB2.STLTY = ITAB3.STLTY and ITAB2.STLNR = ITAB3.STLNR AND ITAB2.STLAL = ITAB3.STLAL \n        INNER JOIN SAPSR3.STPO@S4 ITAB4 ON ITAB3.STLTY = ITAB4.STLTY and ITAB3.STLNR = ITAB4.STLNR and ITAB3.STLKN = ITAB4.STLKN\n           ) itabX\nCONNECT BY PRIOR  ITABX.IDNRK = ITABX.FG \nSTART WITH LTRIM(ITABX.FG,0) IN (SELECT DISTINCT(LTRIM(PART_NO,0))  FROM PRODUCTION_PLAN_DWH_HISTORY)  and ITABX.PLANT = '6730' ) itabY\nwhere  itabY.valid_from < TO_DATE('20231017','YYYYMMDD') and itabY.valid_to >= TO_DATE('20231017','YYYYMMDD') and Component is not null GROUP BY FINISH_GOOD,LV,SUB_FG,COMPONENT,QPA,ST,FG_QT",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PP_ORDER",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PP_ORDER",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-09-28 16:22:56",
+        "LAST_REFRESH_END_TIME": "2026-09-28 16:22:56",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PP_ORDER\" (\"AUFNR\", \"OBJNR\", \"AUART\", \"ERDAT\", \"DISPO\", \"FEVOR\", \"GAMNG\", \"GMEIN\", \"ZZ_BA_ST\", \"GSTRP\", \"GLTRP\", \"GSTRS\", \"GLTRS\", \"AUFPL\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select t1.AUFNR,\n       t1.OBJNR,\n       t1.AUART,\n       t1.ERDAT,\n\n       t1.DISPO,\n       t1.FEVOR,\n\n       t1.GAMNG,\n       t1.GMEIN,\n       t2.ZZ_BA_ST,\n\n       t1.GSTRP,      -- Basic Start\n       t1.GLTRP,      -- Basic Finish\n\n       t1.GSTRS,      -- Scheduled Start\n       t1.GLTRS,      -- Scheduled Finish\n\n       t1.AUFPL\nfrom (SELECT\n       A.AUFNR,\n       A.OBJNR,\n       A.AUART,\n       A.ERDAT,\n\n       K.DISPO,\n       K.FEVOR,\n\n       K.GAMNG,\n       K.GMEIN,\n\n       K.GSTRP,      -- Basic Start\n       K.GLTRP,      -- Basic Finish\n\n       K.GSTRS,      -- Scheduled Start\n       K.GLTRS,      -- Scheduled Finish\n\n       K.AUFPL\n\nFROM SAPSR3.AUFK@S4 A\nJOIN SAPSR3.AFKO@S4 K\n  ON K.AUFNR = A.AUFNR\n  WHERE A.ERDAT >= TO_CHAR(\n                    ADD_MONTHS(TRUNC(SYSDATE),-12),\n                    'YYYYMMDD'\n                )\n) t1\nleft join (\nselect * from sapsr3.ZFW_SO_REL_date@S4) t2 on t1.AUFNR = t2.AUFNR\n--where \n--t2.ZZ_BA_ST < t1.GSTRP",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PP_ORDER_MIN",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PP_ORDER_MIN",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-06-08 15:29:49",
+        "LAST_REFRESH_END_TIME": "2026-06-08 15:29:49",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PP_ORDER_MIN\" (\"AUFNR\", \"OBJNR\", \"AUART\", \"ERDAT\", \"DISPO\", \"FEVOR\", \"GAMNG\", \"GSTRP\", \"GLTRP\", \"AUFPL\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n       A.AUFNR,\n       A.OBJNR,\n       A.AUART,\n       A.ERDAT,\n\n       K.DISPO,\n       K.FEVOR,\n\n       K.GAMNG,\n       K.GSTRP,\n       K.GLTRP,\n\n       K.AUFPL\n\nFROM SAPSR3.AUFK@S4 A\nJOIN SAPSR3.AFKO@S4 K\n  ON K.AUFNR = A.AUFNR",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PP_STATUS_HISTORY",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PP_STATUS_HISTORY",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-09-28 02:00:50",
+        "LAST_REFRESH_END_TIME": "2026-09-28 02:46:07",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PP_STATUS_HISTORY\" (\"OBJNR\", \"STAT\", \"UDATE\", \"UTIME\", \"USNAM\", \"INACT\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n       OBJNR,\n       STAT,\n       UDATE,\n       LPAD(UTIME,6,'0') AS UTIME,\n       NVL(USNAM,'') AS USNAM,\n       NVL(INACT,'') AS INACT\nFROM SAPSR3.JCDS@S4\nWHERE STAT IN\n(\n    'I0002',\n    'I0009',\n    'I0045',\n    'I0046'\n)\nAND UDATE >= TO_CHAR(\n        ADD_MONTHS(TRUNC(SYSDATE),-12),\n        'YYYYMMDD'\n    )",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PRICE_TO_CUSTOMER",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PRICE_TO_CUSTOMER",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-07-16 15:02:44",
+        "LAST_REFRESH_END_TIME": "2026-07-16 15:15:16",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"DWH_PROD\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PRICE_TO_CUSTOMER\" (\"MATNR\", \"PRICE\", \"KONWA\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select * from V_PRICE_VN_TO_GER@DWH_PROD",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PRICE_TO_GER",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PRICE_TO_GER",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 13:27:22",
+        "LAST_REFRESH_END_TIME": "2026-10-02 14:39:14",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PRICE_TO_GER\" (\"MATNR\", \"PRICE\", \"KONWA\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select t2.matnr,(t1.kbetr/t1.kpein) as price,t1.konwa from sapsr3.konp@s4 t1 inner join sapsr3.A922@s4 t2 on t1.knumh = t2.knumh and t1.mandt=t2.mandt  and t2.KSCHL = 'PP00'\nwhere  t1.mandt='500' and t2.kunnr='0006000020' and t2.datbi in (select max(datbi) from sapsr3.A922@s4 where kunnr='0006000020' and matnr=t2.matnr and mandt='500') \nand t2.matnr not in (SELECT matnr FROM sapsr3.A922@s4 WHERE VKORG IN ('1022','1021')AND kunnr='0006000020')",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PRODUCTION_SCHEDULE_LINK",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PRODUCTION_SCHEDULE_LINK",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 02:25:34",
+        "LAST_REFRESH_END_TIME": "2026-10-02 02:25:48",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PRODUCTION_SCHEDULE_LINK\" (\"AUFNR\", \"GSTRS\", \"GLTRS\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n   CACHE \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS select AUFNR , GSTRS, GLTRS from  SAPSR3.AFKO@S4",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PRODUCTION_STATE",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PRODUCTION_STATE",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 14:49:57",
+        "LAST_REFRESH_END_TIME": "2026-10-02 14:50:27",
+        "STALENESS": "NEEDS_COMPILE",
+        "COMPILE_STATE": "NEEDS_COMPILE",
+        "MASTER_LINK": null
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PRODUCTION_STATE\" (\"ORDER_NO\", \"PART_NO\", \"REVISED_QTY_DUE\", \"QTY\", \"FULLFILL\", \"LAST_PACKING\", \"TECO_DATETIME\", \"GGAP_TIME\", \"STATUS\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\" \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS WITH cte_production_plan AS (\n    SELECT\n        lpad(ltrim(part_no,'0'),8,'0') AS part_no,\n        lpad(ltrim(order_no,'0'),7,'0') AS order_no,\n        MAX(revised_qty_due) AS revised_qty_due\n    FROM\n        production_plan_ifs\n    WHERE\n        order_no NOT IN (\n            SELECT\n                order_no\n            FROM\n                production_plan_dwh_history\n            WHERE\n                order_no IS NOT NULL\n        )\n        --AND revised_start_date >= TO_DATE('01-JAN-2023','DD-MON-YYYY')\n    AND\n        department = 'Final Assembly'\n    GROUP BY\n        lpad(ltrim(part_no,'0'),8,'0'),\n        lpad(ltrim(order_no,'0'),7,'0')\n    UNION ALL\n    SELECT\n        lpad(ltrim(part_no,'0'),8,'0') AS part_no,\n        lpad(ltrim(order_no,'0'),7,'0') AS order_no,\n        MAX(revised_qty_due) AS revised_qty_due\n    FROM\n        production_plan_dwh_history\n    WHERE\n        order_no NOT IN (\n            SELECT\n                order_no\n            FROM\n                production_plan_ifs\n            WHERE\n                order_no IS NOT NULL\n        )\n        --AND revised_start_date >= TO_DATE('01-JAN-2023','DD-MON-YYYY')\n    AND\n        department = 'Final Assembly'\n    GROUP BY\n        lpad(ltrim(part_no,'0'),8,'0'),\n        lpad(ltrim(order_no,'0'),7,'0')\n),t1 AS (\n    SELECT\n        part_no,\n        order_no,\n        revised_qty_due\n    FROM\n        cte_production_plan\n    WHERE\n        instr(ltrim(order_no,'0'),ltrim(nvl('',order_no),'0') ) > 0\n),t2 AS (\n    SELECT\n        lpad(ltrim(order_no,'0'),7,'0') AS order_no,\n        MAX(date_of_packing) AS last_packing,\n        COUNT(*) AS qty\n    FROM\n        finished_good_ps\n    WHERE\n        lpad(order_no,7,'0') IN (\n            SELECT\n                order_no\n            FROM\n                cte_production_plan\n            WHERE\n                instr(part_no,ltrim(nvl('',ltrim(part_no,'0') ),'0') ) > 0\n        )\n    AND\n        length(barcode_box) > 14\n      --AND yearr >= '2023'\n    GROUP BY\n        lpad(ltrim(order_no,'0'),7,'0')\n) SELECT DISTINCT\n    t1.order_no,\n    t1.part_no,\n    t1.revised_qty_due,\n    t2.qty,\n    round( (t2.qty / t1.revised_qty_due * 100),2) AS fullfill,\n    t2.last_packing,\n    t3.teco_datetime,\n    round(t3.teco_datetime - t2.last_packing,0) AS ggap_time,\n        CASE WHEN\n                round( (t3.teco_datetime - t2.last_packing),0) <= 14\n            AND\n                round( (t2.qty / t1.revised_qty_due * 100),2) >= 95\n        THEN\n            'ONTIME'\n        --WHEN (t3.CLOSED_DATETIME - t2.last_packing) > 14 OR ROUND((t2.qty / t1.revised_qty_due * 100),2) < 95 THEN 'NOT ONTIME'\n        ELSE\n            'N/A'\n        END\n    AS status\nFROM\n    t1\nLEFT JOIN\n    t2\nON ltrim(t1.order_no,'0') = ltrim(t2.order_no,'0') LEFT JOIN\n    (\n        SELECT\n            o.aufnr,\n            o.objnr,\n            o.auart,\n            o.dispo,\n            o.fevor,\n            o.gamng,\n            o.gmein,\n            TO_DATE(o.erdat,'YYYYMMDD') created_date,\n            TO_DATE(o.gstrp,'YYYYMMDD') basic_start_date,\n            TO_DATE(o.gltrp,'YYYYMMDD') basic_finish_date,\n            r.rel_datetime,\n            c.cnf_datetime,\n            t.teco_datetime,\n            l.closed_datetime\n        FROM\n            mv_pp_order o\n        LEFT JOIN\n            (\n                SELECT\n                    objnr,\n                    MIN(\n                        TO_DATE(udate\n                         ||  lpad(utime,6,'0'),'YYYYMMDDHH24MISS')\n                    ) AS rel_datetime\n                FROM\n                    mv_pp_status_history\n                WHERE\n                    stat = 'I0002'\n                AND\n                    TRIM(inact) IS NULL\n                GROUP BY\n                    objnr\n            ) r\n        ON r.objnr = o.objnr LEFT JOIN\n            (\n                SELECT\n                    objnr,\n                    MIN(\n                        TO_DATE(udate\n                         ||  lpad(utime,6,'0'),'YYYYMMDDHH24MISS')\n                    ) AS cnf_datetime\n                FROM\n                    mv_pp_status_history\n                WHERE\n                    stat = 'I0009'\n                AND\n                    TRIM(inact) IS NULL\n                GROUP BY\n                    objnr\n            ) c\n        ON c.objnr = o.objnr LEFT JOIN\n            (\n                SELECT\n                    objnr,\n                    MAX(\n                        TO_DATE(udate\n                         ||  lpad(utime,6,'0'),'YYYYMMDDHH24MISS')\n                    ) AS teco_datetime\n                FROM\n                    mv_pp_status_history\n                WHERE\n                    stat = 'I0045'\n                AND\n                    TRIM(inact) IS NULL\n                GROUP BY\n                    objnr\n            ) t\n        ON t.objnr = o.objnr LEFT JOIN\n            (\n                SELECT\n                    objnr,\n                    MAX(\n                        TO_DATE(udate\n                         ||  lpad(utime,6,'0'),'YYYYMMDDHH24MISS')\n                    ) AS closed_datetime\n                FROM\n                    mv_pp_status_history\n                WHERE\n                    stat = 'I0046'\n                AND\n                    TRIM(inact) IS NULL\n                GROUP BY\n                    objnr\n            ) l\n        ON l.objnr = o.objnr\n    ) t3\nON ltrim(substr(t3.aufnr,-7),'0') = ltrim(t2.order_no,'0') ",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PROD_ORDER_MASTER_VIEW",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PROD_ORDER_MASTER_VIEW",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "COMPLETE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-02 06:50:28",
+        "LAST_REFRESH_END_TIME": "2026-10-02 06:50:29",
+        "STALENESS": "NEEDS_COMPILE",
+        "COMPILE_STATE": "NEEDS_COMPILE",
+        "MASTER_LINK": null
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PROD_ORDER_MASTER_VIEW\" (\"ORDER_NO\", \"PART_TYPE\", \"PART_NO\", \"REVISED_QTY_DUE\", \"PART_DESCRIPTION\", \"DEPARTMENT_NO\", \"DEPARTMENT\", \"WORK_CENTER_NO\", \"WORK_CENTER_DESCRIPTION\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n   CACHE \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH COMPLETE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n\tDISTINCT vpp.ORDER_NO ,\n\tCASE WHEN vpp.DEPARTMENT_NO = 'V3500' THEN 'FINISHED GOODS'\n\t\tWHEN vpp.DEPARTMENT_NO IN ('V3150','V3250', 'V3580', 'V3300', 'V3520') THEN 'PCB COMPLETED'\n\t\tWHEN vpp.DEPARTMENT_NO = 'V3100' THEN 'SMD'\n\t\tWHEN vpp.DEPARTMENT_NO = 'V3110' THEN 'THT'\n\t\tELSE 'OTHERS'\t\n\tEND AS PART_TYPE,\n\tvpp.PART_NO ,\n\tvpp.REVISED_QTY_DUE,\n\tvpp.PART_DESCRIPTION,\n\tvpp.DEPARTMENT_NO,\n\tvpp.DEPARTMENT ,\n\tvpp.WORK_CENTER_NO,\n\tvpp.WORK_CENTER_DESCRIPTION\nFROM\n\tPRODUCTION_PLAN_IFS vpp\nWHERE\n\tvpp.PART_NO IN \n(\n\tSELECT\n\t\tDISTINCT(SUB_PART) MAT_NO\n\tFROM\n\t\tMV_PCB_LEVEL mpl\n\tINNER JOIN PRODUCTION_PLAN_IFS v ON\n\t\tmpl.FG_PART = v.PART_NO\n\t\tOR mpl.SUB_PART = v.PART_NO\n\t\tOR mpl.COMP_PART = v.PART_NO\n\tWHERE\n\t\tFG_PART IN\n\t(\n\t\tSELECT\n\t\t\tDISTINCT(PART_NO)\n\t\tFROM\n\t\t\tPRODUCTION_PLAN_IFS vpp\n\t\tWHERE\n\t\t\tvpp.DEPARTMENT_NO = 'V3500'\n\t)\n\t\t--\tOR \n\t\t--\tCOMP_PART IN\n\t\t--\t(\n\t\t--\t\tSELECT DISTINCT(PART_NO) FROM V_PRODUCTION_PLAN vpp WHERE ORDER_NO = '1008730'\n\t\t--\t)\n\t\t--AND FG_PART <> \n\t\t--AND SUB_PART <> FG_PART\n\t\t--AND COMP_PART <> FG_PART\n\t\t--AND (INSTR(v.PART_DESCRIPTION, 'PCB complete')>0 OR INSTR(v.PART_DESCRIPTION, 'PCB Complete')>0)\n\t)",
+      "status": "ok"
+    },
+    {
+      "owner": "TRACE",
+      "mview_name": "MV_PURCHASE_ORDERS",
+      "metadata": {
+        "OWNER": "TRACE",
+        "MVIEW_NAME": "MV_PURCHASE_ORDERS",
+        "REFRESH_MODE": "DEMAND",
+        "REFRESH_METHOD": "FORCE",
+        "BUILD_MODE": "IMMEDIATE",
+        "FAST_REFRESHABLE": "NO",
+        "LAST_REFRESH_TYPE": "COMPLETE",
+        "LAST_REFRESH_DATE": "2026-10-03 01:28:55",
+        "LAST_REFRESH_END_TIME": "2026-10-03 01:29:22",
+        "STALENESS": "UNDEFINED",
+        "COMPILE_STATE": "VALID",
+        "MASTER_LINK": "@\"S4\""
+      },
+      "ddl": "\n  CREATE MATERIALIZED VIEW \"TRACE\".\"MV_PURCHASE_ORDERS\" (\"SUPPLIERNO\", \"SUPPLIERNAME\", \"POTYPE\", \"PURCHASENO\", \"ITEM\", \"CONFIRM_CATEGORY\", \"SEQUENCE\", \"CREATED\", \"MATERIALNO\", \"DESCRIPTION\", \"QUANTITY\", \"UNIT\", \"NETPRICE\", \"PLANT\", \"CURRENCY\", \"WANTEDDATE\", \"CONFIRMQUANTITY\", \"PRICEUNIT\", \"GRPTIME\", \"LEADTIME\", \"MPN\")\n  ORGANIZATION HEAP PCTFREE 10 PCTUSED 40 INITRANS 1 MAXTRANS 255 \n NOCOMPRESS LOGGING\n  STORAGE(INITIAL 65536 NEXT 1048576 MINEXTENTS 1 MAXEXTENTS 2147483645\n  PCTINCREASE 0 FREELISTS 1 FREELIST GROUPS 1\n  BUFFER_POOL DEFAULT FLASH_CACHE DEFAULT CELL_FLASH_CACHE DEFAULT)\n  TABLESPACE \"TRACEDB\"   NO INMEMORY \n  BUILD IMMEDIATE\n  USING INDEX \n  REFRESH FORCE ON DEMAND START WITH sysdate+0 NEXT SYSDATE + 1/24\n  USING DEFAULT LOCAL ROLLBACK SEGMENT\n  USING ENFORCED CONSTRAINTS DISABLE ON QUERY COMPUTATION DISABLE QUERY REWRITE\n  AS SELECT\n\titab1.LIFNR AS SupplierNo,\n\titab1.NAME1 AS SupplierName,\n\titab1.BSART AS POType,\n\titab1.EBELN AS PurchaseNo,\n\titab1.EBELP AS Item,\n\tCAST('schedule line' AS VARCHAR(20)) AS Confirm_Category,\n\tCAST('0' AS varchar(5)) AS SEQUENCE,\n\titab1.CREATIONDATE AS Created,\n\titab1.MATNR AS MaterialNo,\n\titab1.TXZ01 AS Description,\n\titab1.PO_MENGE AS Quantity,\n\titab1.MEINS AS Unit,\n\titab1.NETPR AS NetPrice,\n\titab1.WERKS AS Plant,\n\titab1.WAERS AS Currency,\n\t--itab1.ETENR,\n\titab1.EINDT AS WantedDate,\n\titab1.MENGE - itab1.DABMG AS ConfirmQuantity,\n\titab1.PEINH AS PriceUnit,\n\titab1.WEBAZ AS GRPTime,\n\titab1.PLIFZ AS LeadTime,\n\titab1.IDNLF AS MPN\nFROM\n\tSAPSR3.ZFWVN_PO_SCHED@S4 itab1\nWHERE\n\titab1.MANDT = '500'\n\tAND itab1.WERKS = 6730\n\tAND ( itab1.MENGE - itab1.DABMG ) >0\n\tAND ( itab1.MENGE - itab1.WEMNG ) >0\n\tAND LENGTH(itab1.ELIKZ) IS NULL\n\tAND itab1.BSTAE = 'P003'\n\tAND LENGTH(itab1.LOEKZ) IS NULL\nUNION ALL\nSELECT\n\titab2.LIFNR,\n\titab2.NAME1,\n\titab2.BSART,\n\titab2.EBELN,\n\titab2.EBELP,\n\tCAST(itab2.EBTYP AS VARCHAR(20)) AS Confirm_Category,\n\tCAST(itab2.ETENS AS Varchar(5)) AS SEQUENCE,\n\titab2.CREATIONDATE,\n\titab2.MATNR,\n\titab2.TXZ01,\n\titab2.PO_MENGE,\n\titab2.MEINS,\n\titab2.NETPR,\n\titab2.WERKS,\n\titab2.WAERS,\n\titab2.EINDT,\n\titab2.MENGE - itab2.DABMG,\n\titab2.PEINH,\n\titab2.WEBAZ,\n\titab2.PLIFZ,\n\titab2.IDNLF\nFROM\n\tSAPSR3.ZFWVN_PO_CONF@S4 itab2\nWHERE\n\titab2.MANDT = '500'\n\tAND itab2.WERKS = 6730\n\tAND ( itab2.MENGE - itab2.DABMG ) >0\n\tAND itab2.EBTYP <> 'LA'\n\tAND LENGTH(itab2.ELIKZ) IS NULL\n\tAND itab2.BSTAE = 'P003'\n\tAND LENGTH(itab2.LOEKZ) IS NULL",
+      "status": "ok"
+    }
+  ]
+}

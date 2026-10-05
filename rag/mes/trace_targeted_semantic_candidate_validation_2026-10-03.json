@@ -1,0 +1,146 @@
+{
+  "generated_on": "2026-10-03",
+  "method": "Read-only full-table distinct-key intersections and EXISTS row coverage. No raw values returned. Reproducible SQL: verify_targeted_semantic_candidates_2026-10-03.sql. Additional checks include code-confirmed GSID pattern header/detail and menu permission/menu joins, plus full IFS-to-SAP AUFNR/AUFPL context.",
+  "checks": [
+    {
+      "relationship": "TRACE.SKILL.SKILL_NO2 -> TRACE.WORKER_SKILL.SKILL_NO2",
+      "source_rows": 102,
+      "source_distinct": 102,
+      "target_rows": 6632,
+      "target_distinct": 92,
+      "distinct_overlap": 92,
+      "target_rows_matched": 6632,
+      "target_key_constraint": "SKILL.SKILL_NO2 primary key",
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "interpretation": "Every distinct worker-skill value maps to the unique skill master; all 6,632 worker-skill rows are covered."
+    },
+    {
+      "relationship": "TRACE.LEAD_BARCODE.BARCODE <-> TRACE.LEAD_BARCODE_PRINTING.BARCODE",
+      "source_rows": 115,
+      "source_distinct": 88,
+      "target_rows": 175,
+      "target_distinct": 175,
+      "distinct_overlap": 80,
+      "source_rows_matched": 99,
+      "target_rows_matched": 80,
+      "status": "PARTIAL_OVERLAP_CANDIDATE",
+      "interpretation": "80 distinct barcodes overlap; 99/115 current lead rows and 80/175 printing rows match. The table names suggest a relationship but lifecycle direction is not established."
+    },
+    {
+      "relationship": "TRACE.SI_PROGRAMS_ASM.PART_NO <-> TRACE.SI_PROGRAMS_AVAILABLE.PART_NO",
+      "source_rows": 806,
+      "source_distinct": 211,
+      "target_rows": 492,
+      "target_distinct": 458,
+      "distinct_overlap": 182,
+      "source_rows_matched": 739,
+      "target_rows_matched": 197,
+      "status": "PARTIAL_PART_DOMAIN_OVERLAP",
+      "interpretation": "Part numbers overlap, but both tables have different grains; part-only join can multiply rows and must include SIDE/LINE/SETUP_NAME where appropriate."
+    },
+    {
+      "relationship": "TRACE.MASTER_PRODUCTION_SCHEDULE.ORDER_NO+PART_NO <-> TRACE.PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO",
+      "source_rows": 8082,
+      "source_distinct_orders": 3794,
+      "target_rows": 1537,
+      "target_distinct_orders": 472,
+      "distinct_pair_overlap": 402,
+      "source_rows_matched": 898,
+      "target_rows_matched": 1383,
+      "status": "PARTIAL_ORDER_PART_CANDIDATE",
+      "interpretation": "402 distinct order/part pairs overlap. MPS contains multiple lifecycle/schedule rows per pair; preserve row grain and status/date context."
+    },
+    {
+      "relationship": "TRACE.MV_PROD_ORDER_MASTER_VIEW.ORDER_NO+PART_NO <-> TRACE.PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO",
+      "source_rows": 594,
+      "source_distinct_pairs": 161,
+      "target_rows": 1537,
+      "target_distinct_pairs": 472,
+      "distinct_pair_overlap": 155,
+      "source_rows_matched": 573,
+      "status": "HIGH_OVERLAP_CANDIDATE",
+      "interpretation": "155/161 distinct MV pairs overlap; 573/594 MV rows match IFS. MV likely summarizes plan context, but view definition and row grain should govern."
+    },
+    {
+      "relationship": "TRACE.SI_PPH.PART_NO <-> TRACE.TEMP_PPH.PART_NO",
+      "source_rows": 3696,
+      "source_distinct": 3037,
+      "target_rows": 864,
+      "target_distinct": 864,
+      "distinct_overlap": 860,
+      "target_rows_matched": 860,
+      "status": "HIGH_OVERLAP_CANDIDATE",
+      "interpretation": "860/864 TEMP_PPH part values map to SI_PPH; TEMP_PPH has unique PART_NO. No code path establishing load/refresh semantics found in searched source."
+    },
+    {
+      "relationship": "TRACE.GSID_PATTERN_DETAIL.PATTERN_ID -> TRACE.GSID_PATTERN.PATTERN_ID",
+      "source_rows": 5480,
+      "source_distinct": 851,
+      "target_rows": 853,
+      "target_distinct": 853,
+      "distinct_overlap": 844,
+      "source_rows_matched": 5439,
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "interpretation": "GSID_COMMON_PKG joins pattern header/detail by PATTERN_ID. Parent PATTERN_ID is a unique primary key; 41 detail rows (7 distinct IDs) do not map, and 9 parent patterns have no detail rows."
+    },
+    {
+      "relationship": "TRACE.MENU_PERMISSION.MENU_ID -> TRACE.MENU_OF_APPLICATION.MENU_ID",
+      "source_rows": 4555,
+      "source_distinct": 206,
+      "target_rows": 200,
+      "target_distinct": 200,
+      "distinct_overlap": 200,
+      "source_rows_matched": 4544,
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "interpretation": "TRS_MENU_PERMISSION_PKG joins permissions to menu master by MENU_ID. Parent MENU_ID is unique; 11 permission rows (6 distinct IDs) do not map."
+    },
+    {
+      "relationship": "TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL -> TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL",
+      "source_rows": 1520,
+      "source_distinct_AUFNR": 468,
+      "distinct_AUFPL": 468,
+      "source_rows_pair_matched": 1520,
+      "source_rows_order_part_context_matched": 1520,
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "interpretation": "All IFS planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+    },
+    {
+      "relationship": "TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL -> TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL",
+      "source_rows": 1520,
+      "source_distinct_AUFNR": 468,
+      "distinct_AUFPL": 468,
+      "source_rows_pair_matched": 1520,
+      "source_rows_order_part_context_matched": 1520,
+      "status": "FULL_DATA_MAPPING_VERIFIED",
+      "interpretation": "All IFS planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+    },
+    {
+      "relationship": "TRACE.PRODUCTION_PLAN_IFS.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "source_rows": 1537,
+      "source_distinct": 42,
+      "matched_rows": 1537,
+      "target_key": "SAP_WORK_CENTER.WORK_CENTER_NO unique primary key",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
+      "interpretation": "All current IFS planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
+    },
+    {
+      "relationship": "TRACE.MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "source_rows": 594,
+      "source_distinct": 40,
+      "matched_rows": 594,
+      "target_key": "SAP_WORK_CENTER.WORK_CENTER_NO unique primary key",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
+      "interpretation": "All current order-master view rows map to the unique work-center master; this is a projected work-center dimension mapping."
+    },
+    {
+      "relationship": "TRACE.PRODUCTION_PLAN_DWH_HISTORY.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
+      "source_rows": 71760,
+      "source_distinct": 68,
+      "matched_rows": 71734,
+      "unmatched_rows": 26,
+      "target_key": "SAP_WORK_CENTER.WORK_CENTER_NO unique primary key",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED",
+      "interpretation": "Routing procedures join DWH history to the work-center master; 26 rows have work-center values not present in the current master snapshot."
+    }
+  ]
+}

@@ -1,0 +1,1621 @@
+from __future__ import annotations
+
+import datetime
+import importlib.util
+import json
+import os
+import re
+import smtplib
+import urllib.error
+import urllib.request
+from email.message import EmailMessage
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+_IDENTIFIER = re.compile(r"^[A-Z][A-Z0-9_$#]{0,127}$")
+_ALLOWED_SCHEMAS = {"TRACE", "LINECONTROL", "SAPSR3"}
+_ALLOWED_TABLES = {
+    "TRACE": {
+        "DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_BURN_STATION",
+        "MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB", "SHOP_ORDER_HISTORY",
+        "LINKED_ORDER_NO", "LINK_ORDER_PCB", "GSID_SERIAL_ID", "HUID_SERIAL",
+        "MV_PP_ORDER", "ROUTING_STATION", "SI_STATION", "STATION",
+    },
+    "LINECONTROL": {
+        "LINE_COMMENTS", "LINE_EVENTS", "LINE_LAST_STATE", "LINE_STATE",
+        "MV_PRD_LAYOUT_STATUS", "PROD_LINE_LAYOUT", "PROD_LINE_LAYOUT_BACKUP",
+        "PROD_LINE_LAYOUT_HISTORY", "PROD_WORK_INSTRUCTION", "SKILL_EVENTS",
+        "SKILL_LAYOUT", "SKILL_LIST", "SKILL_MATRIX", "V_FG_LINE_OUTPUT",
+        "V_LAST_STATE", "V_LAST_STATE_OLD", "V_LINE_EVENTS",
+        "V_LINE_EVENTS_DETAIL", "V_LINE_OUTPUT", "V_LINE_OUTPUT_TEST",
+        "V_LINE_STATE", "V_OFFLINE_LINES", "V_PRD_LAYOUT_STATUS",
+        "V_PRODUCTION_PLAN", "V_PROD_LAYOUT_DETAILS", "V_SHOP_ORDERS",
+        "V_SKILL_LIST_NAMES", "V_TIMELINE", "V_TIMELINE_BY_LINE",
+    },
+    "SAPSR3": set(),
+}
+
+
+def _pool():
+    try:
+        import oracledb
+    except ImportError as exc:
+        raise RuntimeError("Install the declared dependency: oracledb") from exc
+    required = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_SERVICE")
+    missing = [key for key in required if not os.getenv(key)]
+    if missing:
+        raise RuntimeError(f"Oracle configuration missing: {', '.join(missing)}")
+    dsn = f"{os.environ['DB_HOST']}:{int(os.getenv('DB_PORT', '1521'))}/{os.environ['DB_SERVICE']}"
+    return oracledb.create_pool(
+        user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
+        dsn=dsn, min=1, max=int(os.getenv("ORACLE_POOL_MAX", "4")),
+        increment=1, timeout=30, wait_timeout=5000,
+    )
+
+
+@lru_cache(maxsize=1)
+def get_pool():
+    return _pool()
+
+
+def _json_value(value: Any) -> Any:
+    """Convert Oracle LOBs safely; decode BLOB JSON without dumping arbitrary binary."""
+    if hasattr(value, "read"):
+        try:
+            size = int(value.size())
+        except Exception:
+            size = None
+        raw = value.read(1, 1_048_576)
+        if isinstance(raw, bytes):
+            if size is not None and size > 1_048_576:
+                return {
+                    "_blob": {"size_bytes": size, "json_valid": False,
+                              "reason": "exceeds_json_parse_limit"},
+                }
+            try:
+                decoded = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                return {"_blob": {"size_bytes": size or len(raw),
+                                  "json_valid": False, "reason": "not_utf8"}}
+            try:
+                return json.loads(decoded)
+            except (json.JSONDecodeError, ValueError):
+                return {"_blob": {"size_bytes": size or len(raw),
+                                  "json_valid": False, "reason": "invalid_json"}}
+        # CLOB: retain ordinary text; parse only if it is JSON.
+        if isinstance(raw, str):
+            try:
+                return json.loads(raw)
+            except (json.JSONDecodeError, ValueError):
+                return raw
+        return raw
+    if isinstance(value, bytes):
+        try:
+            decoded = value.decode("utf-8")
+            return json.loads(decoded)
+        except (UnicodeDecodeError, json.JSONDecodeError, ValueError):
+            return {"_blob": {"size_bytes": len(value), "json_valid": False,
+                              "reason": "invalid_utf8_or_json"}}
+    return value
+
+
+def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeout_ms: int = 30_000) -> list[dict[str, Any]]:
+    if not 1 <= limit <= 1000:
+        raise ValueError("limit must be between 1 and 1000")
+    with get_pool().acquire() as conn:
+        conn.call_timeout = timeout_ms
+        with conn.cursor() as cur:
+            cur.arraysize = min(limit, 200)
+            cur.execute(sql, binds or {})
+            names = [d[0] for d in cur.description or []]
+            return [
+                {key: _json_value(value) for key, value in zip(names, row)}
+                for row in cur.fetchmany(limit)
+            ]
+def _schema(owner: str) -> str:
+    value = owner.upper()
+    if value not in _ALLOWED_SCHEMAS:
+        raise ValueError("Schema is not allowlisted")
+    return value
+
+
+def _table(owner: str, table_name: str) -> str:
+    schema = _schema(owner)
+    table = table_name.upper()
+    if not _IDENTIFIER.fullmatch(table):
+        raise ValueError("Invalid Oracle object identifier")
+    if schema != "SAPSR3" and table not in _ALLOWED_TABLES[schema]:
+        raise ValueError(f"{schema} object is not allowlisted")
+    return table
+
+
+def schema_objects(owner: str | None = None) -> dict[str, Any]:
+    if owner:
+        owners = [_schema(owner)]
+    else:
+        owners = ["TRACE", "LINECONTROL"]
+    result: dict[str, Any] = {"local": [], "remote": [], "errors": []}
+    for schema in owners:
+        try:
+            result["local"].extend(_rows(
+                """SELECT owner, object_name, object_type
+                   FROM all_objects
+                   WHERE owner = :owner
+                     AND object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','SYNONYM')
+                     AND object_name NOT LIKE 'APEX%'
+                     AND object_name NOT LIKE 'WWV!_%' ESCAPE '!'
+                     AND object_name NOT LIKE 'FLOWS!_%' ESCAPE '!'
+                   ORDER BY object_name""",
+                {"owner": schema}, 1000,
+            ))
+        except Exception as exc:
+            result["errors"].append({"target": schema, "error": type(exc).__name__})
+    try:
+        result["remote"] = _rows(
+            """SELECT owner, object_name, object_type
+               FROM all_objects@S4
+               WHERE owner = :owner
+                 AND object_type IN ('TABLE','VIEW','MATERIALIZED VIEW','SYNONYM')
+                 AND object_name NOT LIKE 'APEX%'
+                 AND object_name NOT LIKE 'WWV!_%' ESCAPE '!'
+                 AND object_name NOT LIKE 'FLOWS!_%' ESCAPE '!'
+               ORDER BY object_name""",
+            {"owner": "SAPSR3"}, 1000, timeout_ms=5_000,
+        )
+        result["db_link"] = "S4 reachable"
+    except Exception as exc:
+        result["db_link"] = "unverified or unavailable"
+        result["errors"].append({"target": "SAPSR3@S4", "error": type(exc).__name__})
+    return result
+
+
+def columns(table_name: str, owner: str = "TRACE", remote: bool = False) -> list[dict[str, Any]]:
+    schema = _schema(owner)
+    try:
+        table = _table(schema, table_name)
+    except ValueError:
+        candidate = table_name.upper()
+        if schema not in {"TRACE", "LINECONTROL"} or not _IDENTIFIER.fullmatch(candidate):
+            raise
+        exists = _rows(
+            """SELECT 1 AS PRESENT FROM all_objects
+               WHERE owner = :owner AND object_name = :table_name
+                 AND object_type IN ('TABLE','VIEW','MATERIALIZED VIEW')
+               AND ROWNUM = 1""",
+            {"owner": schema, "table_name": candidate}, 1,
+        )
+        if not exists:
+            raise ValueError(f"{schema} object was not found in Oracle metadata")
+        table = candidate
+    if remote and schema != "SAPSR3":
+        raise ValueError("Remote metadata is supported only for SAPSR3")
+    if schema == "SAPSR3" and not remote:
+        raise ValueError("SAPSR3 metadata must be queried through database link S4")
+    source = "all_tab_columns@S4" if remote else "all_tab_columns"
+    return _rows(
+        f"""SELECT owner, table_name, column_id, column_name, data_type,
+                   data_length, char_length, char_used, data_precision, data_scale,
+                   nullable
+            FROM {source}
+            WHERE owner = :owner AND table_name = :table_name
+            ORDER BY column_id""",
+        {"owner": schema, "table_name": table}, 500,
+    )
+def database_link_status() -> dict[str, Any]:
+    try:
+        rows = _rows(
+            """SELECT 1 AS reachable FROM dual@S4""",
+            limit=1, timeout_ms=5_000,
+        )
+        return {"link": "S4", "reachable": bool(rows), "target_schema": "SAPSR3"}
+    except Exception as exc:
+        return {"link": "S4", "reachable": False,
+                "target_schema": "SAPSR3", "error": type(exc).__name__}
+
+
+def ict_failures(order_no: str | None = None, barcode: str | None = None,
+                 part_no: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+    predicates = ["status = 0", "first_time = 1"]
+    binds: dict[str, Any] = {}
+    for key, value in (("order_no", order_no), ("barcode", barcode), ("part_no", part_no)):
+        if value:
+            predicates.append(f"{key} = :{key}")
+            binds[key] = value
+    binds["row_limit"] = limit
+    sql = f"""SELECT order_no, barcode, part_no, status, first_time,
+                     input_date, machine_id, result_data
+              FROM (SELECT order_no, barcode, part_no, status, first_time,
+                           input_date, machine_id, result_data
+                    FROM TRACE.DATA_ICT
+                    WHERE {' AND '.join(predicates)}
+                    ORDER BY input_date DESC)
+              WHERE ROWNUM <= :row_limit"""
+    return _rows(sql, binds, limit)
+
+
+def latest_packed_order(part_no: str) -> dict[str, Any]:
+    """Return the most recently packed order for a part from live MES FG packing records."""
+    if not part_no or len(part_no) > 40:
+        raise ValueError("part_no is required and must be at most 40 characters")
+    rows = _rows(
+        """SELECT order_no, part_no, last_packing_time, packed_units, packed_boxes
+           FROM (
+               SELECT order_no, part_no, MAX(date_of_packing) AS last_packing_time,
+                      COUNT(*) AS packed_units,
+                      COUNT(DISTINCT barcode_box) AS packed_boxes
+                 FROM TRACE.FINISHED_GOOD_PS
+                WHERE part_no = :part_no
+                  AND order_no IS NOT NULL
+                  AND date_of_packing IS NOT NULL
+                GROUP BY order_no, part_no
+                ORDER BY MAX(date_of_packing) DESC, order_no DESC
+           )
+          WHERE ROWNUM = 1""",
+        {"part_no": part_no}, 1,
+    )
+    return {
+        "part_no": part_no,
+        "found": bool(rows),
+        "selection_basis": "MAX(TRACE.FINISHED_GOOD_PS.DATE_OF_PACKING) per ORDER_NO",
+        "source": "TRACE.FINISHED_GOOD_PS",
+        "record": rows[0] if rows else None,
+    }
+
+
+
+_FPY_SERIAL_TABLES = {
+    "ICT": ("DATA_ICT", "FIRST_TIME"),
+    "AOI": ("DATA_AOI", "IDX"),
+    "ATE": ("DATA_ATE", "IDX"),
+    "ATS": ("DATA_ATS", "IDX"),
+    "FINAL_TEST": ("DATA_FINAL_TEST", "IDX"),
+}
+
+
+def station_fpy_by_serials(
+    station: str, unit_serials: list[str], order_no: str | None = None,
+    part_no: str | None = None,
+) -> dict[str, Any]:
+    """Calculate station first-pass outcome for an explicitly verified serial scope."""
+    key = station.upper()
+    if key not in _FPY_SERIAL_TABLES:
+        raise ValueError(f"Unsupported station; choose one of: {', '.join(_FPY_SERIAL_TABLES)}")
+    if not unit_serials or len(unit_serials) > 1000:
+        raise ValueError("unit_serials must contain 1 to 1000 serials")
+    serials = list(dict.fromkeys(str(x).strip() for x in unit_serials if str(x).strip()))
+    if not serials:
+        raise ValueError("unit_serials must contain non-empty values")
+    table, first_marker = _FPY_SERIAL_TABLES[key]
+    binds: dict[str, Any] = {f"sn{i}": sn for i, sn in enumerate(serials)}
+    serial_predicate = ", ".join(f":sn{i}" for i in range(len(serials)))
+    filters = [f"barcode IN ({serial_predicate})"]
+    if order_no:
+        filters.append("order_no = :order_no")
+        binds["order_no"] = order_no
+    if part_no:
+        filters.append("part_no = :part_no")
+        binds["part_no"] = part_no
+    if key == "ICT":
+        # ICT's business first-pass marker is FIRST_TIME, not FT/IDX.
+        sql = f"""SELECT barcode, order_no, part_no, first_time AS first_marker,
+                         status, COUNT(*) AS source_rows,
+                         MIN(input_date) AS first_event, MAX(input_date) AS last_event
+                  FROM TRACE.{table}
+                  WHERE {' AND '.join(filters)} AND first_time = 1
+                  GROUP BY barcode, order_no, part_no, first_time, status
+                  ORDER BY barcode"""
+    else:
+        # Match the established V_FPY_* pattern: the minimum IDX is the first
+        # recorded attempt for that unit/order/machine; retain its outcome only.
+        sql = f"""WITH scoped AS (
+                    SELECT barcode, order_no, part_no, machine_id, idx, status, input_date,
+                           MIN(idx) OVER (
+                               PARTITION BY barcode, order_no, part_no, machine_id
+                           ) AS first_idx
+                    FROM TRACE.{table}
+                    WHERE {' AND '.join(filters)}
+                  )
+                  SELECT barcode, order_no, part_no, machine_id,
+                         MIN(idx) AS first_marker,
+                         MAX(status) KEEP (DENSE_RANK FIRST ORDER BY idx) AS first_status,
+                         COUNT(*) AS source_rows,
+                         MIN(input_date) AS first_event, MAX(input_date) AS last_event
+                  FROM scoped
+                  WHERE idx = first_idx
+                  GROUP BY barcode, order_no, part_no, machine_id
+                  ORDER BY barcode"""
+    rows = _rows(sql, binds, min(1000, len(serials) * 10))
+    # One serial may legitimately have more than one order/machine record.
+    # Report record-grain results and distinct-unit coverage separately.
+    units_with_result = len({str(row.get("BARCODE")) for row in rows})
+    if key == "ICT":
+        passed = sum(1 for row in rows if row.get("STATUS") == 1)
+        failed = sum(1 for row in rows if row.get("STATUS") == 0)
+        status_field = "STATUS"
+    else:
+        passed = sum(1 for row in rows if row.get("FIRST_STATUS") == 1)
+        failed = sum(1 for row in rows if row.get("FIRST_STATUS") == 0)
+        status_field = "FIRST_STATUS"
+    return {
+        "station": key, "source_table": f"TRACE.{table}",
+        "serial_scope_count": len(serials), "units_with_result": units_with_result,
+        "missing_serial_count": len(set(serials) - {str(row.get("BARCODE")) for row in rows}),
+        "first_pass_records": passed, "first_fail_records": failed,
+        "record_grain": "barcode × order × part" + (" × status" if key == "ICT" else " × machine"),
+        "fpy_percent": round(100 * passed / (passed + failed), 2) if passed + failed else None,
+        "status_field": status_field, "first_pass_marker": first_marker,
+        "rows": rows,
+        "limitations": [
+            "Serial scope must come from verified SO genealogy links; this tool does not resolve SO-to-serial links.",
+            "FPY denominator is first-pass records, not all requested serials; missing serials are reported separately.",
+            "ICT uses FIRST_TIME=1. Other stations use minimum IDX per barcode/order/part/machine, consistent with the available V_FPY_* pattern; validate station-specific semantics before official KPI use.",
+            "Multiple machine/order records for one serial remain separate records; use distinct-unit aggregation only after defining the station KPI grain.",
+        ],
+    }
+
+
+def station_fpy_by_mapped_orders(
+    station: str, target_order_no: str, part_no: str | None = None,
+) -> dict[str, Any]:
+    """Return station FPY separately for each directly mapped SO (N:N edges)."""
+    key = station.upper()
+    if key not in _FPY_SERIAL_TABLES:
+        raise ValueError(f"Unsupported station; choose one of: {', '.join(_FPY_SERIAL_TABLES)}")
+    # LINK_ORDER_PCB is the verified directional pair source. Include both
+    # directions, but do not recursively traverse unrelated levels implicitly.
+    mapped = _rows(
+        """SELECT DISTINCT parent_order, child_order, link_source
+             FROM (
+               SELECT order_no AS parent_order, child_order_no AS child_order,
+                      'LINK_ORDER_PCB' AS link_source
+                 FROM TRACE.LINK_ORDER_PCB WHERE order_no = :order_no
+               UNION ALL
+               SELECT order_no AS parent_order, child_order_no AS child_order,
+                      'LINK_ORDER_PCB' AS link_source
+                 FROM TRACE.LINK_ORDER_PCB WHERE child_order_no = :order_no
+             ) ORDER BY parent_order, child_order""",
+        {"order_no": target_order_no}, 500,
+    )
+    orders = {target_order_no}
+    for row in mapped:
+        orders.add(str(row["PARENT_ORDER"]))
+        orders.add(str(row["CHILD_ORDER"]))
+    table, marker = _FPY_SERIAL_TABLES[key]
+    results = []
+    for so in sorted(orders):
+        binds: dict[str, Any] = {"order_no": so}
+        part_filter = ""
+        if part_no:
+            part_filter = " AND part_no = :part_no"
+            binds["part_no"] = part_no
+        if key == "ICT":
+            sql = f"""SELECT order_no, part_no, machine_id, COUNT(DISTINCT barcode) AS units_tested,
+                             COUNT(DISTINCT CASE WHEN status=1 THEN barcode END) AS first_pass_units,
+                             COUNT(DISTINCT CASE WHEN status=0 THEN barcode END) AS first_fail_units
+                      FROM TRACE.{table}
+                      WHERE order_no=:order_no {part_filter} AND first_time=1
+                      GROUP BY order_no, part_no, machine_id ORDER BY part_no, machine_id"""
+        else:
+            sql = f"""WITH first_attempt AS (
+                        SELECT order_no, part_no, machine_id, barcode, status,
+                               ROW_NUMBER() OVER (
+                                 PARTITION BY order_no, part_no, machine_id, barcode
+                                 ORDER BY idx
+                               ) AS rn
+                        FROM TRACE.{table}
+                        WHERE order_no=:order_no {part_filter}
+                      )
+                      SELECT order_no, part_no, machine_id,
+                             COUNT(DISTINCT barcode) AS units_tested,
+                             COUNT(DISTINCT CASE WHEN status=1 THEN barcode END) AS first_pass_units,
+                             COUNT(DISTINCT CASE WHEN status=0 THEN barcode END) AS first_fail_units
+                      FROM first_attempt WHERE rn=1
+                      GROUP BY order_no, part_no, machine_id ORDER BY part_no, machine_id"""
+        rows = _rows(sql, binds, 500)
+        for row in rows:
+            tested = int(row.get("UNITS_TESTED") or 0)
+            passed = int(row.get("FIRST_PASS_UNITS") or 0)
+            failed = int(row.get("FIRST_FAIL_UNITS") or 0)
+            row["FPY_PERCENT"] = round(100 * passed / (passed + failed), 2) if passed + failed else None
+            row["DENOMINATOR_UNITS"] = passed + failed
+            row["MISSING_OR_UNCLASSIFIED_UNITS"] = tested - passed - failed
+        results.append({"order_no": so, "is_target_order": so == target_order_no,
+                        "station_results": rows})
+    return {
+        "mode": "mapped_so", "target_order_no": target_order_no,
+        "mapping_source": "TRACE.LINK_ORDER_PCB", "mapping_direction": "both directions, direct edges only",
+        "mapped_edges": mapped, "orders_in_scope": sorted(orders),
+        "fpy_by_order": results,
+        "limitations": [
+            "FPY is calculated separately per SO; no cross-SO pooling.",
+            "Only direct LINK_ORDER_PCB edges are included; no recursive level traversal is assumed.",
+            "ICT uses FIRST_TIME=1. Other stations use minimum IDX per barcode/order/part/machine; validate station-specific semantics before official KPI use.",
+            "This mode covers SO-mapped station records, not only genealogy-linked unit serials. Use serial_scope mode for that exact population.",
+        ],
+    }
+
+def order_research(order_no: str, part_no: str) -> dict[str, Any]:
+    """Bounded read-only evidence pack for a MES order; fixed SQL and bind variables only."""
+    if not order_no or len(order_no) > 40 or not part_no or len(part_no) > 40:
+        raise ValueError("order_no and part_no are required (max 40 characters each)")
+    binds = {"order_no": order_no, "part_no": part_no}
+    identity = _rows(
+        """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
+                  revised_qty_due, confirm, lot_batch
+             FROM TRACE.SHOP_ORDER_HISTORY
+            WHERE order_no = :order_no AND part_no = :part_no
+            ORDER BY ifs_version DESC""", binds, 20)
+    packing = _rows(
+        """SELECT 'CURRENT' AS source, COUNT(*) AS packed_rows,
+                  COUNT(DISTINCT barcode) AS distinct_units,
+                  COUNT(DISTINCT barcode_box) AS boxes,
+                  COUNT(DISTINCT barcode_palette) AS pallets,
+                  MIN(date_of_packing) AS first_packing,
+                  MAX(date_of_packing) AS last_packing
+             FROM TRACE.FINISHED_GOOD_PS
+            WHERE order_no = :order_no AND part_no = :part_no
+           UNION ALL
+           SELECT 'HISTORY' AS source, COUNT(*) AS packed_rows,
+                  COUNT(DISTINCT barcode) AS distinct_units,
+                  COUNT(DISTINCT barcode_box) AS boxes,
+                  COUNT(DISTINCT barcode_palette) AS pallets,
+                  MIN(date_of_packing) AS first_packing,
+                  MAX(date_of_packing) AS last_packing
+             FROM TRACE.FINISHED_GOOD_PS_HISTORY
+            WHERE order_no = :order_no AND part_no = :part_no""", binds, 2)
+    route = _rows(
+        """SELECT r.contract, r.part_no, r.revision, r.order_station, r.idx,
+                  r.station_id, rs.station_name, rs.table_name AS route_table_name,
+                  rs.fp_calculate, rs.collect_data_flag, st.station_description
+             FROM TRACE.ROUTING r
+             LEFT JOIN TRACE.ROUTING_STATION rs
+               ON rs.contract = r.contract AND rs.idx = r.idx
+             LEFT JOIN TRACE.STATION st ON st.station_id = r.station_id
+            WHERE r.part_no = :part_no
+            ORDER BY r.contract, r.revision DESC, r.order_station""", {"part_no": part_no}, 100)
+    station_tables = ("DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_MI", "DATA_ATS",
+                      "DATA_HIGH_VOLTAGE", "DATA_FINAL_TEST", "DATA_BURN_STATION", "DATA_REWORK")
+    station_evidence = []
+    for table in station_tables:
+        try:
+            rows = _rows(
+                f"""SELECT '{table}' AS source_table, COUNT(*) AS records,
+                           COUNT(DISTINCT barcode) AS units,
+                           MIN(input_date) AS first_event, MAX(input_date) AS last_event,
+                           SUM(CASE WHEN status = 1 THEN 1 ELSE 0 END) AS status_1_records,
+                           SUM(CASE WHEN status = 0 THEN 1 ELSE 0 END) AS status_0_records
+                    FROM TRACE.{table}
+                   WHERE order_no = :order_no AND part_no = :part_no""", binds, 1)
+            station_evidence.extend(rows)
+        except Exception as exc:
+            station_evidence.append({"SOURCE_TABLE": table, "query_error": type(exc).__name__})
+    # ICT FPY is keyed by FIRST_TIME (not FT). Keep this evidence separate
+    # from the FA order: callers must pass the linked PCBA/MI order for ICT.
+    ict_first_time_groups = _rows(
+        """SELECT first_time, status, COUNT(*) AS records,
+                  COUNT(DISTINCT barcode) AS units,
+                  MIN(input_date) AS first_event, MAX(input_date) AS last_event
+             FROM TRACE.DATA_ICT
+            WHERE order_no = :order_no AND part_no = :part_no
+            GROUP BY first_time, status ORDER BY first_time, status""", binds, 20)
+    hv_groups = _rows(
+        """SELECT status, ft, COUNT(*) AS records, COUNT(DISTINCT barcode) AS units,
+                  MIN(input_date) AS first_event, MAX(input_date) AS last_event
+             FROM TRACE.DATA_HIGH_VOLTAGE
+            WHERE order_no = :order_no AND part_no = :part_no
+            GROUP BY status, ft ORDER BY status, ft""", binds, 20)
+    materials = {}
+    for table, component_col in (("MATERIAL_TRANSFER", "COMPONENT_PART_NO"),
+                                 ("MATERIAL_TRANSFER_BB", "COMP_PART_NO")):
+        try:
+            materials[table] = _rows(
+                f"""SELECT COUNT(*) AS records,
+                           COUNT(DISTINCT {component_col}) AS component_parts,
+                           COUNT(DISTINCT lot_batch_no) AS lots,
+                           SUM(quantity) AS quantity,
+                           MIN(date_of_transfer) AS first_transfer,
+                           MAX(date_of_transfer) AS last_transfer
+                    FROM TRACE.{table}
+                   WHERE order_no = :order_no AND part_no = :part_no""", binds, 1)
+        except Exception as exc:
+            materials[table] = {"query_error": type(exc).__name__}
+    return {
+        "order_no": order_no, "part_no": part_no,
+        "identity": identity, "packing": packing,
+        "mes_route_candidates": route,
+        "station_evidence": station_evidence,
+        "ict_first_time_status_groups": ict_first_time_groups,
+        "high_voltage_status_ft_groups": hv_groups,
+        "material_transfer_evidence": materials,
+        "evidence_rules": [
+            "Routing rows are part/revision-level candidates unless an order-specific snapshot is verified.",
+            "Station summary counts do not establish attempt order or official FPY.",
+            "No rows in queried sources means not found there, not proof the activity did not occur.",
+        ],
+    }
+
+
+def order_station_history(order_no: str, limit: int = 200) -> dict[str, Any]:
+    """Build a bounded order timeline across the known MES station/event sources.
+
+    A source with no rows is reported as empty; a source query failure is retained
+    separately so an empty timeline is never misread as proof that no activity exists.
+    """
+    if not order_no or len(order_no) > 40:
+        raise ValueError("order_no is required and must be at most 40 characters")
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+
+    events: list[dict[str, Any]] = []
+    source_status: list[dict[str, Any]] = []
+    station_tables = (
+        "DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_MI", "DATA_ATS",
+        "DATA_HIGH_VOLTAGE", "DATA_FINAL_TEST", "DATA_BURN_STATION", "DATA_REWORK",
+    )
+    per_source_limit = max(1, min(limit, 250))
+    for table in station_tables:
+        try:
+            rows = _rows(
+                f"""SELECT :station AS source_table, order_no, barcode, part_no,
+                           input_date AS event_time, machine_id, status
+                    FROM TRACE.{table}
+                    WHERE order_no = :order_no
+                    ORDER BY input_date""",
+                {"station": table, "order_no": order_no}, per_source_limit,
+            )
+            events.extend(rows)
+            source_status.append({
+                "source_table": table,
+                "status": "ok" if rows else "empty",
+                "event_count": len(rows),
+            })
+        except Exception as exc:
+            source_status.append({
+                "source_table": table,
+                "status": "query_error",
+                "error": type(exc).__name__,
+            })
+
+    try:
+        packing_rows = _rows(
+            """SELECT 'FINISHED_GOOD_PS' AS source_table, order_no, barcode, part_no,
+                       date_of_packing AS event_time, barcode_box, barcode_palette
+                FROM TRACE.FINISHED_GOOD_PS
+                WHERE order_no = :order_no
+                ORDER BY date_of_packing""",
+            {"order_no": order_no}, per_source_limit,
+        )
+        events.extend(packing_rows)
+        source_status.append({
+            "source_table": "FINISHED_GOOD_PS",
+            "status": "ok" if packing_rows else "empty",
+            "event_count": len(packing_rows),
+        })
+    except Exception as exc:
+        source_status.append({
+            "source_table": "FINISHED_GOOD_PS",
+            "status": "query_error",
+            "error": type(exc).__name__,
+        })
+
+    events.sort(key=lambda item: item.get("EVENT_TIME") or item.get("event_time") or "")
+    truncated = len(events) > limit
+    if truncated:
+        head_count = max(1, limit // 2)
+        tail_count = limit - head_count
+        selected_events = events[:head_count] + events[-tail_count:]
+    else:
+        selected_events = events
+    return {
+        "events": selected_events,
+        "source_status": source_status,
+        "event_count_fetched": len(events),
+        "truncated": truncated,
+    }
+
+
+# MES serial semantic discovery is intentionally dictionary-driven. No FK assumptions.
+_IDENTIFIER_HINTS = (
+    "SERIAL", "BARCODE", "UNIT", "PANEL", "PALLET", "ORDER", "LOT", "BATCH",
+    "HU", "CARTON", "BOX", "PACKAGE", "PACK", "HOUSING", "PCB", "PARENT",
+    "CHILD", "COMPONENT", "MATERIAL", "PART", "PRODUCT", "GSID", "PS",
+)
+_EXCLUDED_SAMPLE_TYPES = {"CLOB", "NCLOB", "LONG", "LONG RAW", "BFILE"}
+_EXCLUDED_COLUMN_HINTS = (
+    "RESULT_DATA", "PAYLOAD", "MESSAGE", "COMMENT", "REMARK", "DESCRIPTION",
+    "USER", "EMPLOYEE", "OPERATOR", "EMAIL", "PHONE", "ADDRESS", "PASSWORD",
+    "TOKEN", "JSON", "XML", "RAW_DATA",
+)
+
+
+def _stable_mask(value: Any) -> str:
+    """Keyed stable pseudonym so equal identifiers match without exposing raw values."""
+    import hashlib
+    import hmac
+
+    key = os.getenv("MES_MCP_PSEUDONYM_KEY")
+    if not key:
+        raise RuntimeError("Set MES_MCP_PSEUDONYM_KEY to pseudonymize MES identifiers")
+    digest = hmac.new(
+        key.encode("utf-8"),
+        str(value).encode("utf-8", errors="replace"),
+        hashlib.sha256,
+    ).hexdigest()[:16]
+    return f"ID_{digest}"
+
+
+def semantic_objects(owner: str = "TRACE", limit: int = 100) -> dict[str, Any]:
+    """Discover likely serial/link/order/history objects from dictionary names."""
+    schema = _schema(owner)
+    if schema != "TRACE":
+        raise ValueError("MES serial semantic discovery is scoped to TRACE")
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+    rows = _rows(
+        """SELECT owner, object_name, object_type
+           FROM all_objects
+           WHERE owner = :owner
+             AND object_type IN ('TABLE', 'VIEW', 'MATERIALIZED VIEW')
+             AND (
+                 object_name LIKE '%MES_SERIAL%'
+                 OR object_name LIKE '%HISTORY%'
+                 OR object_name LIKE '%LINK%'
+                 OR object_name LIKE '%ORDER%'
+                 OR object_name LIKE '%FINISH%'
+                 OR object_name LIKE '%PALLET%'
+                 OR object_name LIKE '%HOUSING%'
+                 OR object_name LIKE '%PCB%'
+             )
+           ORDER BY CASE WHEN object_name LIKE '%MES_SERIAL%' THEN 0 ELSE 1 END,
+                    object_name""",
+        {"owner": schema}, min(limit, 250),
+    )
+    rows = [
+        row for row in rows
+        if not str(row.get("OBJECT_NAME", "")).upper().startswith(
+            ("APEX", "WWV_", "WWV_FLOW", "FLOWS_")
+        )
+    ]
+    return {
+        "owner": schema,
+        "count": len(rows),
+        "objects": rows,
+        "semantics": {
+            "MES_SERIAL": "administrator-confirmed central Unit/Serial family",
+            "station_links": "business links between product levels; exact mappings require data verification",
+            "order_links": "many-to-many: one lower-level order may feed multiple higher-level orders and one higher-level order may consume multiple lower-level orders",
+            "history": "preserves records removed from current/main tables; inspect history to reconstruct prior state",
+            "confirmed_removal_cases": [
+                "housing/PCB separation deletes the current housing-barcode link",
+                "carton cancellation or unit removal deletes the Finish Good PS row",
+                "pallet cancellation deletes the pallet-column value",
+            ],
+        },
+        "evidence_status": "object-name discovery only; not proof of relationships",
+    }
+
+
+def semantic_sample(owner: str, table_name: str, limit: int = 20) -> dict[str, Any]:
+    """Sample a dictionary-discovered semantic object; pseudonymize identifier values."""
+    schema = _schema(owner)
+    table = table_name.upper()
+    if not _IDENTIFIER.fullmatch(table):
+        raise ValueError("Invalid Oracle object identifier")
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+
+    allowed = semantic_objects(schema, 250)["objects"]
+    if table not in {str(row["OBJECT_NAME"]) for row in allowed}:
+        raise ValueError("Object is not in the semantic discovery allowlist")
+
+    metadata = columns(table, schema)
+    safe_columns = [
+        row for row in metadata
+        if str(row.get("DATA_TYPE", "")).upper() not in _EXCLUDED_SAMPLE_TYPES
+        and (
+            str(row.get("DATA_TYPE", "")).upper() == "BLOB"
+            or not any(
+                hint in str(row.get("COLUMN_NAME", "")).upper()
+                for hint in _EXCLUDED_COLUMN_HINTS
+            )
+        )
+    ]
+    omitted_columns = [
+        str(row.get("COLUMN_NAME", ""))
+        for row in metadata
+        if row not in safe_columns
+    ]
+    if not safe_columns:
+        return {
+            "owner": schema, "table": table, "columns": metadata, "rows": [],
+            "omitted_columns": omitted_columns,
+            "warning": "No scalar columns available for safe sampling",
+        }
+
+    selected = [str(row["COLUMN_NAME"]) for row in safe_columns]
+    # Column names came from ALL_TAB_COLUMNS and are still validated before interpolation.
+    if any(not _IDENTIFIER.fullmatch(name) for name in selected):
+        raise ValueError("Unsafe column metadata returned by Oracle")
+    projection = ", ".join(f'"{name}"' for name in selected)
+    temporal_columns = [
+        str(row["COLUMN_NAME"]) for row in metadata
+        if (str(row.get("DATA_TYPE", "")).upper() == "DATE"
+            or str(row.get("DATA_TYPE", "")).upper().startswith("TIMESTAMP"))
+        and _IDENTIFIER.fullmatch(str(row.get("COLUMN_NAME", "")))
+    ]
+    priority = ("INPUT_DATE", "EVENT_TIME", "CREATE_DATE", "CREATED_DATE", "UPDATE_DATE",
+                "UPDATED_DATE", "MODIFY_DATE", "LAST_UPDATE_DATE", "ERDAT", "AEDAT")
+    ordering_column = next(
+        (name for hint in priority for name in temporal_columns if name.upper() == hint),
+        temporal_columns[0] if temporal_columns else None,
+    )
+    ordering_basis = "temporal_column" if ordering_column else None
+    if ordering_column is None:
+        # No timestamp: use a deterministic indexed numeric sequence/key as a
+        # recency proxy. This is an inference, not proof of wall-clock order.
+        index_candidates = _rows(
+            """SELECT c.column_name, c.data_type, i.uniqueness,
+                      ic.index_name, ic.column_position
+               FROM all_ind_columns ic
+               JOIN all_indexes i
+                 ON i.owner = ic.index_owner
+                AND i.index_name = ic.index_name
+               JOIN all_tab_columns c
+                 ON c.owner = ic.table_owner
+                AND c.table_name = ic.table_name
+                AND c.column_name = ic.column_name
+               WHERE ic.table_owner = :owner
+                 AND ic.table_name = :table_name
+                 AND ic.column_position = 1
+                 AND c.data_type IN ('NUMBER', 'INTEGER', 'FLOAT')
+               ORDER BY CASE WHEN i.uniqueness = 'UNIQUE' THEN 0 ELSE 1 END,
+                        CASE
+                          WHEN REGEXP_LIKE(UPPER(c.column_name), '(^|_)(ID|SEQ|SEQUENCE|NO|NUM|KEY)(_|$)') THEN 0
+                          ELSE 1
+                        END,
+                        i.index_name""",
+            {"owner": schema, "table_name": table}, 100, timeout_ms=10_000,
+        )
+        usable_index_candidates = [
+            item for item in index_candidates
+            if item.get("COLUMN_NAME")
+            and _IDENTIFIER.fullmatch(str(item["COLUMN_NAME"]))
+        ]
+        if usable_index_candidates:
+            ordering_column = str(usable_index_candidates[0]["COLUMN_NAME"])
+            ordering_basis = "indexed_numeric_key_proxy"
+    order_clause = f' ORDER BY "{ordering_column}" DESC NULLS LAST' if ordering_column else ""
+    rows = _rows(
+        f'SELECT * FROM (SELECT {projection} FROM "{schema}"."{table}"{order_clause}) WHERE ROWNUM <= :row_limit',
+        {"row_limit": limit}, limit,
+    )
+    identifier_columns = {
+        str(row["COLUMN_NAME"]) for row in safe_columns
+        if any(hint in str(row["COLUMN_NAME"]).upper() for hint in _IDENTIFIER_HINTS)
+    }
+    blob_columns = {
+        str(row["COLUMN_NAME"]).upper() for row in safe_columns
+        if str(row.get("DATA_TYPE", "")).upper() == "BLOB"
+    }
+    masked_rows = []
+    for row in rows:
+        masked = {}
+        for key, value in row.items():
+            if value is not None and key.upper() in blob_columns:
+                masked[key] = _sanitize_blob_json(value)
+            elif value is not None and key.upper() in identifier_columns:
+                masked[key] = _stable_mask(value)
+            elif isinstance(value, bytes):
+                masked[key] = f"<binary:{len(value)} bytes>"
+            else:
+                masked[key] = value
+        masked_rows.append(masked)
+    return {
+        "owner": schema,
+        "table": table,
+        "sample_count": len(masked_rows),
+        "sample_order": (
+            "newest_first_by_timestamp" if ordering_basis == "temporal_column"
+            else "descending_indexed_key_proxy" if ordering_basis == "indexed_numeric_key_proxy"
+            else "unordered_no_temporal_or_numeric_index"
+        ),
+        "ordering_basis": ordering_basis or "none",
+        "ordered_by": ordering_column,
+        "columns": metadata,
+        "omitted_columns": omitted_columns,
+        "identifier_columns_pseudonymized": sorted(identifier_columns),
+        "rows": masked_rows,
+        "evidence_status": "bounded sample; pseudonymized identifiers; candidate evidence only",
+        "warning": "Do not infer a relationship from column names alone. Compare stable pseudonyms, station/process context, order semantics, and history.",
+    }
+
+
+def semantic_overlap(
+    owner: str, table_a: str, table_b: str, limit: int = 100
+) -> dict[str, Any]:
+    """Compare stable identifier pseudonyms across bounded samples of two objects."""
+    if not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    left = semantic_sample(owner, table_a, limit)
+    right = semantic_sample(owner, table_b, limit)
+    left_columns = set(left["identifier_columns_pseudonymized"])
+    right_columns = set(right["identifier_columns_pseudonymized"])
+    matches = []
+    for left_column in sorted(left_columns):
+        left_values = {
+            str(row[left_column]) for row in left["rows"]
+            if row.get(left_column) is not None
+        }
+        if not left_values:
+            continue
+        for right_column in sorted(right_columns):
+            right_values = {
+                str(row[right_column]) for row in right["rows"]
+                if row.get(right_column) is not None
+            }
+            overlap = sorted(left_values & right_values)
+            if overlap:
+                matches.append({
+                    "column_a": left_column,
+                    "column_b": right_column,
+                    "distinct_sample_values_a": len(left_values),
+                    "distinct_sample_values_b": len(right_values),
+                    "overlap_count": len(overlap),
+                    "overlap_ratio_min_sample": round(
+                        len(overlap) / min(len(left_values), len(right_values)), 4
+                    ),
+                    "matching_pseudonyms": overlap[:20],
+                })
+    matches.sort(key=lambda item: (-item["overlap_count"], item["column_a"], item["column_b"]))
+    return {
+        "owner": owner.upper(),
+        "table_a": left["table"],
+        "table_b": right["table"],
+        "sample_limit_per_table": limit,
+        "matches": matches,
+        "evidence_status": "sample-level value overlap; candidate semantic relationship only",
+        "warning": "A sample overlap does not prove a key, direction, cardinality, or business relationship. Validate station/process context, order levels, timestamps, and history records.",
+    }
+
+
+def semantic_column_candidates(
+    owner: str, table_a: str, table_b: str
+) -> dict[str, Any]:
+    """Compare dictionary columns to propose candidate joins, never declare keys."""
+    schema = _schema(owner)
+    if schema != "TRACE":
+        raise ValueError("MES semantic comparison is scoped to TRACE")
+    discovered = {
+        str(row["OBJECT_NAME"])
+        for row in semantic_objects(schema, 250)["objects"]
+    }
+    left_name, right_name = table_a.upper(), table_b.upper()
+    if left_name not in discovered or right_name not in discovered:
+        raise ValueError("Both objects must be present in semantic discovery")
+    left = columns(left_name, schema)
+    right = columns(right_name, schema)
+    left_by_name = {str(row["COLUMN_NAME"]).upper(): row for row in left}
+    right_by_name = {str(row["COLUMN_NAME"]).upper(): row for row in right}
+    candidates = []
+    for name in sorted(left_by_name.keys() & right_by_name.keys()):
+        a, b = left_by_name[name], right_by_name[name]
+        a_type, b_type = str(a.get("DATA_TYPE", "")).upper(), str(b.get("DATA_TYPE", "")).upper()
+        candidates.append({
+            "column_a": name,
+            "column_b": name,
+            "match": "exact_name",
+            "data_type_a": a_type,
+            "data_type_b": b_type,
+            "type_compatible": a_type == b_type or {a_type, b_type} <= {"VARCHAR2", "CHAR", "NVARCHAR2", "NCHAR"},
+            "identifier_like": any(hint in name for hint in _IDENTIFIER_HINTS),
+        })
+    return {
+        "owner": schema,
+        "table_a": left_name,
+        "table_b": right_name,
+        "candidate_columns": candidates,
+        "evidence_status": "dictionary name/type comparison only; candidate joins, not verified relationships",
+        "warning": "Confirm value overlap, station/process meaning, order-level direction and history before assigning a relationship.",
+    }
+
+
+def materialized_view_ddl(owner: str, view_name: str) -> dict[str, Any]:
+    """Return Oracle's authoritative DDL for an allowlisted materialized view."""
+    schema = _schema(owner)
+    name = view_name.upper()
+    if not _IDENTIFIER.fullmatch(name):
+        raise ValueError("Invalid Oracle object identifier")
+    if schema not in {"TRACE", "LINECONTROL"}:
+        raise ValueError("DDL extraction is supported only for local MES schemas")
+    found = _rows(
+        "SELECT owner, mview_name, refresh_mode, refresh_method, compile_state "
+        "FROM all_mviews WHERE owner = :owner AND mview_name = :name",
+        {"owner": schema, "name": name}, 1, timeout_ms=10_000,
+    )
+    if not found:
+        raise ValueError("Materialized view was not found in ALL_MVIEWS")
+    ddl_rows = _rows(
+        "SELECT DBMS_METADATA.GET_DDL('MATERIALIZED_VIEW', :name, :owner) AS DDL FROM dual",
+        {"name": name, "owner": schema}, 1, timeout_ms=20_000,
+    )
+    if not ddl_rows or not ddl_rows[0].get("DDL"):
+        raise RuntimeError("Oracle returned no materialized-view DDL")
+    return {"metadata": found[0], "ddl": ddl_rows[0]["DDL"], "source": "DBMS_METADATA.GET_DDL"}
+
+
+def _sanitize_blob_json(value: Any) -> Any:
+    """Redact sensitive JSON keys and pseudonymize MES identifiers recursively."""
+    if isinstance(value, dict):
+        cleaned = {}
+        for key, item in value.items():
+            upper = str(key).upper()
+            if any(hint in upper for hint in _EXCLUDED_COLUMN_HINTS):
+                cleaned[str(key)] = "[REDACTED]"
+            elif item is not None and any(hint in upper for hint in _IDENTIFIER_HINTS):
+                cleaned[str(key)] = _stable_mask(item)
+            else:
+                cleaned[str(key)] = _sanitize_blob_json(item)
+        return cleaned
+    if isinstance(value, list):
+        return [_sanitize_blob_json(item) for item in value]
+    return value
+
+
+def schema_inventory(owner: str, sample_limit: int = 3, max_objects: int = 500) -> dict[str, Any]:
+    """Inventory every non-APEX table/MV in a local MES schema with bounded samples."""
+    schema = _schema(owner)
+    if schema not in {"TRACE", "LINECONTROL"}:
+        raise ValueError("Full inventory is limited to local TRACE and LINECONTROL schemas")
+    if not 1 <= sample_limit <= 5 or not 1 <= max_objects <= 1000:
+        raise ValueError("sample_limit must be 1..5 and max_objects must be 1..1000")
+    objects = _rows(
+        """SELECT owner, object_name,
+                  CASE WHEN MAX(CASE WHEN object_type = 'MATERIALIZED VIEW' THEN 1 ELSE 0 END) = 1
+                       THEN 'MATERIALIZED VIEW' ELSE 'TABLE' END AS object_type
+           FROM all_objects
+           WHERE owner = :owner
+             AND object_type IN ('TABLE', 'MATERIALIZED VIEW')
+             AND object_name NOT LIKE 'APEX%'
+             AND object_name NOT LIKE 'WWV!_%' ESCAPE '!'
+             AND object_name NOT LIKE 'FLOWS!_%' ESCAPE '!'
+           GROUP BY owner, object_name
+           ORDER BY object_name""",
+        {"owner": schema}, max_objects,
+    )
+    index_rows = _rows(
+        """SELECT ic.table_name, i.index_name, i.uniqueness,
+                  ic.column_name, ic.column_position
+           FROM all_indexes i
+           JOIN all_ind_columns ic
+             ON ic.index_owner = i.owner AND ic.index_name = i.index_name
+            AND ic.table_owner = i.table_owner AND ic.table_name = i.table_name
+           WHERE i.table_owner = :owner
+           ORDER BY ic.table_name, i.index_name, ic.column_position""",
+        {"owner": schema}, 1000,
+    )
+    constraint_rows = _rows(
+        """SELECT c.table_name, c.constraint_name, c.constraint_type, c.status,
+                  c.r_constraint_name, cc.column_name, cc.position
+           FROM all_constraints c
+           LEFT JOIN all_cons_columns cc
+             ON cc.owner = c.owner AND cc.constraint_name = c.constraint_name
+            AND cc.table_name = c.table_name
+           WHERE c.owner = :owner
+             AND c.constraint_type IN ('P', 'U', 'R', 'C')
+           ORDER BY c.table_name, c.constraint_name, cc.position""",
+        {"owner": schema}, 1000,
+    )
+    table_comments = _rows(
+        "SELECT table_name, comments FROM all_tab_comments WHERE owner = :owner",
+        {"owner": schema}, 1000,
+    )
+    table_stats = _rows(
+        """SELECT table_name, num_rows, blocks, avg_row_len, last_analyzed,
+                  temporary, partitioned
+           FROM all_tables WHERE owner = :owner""",
+        {"owner": schema}, 1000,
+    )
+    column_comments = _rows(
+        "SELECT table_name, column_name, comments FROM all_col_comments WHERE owner = :owner",
+        {"owner": schema}, 1000,
+    )
+    indexes_by_table: dict[str, dict[str, Any]] = {}
+    for item in index_rows:
+        key = str(item["TABLE_NAME"]) + ":" + str(item["INDEX_NAME"])
+        entry = indexes_by_table.setdefault(key, {
+            "index_name": item["INDEX_NAME"], "uniqueness": item["UNIQUENESS"], "columns": []
+        })
+        entry["columns"].append({
+            "position": item["COLUMN_POSITION"], "column_name": item["COLUMN_NAME"]
+        })
+    indexes_by_table_name: dict[str, list[dict[str, Any]]] = {}
+    for key, item in indexes_by_table.items():
+        table_key = key.split(":", 1)[0]
+        indexes_by_table_name.setdefault(table_key, []).append(item)
+    constraints_by_table: dict[str, dict[str, Any]] = {}
+    for item in constraint_rows:
+        key = str(item["TABLE_NAME"])
+        entry = constraints_by_table.setdefault(key + ":" + str(item["CONSTRAINT_NAME"]), {
+            "constraint_name": item["CONSTRAINT_NAME"],
+            "constraint_type": item["CONSTRAINT_TYPE"], "status": item["STATUS"],
+            "references_constraint": item["R_CONSTRAINT_NAME"], "columns": []
+        })
+        if item.get("COLUMN_NAME"):
+            entry["columns"].append({
+                "position": item["POSITION"], "column_name": item["COLUMN_NAME"]
+            })
+    constraints_by_table_name: dict[str, list[dict[str, Any]]] = {}
+    for key, item in constraints_by_table.items():
+        table_key = key.split(":", 1)[0]
+        constraints_by_table_name.setdefault(table_key, []).append(item)
+    table_comment_by_name = {str(item["TABLE_NAME"]): item.get("COMMENTS") for item in table_comments}
+    table_stats_by_name = {str(item["TABLE_NAME"]): item for item in table_stats}
+    column_comments_by_table: dict[str, dict[str, Any]] = {}
+    for item in column_comments:
+        if item.get("COMMENTS"):
+            column_comments_by_table.setdefault(str(item["TABLE_NAME"]), {})[
+                str(item["COLUMN_NAME"])
+            ] = item["COMMENTS"]
+    inventory = []
+    for obj in objects:
+        name = str(obj["OBJECT_NAME"]).upper()
+        if not _IDENTIFIER.fullmatch(name):
+            continue
+        meta = columns(name, schema)
+        safe_meta = [
+            col for col in meta
+            if str(col.get("DATA_TYPE", "")).upper() not in {"LONG", "LONG RAW", "BFILE", "CLOB", "NCLOB"}
+            and (
+                str(col.get("DATA_TYPE", "")).upper() == "BLOB"
+                or not any(
+                    hint in str(col.get("COLUMN_NAME", "")).upper()
+                    for hint in _EXCLUDED_COLUMN_HINTS
+                )
+            )
+        ]
+        projection_names = [str(col["COLUMN_NAME"]) for col in safe_meta]
+        # Broad inventory samples are intentionally cheap and bounded.
+        # Use semantic_sample for latest-first timestamp/index ordering.
+        ordering_column = None
+        ordering_basis = None
+        if not projection_names:
+            sample_rows = []
+        else:
+            projection = ", ".join(
+                '"' + col.replace('"', '""') + '"' for col in projection_names
+            )
+            sample_sql = (
+                f'SELECT {projection} FROM "{schema}"."{name}" '
+                "WHERE ROWNUM <= :sample_limit"
+            )
+            sample_error = None
+            try:
+                sample_rows = _rows(
+                    sample_sql, {"sample_limit": sample_limit}, sample_limit, timeout_ms=3_000,
+                )
+            except Exception as exc:
+                sample_rows = []
+                sample_error = type(exc).__name__
+        if not projection_names:
+            sample_error = None
+        identifier_columns = {
+            str(col["COLUMN_NAME"]).upper() for col in safe_meta
+            if any(hint in str(col["COLUMN_NAME"]).upper() for hint in _IDENTIFIER_HINTS)
+        }
+        blob_columns = {
+            str(col["COLUMN_NAME"]).upper() for col in safe_meta
+            if str(col.get("DATA_TYPE", "")).upper() == "BLOB"
+        }
+        samples = []
+        for raw_row in sample_rows:
+            row = {}
+            for key, value in raw_row.items():
+                if value is not None and key.upper() in blob_columns:
+                    row[key] = _sanitize_blob_json(value)
+                elif value is not None and key.upper() in identifier_columns:
+                    row[key] = _stable_mask(value)
+                else:
+                    row[key] = value
+            samples.append(row)
+        inventory.append({
+            **obj,
+            "table_comment": table_comment_by_name.get(name),
+            "table_stats": table_stats_by_name.get(name),
+            "columns": meta,
+            "column_comments": column_comments_by_table.get(name, {}),
+            "indexes": indexes_by_table_name.get(name, []),
+            "constraints": constraints_by_table_name.get(name, []),
+            "sample_order": "unordered_bounded_inventory_sample",
+            "ordering_basis": ordering_basis or "none",
+            "ordered_by": ordering_column,
+            "sample_query_status": sample_error or "ok",
+            "sample_count": len(samples),
+            "samples": samples,
+            "identifier_columns_pseudonymized": sorted(identifier_columns),
+            "omitted_columns": [
+                str(col["COLUMN_NAME"]) for col in meta if col not in safe_meta
+            ],
+        })
+    return {
+        "owner": schema,
+        "object_count_returned": len(inventory),
+        "object_count_discovered": len(objects),
+        "sample_limit_per_object": sample_limit,
+        "apex_objects_excluded": True,
+        "objects": inventory,
+        "warning": "Each sample reports whether it is ordered by an indexed timestamp, an indexed numeric-key proxy, or unordered. Slow ordered reads fall back to a bounded unordered sample and record the query status. Identifier-like values are pseudonymized.",
+    }
+
+
+def connection_status() -> dict[str, Any]:
+    """Report configuration readiness without returning secret values."""
+    required = ("DB_HOST", "DB_SERVICE", "DB_USER", "DB_PASSWORD")
+    missing = [key for key in required if not os.getenv(key)]
+    return {
+        "oracle_driver_available": importlib.util.find_spec("oracledb") is not None,
+        "connection_configured": not missing,
+        "missing_settings": missing,
+        "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
+        "secrets_exposed": False,
+        "database_reachable": None,
+        "note": "Configuration readiness only; use oracle_mes_db_link_status or a bounded query to verify connectivity.",
+    }
+
+
+# ---------------------------------------------------------------------------
+# Daily production report (FG packing + SMT panel output) and delivery.
+# MES day/shift definition: 06:00 -> 06:00 (see TRACE.V_FG_LINE_OUPUT).
+# Output tables are fixed identifiers, so no user value reaches SQL text.
+# ---------------------------------------------------------------------------
+_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_FG_REPORT_SQL = """
+SELECT f.line_id, l.line_description AS line_name, f.order_no, f.part_no,
+       COUNT(*) AS units, COUNT(DISTINCT f.barcode_box) AS boxes
+  FROM TRACE.FINISHED_GOOD_PS f
+  LEFT JOIN TRACE.LINE l ON f.line_id = l.line_id
+ WHERE f.date_of_packing >= :w_from AND f.date_of_packing < :w_to
+ GROUP BY f.line_id, l.line_description, f.order_no, f.part_no
+"""
+_SMD_REPORT_SQL = """
+SELECT s.line_id, l.line_description AS line_name,
+       COUNT(*) AS panels, COUNT(DISTINCT s.order_no) AS orders
+  FROM TRACE.SEMI_GOOD_SMD s
+  LEFT JOIN TRACE.LINE l ON s.line_id = l.line_id
+ WHERE s.date_of_packing >= :w_from AND s.date_of_packing < :w_to
+ GROUP BY s.line_id, l.line_description
+"""
+
+
+def _mes_shift_window(report_date: str) -> tuple[datetime.datetime, datetime.datetime]:
+    """Return the MES 06:00->06:00 window for a report date."""
+    if not report_date or not _DATE_RE.match(report_date):
+        raise ValueError("report_date is required as YYYY-MM-DD")
+    day = datetime.datetime.strptime(report_date, "%Y-%m-%d")
+    w_from = day.replace(hour=6, minute=0, second=0, microsecond=0)
+    return w_from, w_from + datetime.timedelta(days=1)
+
+
+def _group_rows(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
+    buckets: dict[Any, dict[str, Any]] = {}
+    is_fg = any("UNITS" in row for row in rows)
+    for row in rows:
+        bucket = buckets.setdefault(row.get(key), {key: row.get(key)})
+        line_name = row.get("LINE_NAME")
+        if line_name and not bucket.get("line_name"):
+            bucket["line_name"] = line_name
+        if is_fg:
+            if key == "ORDER_NO":
+                bucket["part_no"] = row.get("PART_NO")
+            bucket["units"] = bucket.get("units", 0) + int(row.get("UNITS") or 0)
+            bucket["boxes"] = bucket.get("boxes", 0) + int(row.get("BOXES") or 0)
+        else:
+            bucket["panels"] = bucket.get("panels", 0) + int(row.get("PANELS") or 0)
+            bucket["orders"] = max(bucket.get("orders", 0), int(row.get("ORDERS") or 0))
+    return sorted(buckets.values(), key=lambda item: -(item.get("units") or item.get("panels") or 0))
+
+
+def daily_production_report(report_date: str | None = None) -> dict[str, Any]:
+    """Build a read-only MES daily production report for a 06:00->06:00 shift day."""
+    if report_date is None:
+        today = _rows("SELECT to_char(sysdate, 'YYYY-MM-DD') AS today FROM dual", limit=1)
+        current = datetime.datetime.strptime(today[0]["TODAY"], "%Y-%m-%d")
+        report_date = (current - datetime.timedelta(days=1)).strftime("%Y-%m-%d")
+    w_from, w_to = _mes_shift_window(report_date)
+    binds = {"w_from": w_from, "w_to": w_to}
+
+    fg_rows: list[dict[str, Any]] = []
+    fg_error: str | None = None
+    try:
+        fg_rows = _rows(_FG_REPORT_SQL, binds, limit=1000, timeout_ms=90_000)
+    except Exception as exc:
+        fg_error = type(exc).__name__
+
+    smd_rows: list[dict[str, Any]] = []
+    smd_error: str | None = None
+    try:
+        smd_rows = _rows(_SMD_REPORT_SQL, binds, limit=1000, timeout_ms=90_000)
+    except Exception as exc:
+        smd_error = type(exc).__name__
+
+    by_order = _group_rows(fg_rows, "ORDER_NO")
+    by_line = _group_rows(fg_rows, "LINE_ID")
+    smd_by_line = _group_rows(smd_rows, "LINE_ID")
+
+    notes: list[str] = ["MES day/shift window is 06:00 to 06:00; re-confirm shift boundaries with KPI owners before official publication."]
+    if fg_error or smd_error:
+        notes.append("A data source failed; figures are a lower bound. Errors: FG=%s, SMT=%s" % (fg_error, smd_error))
+    if not fg_rows and not fg_error:
+        notes.append("No finished-good packing rows were found in the window.")
+
+    return {
+        "report_date": report_date,
+        "window_start": w_from.isoformat(sep=" "),
+        "window_end": w_to.isoformat(sep=" "),
+        "window_note": "06:00 -> 06:00 MES shift day; overlaps the calendar date because production runs daytime.",
+        "source": {"finished_good": "TRACE.FINISHED_GOOD_PS", "smt": "TRACE.SEMI_GOOD_SMD"},
+        "source_authority": {
+            "system": "Oracle MES",
+            "live_query": True,
+            "rag_used_for_figures": False,
+            "rule": "RAG is reference knowledge only; all report figures come from the live Oracle queries above.",
+        },
+        "finished_good": {
+            "units": sum(int(r.get("UNITS") or 0) for r in fg_rows),
+            "boxes": sum(int(r.get("BOXES") or 0) for r in fg_rows),
+            "orders": len({r.get("ORDER_NO") for r in fg_rows if r.get("ORDER_NO")}),
+            "by_line": by_line,
+            "by_order": by_order[:50],
+        },
+        "smt": {"panels": sum(int(r.get("PANELS") or 0) for r in smd_rows), "by_line": smd_by_line},
+        "data_source_status": {"finished_good": fg_error or "ok", "smt": smd_error or "ok"},
+        "notes": notes,
+        "generated_at": datetime.datetime.now().isoformat(timespec="seconds"),
+    }
+
+
+def _report_markdown(report: dict[str, Any]) -> str:
+    fg = report["finished_good"]
+    smd = report["smt"]
+    lines = [
+        f"# Báo cáo sản lượng ngày — {report['report_date']}",
+        "",
+        f"Cửa sổ ca: {report['window_start']} → {report['window_end']} (06:00→06:00).",
+        f"Nguồn dữ liệu live Oracle MES: {report['source']['finished_good']} và {report['source']['smt']} (read-only).",
+        "RAG chỉ là tài liệu kiến thức tham khảo; không dùng RAG làm số liệu báo cáo.",
+        "",
+        "## Tổng hợp thành phẩm (FG)",
+        f"- Đơn vị đóng gói: {fg['units']}",
+        f"- Thùng: {fg['boxes']}",
+        f"- Đơn hàng: {fg['orders']}",
+        "",
+        "## Theo line",
+    ]
+    lines += [
+        f"- {item.get('line_name') or item.get('LINE_ID')}: {item.get('units')} đv / {item.get('boxes')} thùng"
+        for item in fg["by_line"]
+    ]
+    lines += ["", "## Theo đơn hàng"]
+    lines += [
+        f"- {item.get('ORDER_NO')} / {item.get('part_no')}: {item.get('units')} đv"
+        for item in fg["by_order"]
+    ]
+    lines += ["", f"## SMT ({report['source']['smt']}, đơn vị: panel)"]
+    lines += [
+        f"- {item.get('line_name') or item.get('LINE_ID')}: {item.get('panels')} panel"
+        for item in smd["by_line"]
+    ]
+    lines += [f"- Tổng SMT: {smd['panels']} panel", "", "## Ghi chú"]
+    lines += [f"- {note}" for note in report["notes"]]
+    return "\n".join(lines)
+
+
+
+def oracle_mes_program_inventory(owner: str | None = None, include_standalone: bool = True) -> dict[str, Any]:
+    """List live Oracle MES PL/SQL objects from ALL_OBJECTS; never use a local snapshot."""
+    owners = [owner.upper()] if owner else ["TRACE", "LINECONTROL"]
+    if any(value not in {"TRACE", "LINECONTROL"} for value in owners):
+        raise ValueError("owner must be TRACE or LINECONTROL")
+    object_types = ["PACKAGE", "PACKAGE BODY"]
+    if include_standalone:
+        object_types.extend(["PROCEDURE", "FUNCTION"])
+    rows = _rows(
+        """SELECT owner, object_name, object_type, status, last_ddl_time
+             FROM all_objects
+            WHERE owner IN (""" + ",".join(f":owner{i}" for i in range(len(owners))) + """
+            ) AND object_type IN (""" + ",".join(f":type{i}" for i in range(len(object_types))) + """
+            ) ORDER BY owner, object_name,
+              CASE object_type WHEN 'PACKAGE' THEN 1 WHEN 'PACKAGE BODY' THEN 2
+                               WHEN 'PROCEDURE' THEN 3 WHEN 'FUNCTION' THEN 4 ELSE 5 END""",
+        {**{f"owner{i}": v for i, v in enumerate(owners)},
+         **{f"type{i}": v for i, v in enumerate(object_types)}}, 1000,
+    )
+    return {"source": "Oracle ALL_OBJECTS", "live_query": True, "owners": owners,
+            "count": len(rows), "objects": rows, "read_only": True}
+
+
+def oracle_mes_source_search(query: str, owner: str | None = None,
+                             object_name: str | None = None,
+                             object_types: list[str] | None = None,
+                             limit: int = 300) -> dict[str, Any]:
+    """Search live ALL_SOURCE for PL/SQL identifiers/terms, returning exact source lines."""
+    term = (query or "").strip().upper()
+    if len(term) < 2 or len(term) > 128:
+        raise ValueError("query must contain 2..128 characters")
+    if not 1 <= limit <= 1000:
+        raise ValueError("limit must be between 1 and 1000")
+    owners = [owner.upper()] if owner else ["TRACE", "LINECONTROL"]
+    if any(value not in {"TRACE", "LINECONTROL"} for value in owners):
+        raise ValueError("owner must be TRACE or LINECONTROL")
+    allowed_types = {"PACKAGE", "PACKAGE BODY", "PROCEDURE", "FUNCTION"}
+    types = [v.upper() for v in (object_types or sorted(allowed_types))]
+    if not types or any(v not in allowed_types for v in types):
+        raise ValueError("object_types may contain PACKAGE, PACKAGE BODY, PROCEDURE, FUNCTION")
+    predicates = ["owner IN (" + ",".join(f":owner{i}" for i in range(len(owners))) + ")",
+                  "type IN (" + ",".join(f":type{i}" for i in range(len(types))) + ")",
+                  "INSTR(UPPER(text), :term) > 0"]
+    binds = {**{f"owner{i}": v for i, v in enumerate(owners)},
+             **{f"type{i}": v for i, v in enumerate(types)}, "term": term}
+    if object_name:
+        name = object_name.upper()
+        if not _IDENTIFIER.fullmatch(name):
+            raise ValueError("Invalid object_name")
+        predicates.append("name = :object_name")
+        binds["object_name"] = name
+    rows = _rows(
+        "SELECT owner, name, type, line, text FROM all_source WHERE "
+        + " AND ".join(predicates) + " ORDER BY owner, name, type, line",
+        binds, limit,
+    )
+    return {"source": "Oracle ALL_SOURCE", "live_query": True, "query": term,
+            "owners": owners, "object_name": object_name.upper() if object_name else None,
+            "count": len(rows), "truncated_at_limit": len(rows) == limit,
+            "matches": rows, "read_only": True}
+
+
+
+def so_station_remaining(order_no: str, part_no: str | None = None,
+                         date_in: str | None = None) -> dict[str, Any]:
+    """Execute the authoritative TRACE procedure for SO station remaining quantities.
+
+    The procedure builds dynamic SQL internally; constrain user inputs to safe
+    business identifiers before invoking it.
+    """
+    order = (order_no or "").strip()
+    part = (part_no or "").strip() or None
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", order):
+        raise ValueError("order_no must be a 1..32 character alphanumeric identifier")
+    if part is not None and not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", part):
+        raise ValueError("part_no must be a 1..32 character alphanumeric identifier")
+    if date_in is not None and not re.fullmatch(r"[0-9:/ .-]{1,32}", date_in):
+        raise ValueError("date_in contains unsupported characters")
+
+    import oracledb
+    with get_pool().acquire() as conn:
+        conn.call_timeout = 30_000
+        with conn.cursor() as cur:
+            out_cursor = cur.var(oracledb.CURSOR)
+            cur.callproc("TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC",
+                         [date_in, order, part, out_cursor])
+            result_cursor = out_cursor.getvalue()
+            columns = [item[0] for item in result_cursor.description]
+            raw_rows = result_cursor.fetchall()
+            result_cursor.close()
+    rows = []
+    for raw in raw_rows:
+        item = {columns[i].lower(): _json_value(raw[i]) for i in range(len(columns))}
+        revised = item.get("revised_qty_due")
+        credited = item.get("qty")
+        try:
+            item["remaining_qty"] = float(revised) - float(credited) if revised is not None and credited is not None else None
+        except (TypeError, ValueError):
+            item["remaining_qty"] = None
+        item["remaining_qty_rule"] = "REVISED_QTY_DUE - procedure QTY; derived from the administrator-identified station-remaining procedure"
+        rows.append(item)
+    return {
+        "order_no": order, "part_no": part, "count": len(rows), "rows": rows,
+        "source": "LIVE Oracle procedure TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC",
+        "procedure_executed": True, "read_only": True,
+        "interpretation": "Procedure output is used for station remaining quantity. QTY is the procedure's credited quantity; remaining_qty is derived as revised_qty_due minus QTY. Validate any special business exclusions against the procedure source.",
+    }
+
+
+def so_station_wip_by_routing(order_no: str, part_no: str) -> dict[str, Any]:
+    """Reproduce BB ShopOrderStatus routing-delta WIP calculation using live TRACE procedures."""
+    order = (order_no or "").strip()
+    part = (part_no or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", order):
+        raise ValueError("order_no must be a 1..32 character alphanumeric identifier")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", part):
+        raise ValueError("part_no must be a 1..32 character alphanumeric identifier")
+    import oracledb
+    with get_pool().acquire() as conn:
+        conn.call_timeout = 30_000
+        with conn.cursor() as cur:
+            rev_out = cur.var(oracledb.DB_TYPE_NUMBER)
+            cur.callproc("TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC", [order, rev_out])
+            revision = int(rev_out.getvalue() or 0)
+            route_out = cur.var(oracledb.CURSOR)
+            cur.callproc("TRACE.TRS_ROUTING_PKG.GET_STATION_PRC", [1, part, revision, route_out])
+            route_cur = route_out.getvalue()
+            route_rows = route_cur.fetchall()
+            route_cur.close()
+            route = [(str(row[0] or "").strip(), int(row[1] or 0)) for row in route_rows]
+            previous = None
+            station_rows = []
+            for station, enabled in route:
+                if not station or enabled != 1:
+                    continue
+                count_out = cur.var(oracledb.CURSOR)
+                cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, station, count_out])
+                count_cur = count_out.getvalue()
+                count_row = count_cur.fetchone()
+                counter = int((count_row[0] if count_row else 0) or 0)
+                count_cur.close()
+                waiting = (counter if previous is None else previous) - counter
+                station_rows.append({"station": station, "counter": counter,
+                                     "waiting_qty": waiting,
+                                     "rule": "previous_counter - current_station_counter"})
+                previous = counter
+            scrap_out = cur.var(oracledb.CURSOR)
+            cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, "SCRAP", scrap_out])
+            scrap_cur = scrap_out.getvalue()
+            scrap_row = scrap_cur.fetchone()
+            scrap_qty = int((scrap_row[0] if scrap_row else 0) or 0)
+            scrap_cur.close()
+    if station_rows:
+        station_rows.append({"station": "PACKED", "waiting_qty": station_rows[-1]["waiting_qty"],
+                             "note": "Mirrors the current BB page code; verify whether this display label is intended."})
+    station_rows.append({"station": "SCRAP", "counter": scrap_qty, "waiting_qty": scrap_qty,
+                         "rule": "direct SCRAP counter"})
+    return {"order_no": order, "part_no": part, "revision": revision,
+            "routing": [name for name, enabled in route if name and enabled == 1],
+            "rows": station_rows, "source": [
+                "TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC",
+                "TRACE.TRS_ROUTING_PKG.GET_STATION_PRC",
+                "TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC"],
+            "algorithm": "For each enabled route station, waiting_qty = previous station counter - current station counter; first station uses total quantity from the order-status row as its previous counter. Scrap is queried separately.",
+            "evidence_status": "LIVE_ORACLE_PROCEDURE_CALLS; C# page algorithm mirrored",
+            "wip_semantics": "Routing-bucket balance, not serial-level current-location proof; negative deltas are preserved for investigation.",
+            "read_only": True}
+
+
+def so_station_throughput(order_no: str, station: str) -> dict[str, Any]:
+    """Read per-SO station quantity using TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC semantics."""
+    order = (order_no or "").strip()
+    area = (station or "").strip().upper()
+    if not order:
+        raise ValueError("order_no is required")
+    if area not in {"BB", "MI", "SMD", "OTHER"}:
+        raise ValueError("station must be BB, MI, SMD, or OTHER")
+
+    if area == "BB":
+        sql = """SELECT p.order_no, p.part_no, p.revised_qty_due,
+                        COUNT(f.order_no) AS qty_through_station,
+                        ROUND(COUNT(f.order_no) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
+                        'TRACE.FINISHED_GOOD_PS; COUNT(*) by ORDER_NO' AS quantity_rule
+                 FROM (SELECT DISTINCT order_no, part_no, revised_qty_due
+                       FROM TRACE.PRODUCTION_PLAN_IFS
+                       WHERE order_no = :order_no AND revised_qty_due <> 0
+                         AND REGEXP_LIKE(part_no, '^[[:digit:]]+$')) p
+                 LEFT JOIN TRACE.FINISHED_GOOD_PS f ON f.order_no = p.order_no
+                 GROUP BY p.order_no, p.part_no, p.revised_qty_due"""
+    elif area == "MI":
+        sql = """SELECT p.order_no, p.part_no, p.revised_qty_due,
+                        COUNT(DISTINCT CASE WHEN d.status = 1 THEN d.barcode END) AS qty_through_station,
+                        ROUND(COUNT(DISTINCT CASE WHEN d.status = 1 THEN d.barcode END) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
+                        'TRACE.DATA_ICT; COUNT(DISTINCT BARCODE) WHERE STATUS=1' AS quantity_rule
+                 FROM (SELECT DISTINCT order_no, part_no, revised_qty_due
+                       FROM TRACE.PRODUCTION_PLAN_IFS
+                       WHERE order_no = :order_no AND order_no <> '000000'
+                         AND REGEXP_LIKE(part_no, '^[[:digit:]]+$')) p
+                 LEFT JOIN TRACE.DATA_ICT d ON d.order_no = p.order_no
+                 GROUP BY p.order_no, p.part_no, p.revised_qty_due"""
+    elif area == "SMD":
+        sql = """SELECT p.order_no, CAST(NULL AS VARCHAR2(40)) AS part_no, p.revised_qty_due,
+                        COUNT(f.order_no) AS qty_through_station,
+                        ROUND(COUNT(f.order_no) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
+                        'TRACE.FINISHED_GOOD_PS; COUNT(*) by ORDER_NO (SMD branch)' AS quantity_rule
+                 FROM (SELECT DISTINCT order_no, revised_qty_due
+                       FROM TRACE.PRODUCTION_PLAN_IFS
+                       WHERE order_no = :order_no AND revised_qty_due <> 0) p
+                 LEFT JOIN TRACE.FINISHED_GOOD_PS f ON f.order_no = p.order_no
+                 GROUP BY p.order_no, p.revised_qty_due"""
+    else:
+        sql = """SELECT p.order_no, CAST(NULL AS VARCHAR2(40)) AS part_no, p.revised_qty_due,
+                        CASE WHEN p.department_no = 'V3100' THEN NVL(SUM(s.quantity), 0)
+                             ELSE COUNT(s.order_no) END AS qty_through_station,
+                        ROUND((CASE WHEN p.department_no = 'V3100' THEN NVL(SUM(s.quantity), 0)
+                                    ELSE COUNT(s.order_no) END) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
+                        CASE WHEN p.department_no = 'V3100'
+                             THEN 'TRACE.SEMI_GOOD_SMD; SUM(QUANTITY), department V3100'
+                             ELSE 'TRACE.SEMI_GOOD_SMD; COUNT(*), department <> V3100' END AS quantity_rule
+                 FROM (SELECT DISTINCT order_no, revised_qty_due, department_no
+                       FROM TRACE.PRODUCTION_PLAN_IFS
+                       WHERE order_no = :order_no AND revised_qty_due <> 0
+                         AND department_no <> 'V3100'
+                       UNION
+                       SELECT DISTINCT order_no, revised_qty_due, department_no
+                       FROM TRACE.PRODUCTION_PLAN_IFS
+                       WHERE order_no = :order_no AND revised_qty_due <> 0
+                         AND department_no = 'V3100') p
+                 LEFT JOIN TRACE.SEMI_GOOD_SMD s ON s.order_no = p.order_no
+                 GROUP BY p.order_no, p.revised_qty_due, p.department_no"""
+    rows = _rows(sql, {"order_no": order}, limit=100)
+    return {
+        "order_no": order,
+        "station": area,
+        "count": len(rows),
+        "rows": rows,
+        "source_logic": "TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC",
+        "interpretation": "Quantity credited by the package's station-specific source rule; this is not by itself a current WIP/stuck-at-station count.",
+        "read_only": True,
+    }
+
+def write_daily_production_report(report_date: str | None = None,
+                                  output_dir: str | None = None) -> dict[str, Any]:
+    """Generate a daily production report and write it as Markdown."""
+    report = daily_production_report(report_date)
+    root = Path(output_dir) if output_dir else Path(__file__).resolve().parents[3] / "outputs" / "mes"
+    root.mkdir(parents=True, exist_ok=True)
+    path = root / f"daily_production_{report['report_date']}.md"
+    path.write_text(_report_markdown(report), encoding="utf-8")
+    return {"report": report, "written_to": str(path)}
+
+
+def deliver_daily_production_report(channel: str, target: str | None = None,
+                                    report_date: str | None = None) -> dict[str, Any]:
+    """Send the daily production report by email or Slack webhook (opt-in via environment)."""
+    report = daily_production_report(report_date)
+    body = _report_markdown(report)
+    subject = f"Báo cáo sản lượng ngày {report['report_date']}"
+    normalized = (channel or "").strip().lower()
+
+    if normalized == "slack":
+        url = (target or os.getenv("MES_SLACK_WEBHOOK_URL") or "").strip()
+        if not url:
+            raise ValueError("Slack webhook URL is required (target or MES_SLACK_WEBHOOK_URL)")
+        payload = json.dumps({"text": body}, ensure_ascii=False).encode("utf-8")
+        request = urllib.request.Request(
+            url, data=payload,
+            headers={"Content-Type": "application/json; charset=utf-8"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=15) as response:
+                status = response.status
+        except urllib.error.HTTPError as exc:
+            raise RuntimeError(f"Slack delivery failed with HTTP {exc.code}") from exc
+        except urllib.error.URLError as exc:
+            raise RuntimeError(f"Slack delivery failed: {exc.reason}") from exc
+        if status != 200:
+            raise RuntimeError(f"Slack delivery failed with HTTP {status}")
+        return {"channel": "slack", "delivered": True, "status": status, "report_date": report["report_date"]}
+
+    if normalized == "email":
+        host = (os.getenv("MES_SMTP_HOST") or "").strip()
+        port = int((os.getenv("MES_SMTP_PORT") or "587").strip() or "587")
+        user = (os.getenv("MES_SMTP_USER") or "").strip()
+        password = (os.getenv("MES_SMTP_PASSWORD") or "").strip()
+        sender = (os.getenv("MES_REPORT_FROM") or user).strip()
+        recipient = (target or os.getenv("MES_REPORT_TO") or "").strip()
+        if not host or not sender or not recipient:
+            raise ValueError("Email delivery needs MES_SMTP_HOST, MES_REPORT_FROM and a recipient")
+        message = EmailMessage()
+        message["Subject"] = subject
+        message["From"] = sender
+        message["To"] = recipient
+        message.set_content(body)
+        if port == 465:
+            with smtplib.SMTP_SSL(host, port, timeout=30) as smtp:
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(message)
+        else:
+            with smtplib.SMTP(host, port, timeout=30) as smtp:
+                smtp.starttls()
+                if user:
+                    smtp.login(user, password)
+                smtp.send_message(message)
+        return {"channel": "email", "delivered": True, "to": recipient, "report_date": report["report_date"]}
+
+    raise ValueError("channel must be 'email' or 'slack'")

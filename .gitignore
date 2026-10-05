@@ -16,3 +16,13 @@ htmlcov/
 .env
 .env.*
 !.env.example
+
+# Local runtime state and generated artifacts
+.codex/
+outputs/
+node_modules/
+*.vsix
+.vscode-test/
+
+# MES MCP local runtime state
+.mes_mcp/

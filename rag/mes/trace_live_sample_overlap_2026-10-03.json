@@ -1,0 +1,104 @@
+{
+  "method": "live bounded semantic samples; pseudonymized; candidate evidence only",
+  "sample_limit_per_table": 100,
+  "pairs": [
+    {
+      "table_a": "LINK_BARCODE_PANEL",
+      "table_b": "DATA_ICT",
+      "error": "ValueError",
+      "validation_status": "NOT_RUN_OUTSIDE_SEMANTIC_ALLOWLIST",
+      "error_detail": "The semantic sampler requires both objects to be in its semantic discovery set; no database relationship conclusion."
+    },
+    {
+      "table_a": "LINK_BARCODE_PANEL",
+      "table_b": "DATA_HIGH_VOLTAGE",
+      "error": "ValueError",
+      "validation_status": "NOT_RUN_OUTSIDE_SEMANTIC_ALLOWLIST",
+      "error_detail": "The semantic sampler requires both objects to be in its semantic discovery set; no database relationship conclusion."
+    },
+    {
+      "table_a": "LINK_BARCODE_HOUSING",
+      "table_b": "FINISHED_GOOD_PS",
+      "error": "DatabaseError",
+      "validation_status": "NOT_VALIDATED_QUERY_TIMEOUT",
+      "error_detail": "DPY-4024 call timeout of 30000 ms exceeded while sampling FINISHED_GOOD_PS; no relationship conclusion."
+    },
+    {
+      "table_a": "LINK_BARCODE_HOUSING",
+      "table_b": "GSID_SERIAL_ID",
+      "error": "ValueError",
+      "validation_status": "NOT_RUN_OUTSIDE_SEMANTIC_ALLOWLIST",
+      "error_detail": "The semantic sampler requires both objects to be in its semantic discovery set; no database relationship conclusion."
+    },
+    {
+      "owner": "TRACE",
+      "table_a": "LINK_ORDER_PCB",
+      "table_b": "LINKED_ORDER_NO",
+      "sample_limit_per_table": 100,
+      "matches": [
+        {
+          "column_a": "CHILD_ORDER_NO",
+          "column_b": "LINKED_ORDER_NO",
+          "distinct_sample_values_a": 98,
+          "distinct_sample_values_b": 98,
+          "overlap_count": 97,
+          "overlap_ratio_min_sample": 0.9898
+        },
+        {
+          "column_a": "ORDER_NO",
+          "column_b": "ORDER_NO",
+          "distinct_sample_values_a": 96,
+          "distinct_sample_values_b": 96,
+          "overlap_count": 95,
+          "overlap_ratio_min_sample": 0.9896
+        },
+        {
+          "column_a": "CHILD_ORDER_NO",
+          "column_b": "ORDER_NO",
+          "distinct_sample_values_a": 98,
+          "distinct_sample_values_b": 96,
+          "overlap_count": 19,
+          "overlap_ratio_min_sample": 0.1979
+        },
+        {
+          "column_a": "ORDER_NO",
+          "column_b": "LINKED_ORDER_NO",
+          "distinct_sample_values_a": 96,
+          "distinct_sample_values_b": 98,
+          "overlap_count": 19,
+          "overlap_ratio_min_sample": 0.1979
+        }
+      ],
+      "evidence_status": "sample-level value overlap; candidate semantic relationship only",
+      "warning": "A sample overlap does not prove a key, direction, cardinality, or business relationship. Validate station/process context, order levels, timestamps, and history records.",
+      "validation_status": "SAMPLE_OVERLAP_CANDIDATE_NOT_VERIFIED",
+      "interpretation": "Strong sample overlap between LINK_ORDER_PCB.ORDER_NO and LINKED_ORDER_NO.ORDER_NO, and between LINK_ORDER_PCB.CHILD_ORDER_NO and LINKED_ORDER_NO.LINKED_ORDER_NO; sample-level only, not proof of direction/cardinality."
+    },
+    {
+      "table_a": "FINISHED_GOOD_PS",
+      "table_b": "FINISHED_GOOD_PS_HISTORY",
+      "error": "DatabaseError",
+      "validation_status": "NOT_VALIDATED_FETCH_ERROR",
+      "error_detail": "ORA-01002 fetch out of sequence while sampling FINISHED_GOOD_PS_HISTORY; no relationship conclusion."
+    },
+    {
+      "table_a": "DATA_ICT",
+      "table_b": "DATA_AOI",
+      "error": "ValueError",
+      "validation_status": "NOT_RUN_OUTSIDE_SEMANTIC_ALLOWLIST",
+      "error_detail": "The semantic sampler requires both objects to be in its semantic discovery set; no database relationship conclusion."
+    },
+    {
+      "table_a": "DATA_AOI",
+      "table_b": "DATA_ATE",
+      "error": "ValueError",
+      "validation_status": "NOT_RUN_OUTSIDE_SEMANTIC_ALLOWLIST",
+      "error_detail": "The semantic sampler requires both objects to be in its semantic discovery set; no database relationship conclusion."
+    }
+  ],
+  "limitations": [
+    "Only objects returned by semantic discovery can be sampled by this helper.",
+    "Some large finished-good samples timed out or returned a fetch error; these are not evidence of absent relationships.",
+    "Sample overlap is not full-table coverage or a verified foreign key."
+  ]
+}

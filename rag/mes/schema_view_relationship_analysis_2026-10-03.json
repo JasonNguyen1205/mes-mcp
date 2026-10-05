@@ -1,0 +1,3923 @@
+{
+  "generated_on": "2026-10-03",
+  "scope": "All non-APEX TABLE, VIEW and MATERIALIZED VIEW objects in TRACE and LINECONTROL",
+  "object_counts": {
+    "TRACE": {
+      "TABLE": 218,
+      "VIEW": 65,
+      "MATERIALIZED VIEW": 19
+    },
+    "LINECONTROL": {
+      "TABLE": 13,
+      "VIEW": 16,
+      "MATERIALIZED VIEW": 1
+    }
+  },
+  "total_objects": 332,
+  "view_count": 81,
+  "view_columns": 1142,
+  "direct_dependencies": 280,
+  "cross_owner_dependencies": 31,
+  "dependencies": [
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_FG_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_FG_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_LAST_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "V_LINE_EVENTS",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "V_OFFLINE_LINES",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE_OLD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "V_LINE_EVENTS",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE_OLD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "V_OFFLINE_LINES",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE_OLD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_COMMENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_EVENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_COMMENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_EVENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_OUTPUT_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_EVENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_OUTPUT_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_OFFLINE_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "DOCSYS",
+      "REFERENCED_NAME": "SIGNED_WI",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_LAST_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "PROD_LINE_LAYOUT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_EQUIPMENT_PLAN",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "DOCSYS",
+      "REFERENCED_NAME": "SIGNED_WI",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_LAST_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "PROD_LINE_LAYOUT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_EQUIPMENT_PLAN",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SHOP_ORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SHOP_ORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PLANNING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SKILL_LIST_NAMES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "SKILL_LAYOUT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SKILL_LIST_NAMES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "SKILL_LIST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_EVENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE_BY_LINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_EVENTS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE_BY_LINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE_BY_LINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_8D_DOCUMENT",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_8D_DOCUMENT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_HUSQVARNA_PCB_LV",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MODEL_PROPERTIES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_HUSQVARNA_PCB_LV",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_HUSQVARNA_PCB_LV",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_HUSQVARNA_PCB_LV",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_HUSQVARNA_PCB_LV",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PCB_LEVEL",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_PRICE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_CUSTOMER",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_CUSTOMER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_GER",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_GER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_PRICE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_VN_TO_CUSTOMER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MASTER_ROUTING_SAP",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_ROUTING_SAP",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MATERIAL_GROUP",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MATERIAL_GROUP",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MATERIAL_IN_OUT_SAP",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MATERIAL_IN_OUT_SAP",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MATERIAL_ISSUE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MATERIAL_ISSUE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MATERIAL_ISSUE_SMT",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MATERIAL_ISSUE_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_MATERIAL_ISSUE_SMT",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PCB_LEVEL",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PCB_LEVEL",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_DWH_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PP_ORDER",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_ORDER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PP_ORDER_MIN",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_ORDER_MIN",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PP_STATUS_HISTORY",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRICE_TO_CUSTOMER",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_CUSTOMER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRICE_TO_GER",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRICE_TO_GER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_SCHEDULE_LINK",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRODUCTION_SCHEDULE_LINK",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_ORDER",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_ORDER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PRODUCTION_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_DWH_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PRODUCTION_STATE",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PROD_ORDER_MASTER_VIEW",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PROD_ORDER_MASTER_VIEW",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "MATERIALIZED VIEW",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PROD_ORDER_MASTER_VIEW",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PROD_ORDER_MASTER_VIEW",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PROD_ORDER_MASTER_VIEW",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "MV_PURCHASE_ORDERS",
+      "TYPE": "MATERIALIZED VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PURCHASE_ORDERS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "REF"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_CLSD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_CNF",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_ORDER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_CLSD",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_CNF",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_REL",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_ORDER_LIFECYCLE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_TECO",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_REL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "VW_PP_TECO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PP_STATUS_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_BUSINESS_REPOPRT_DAILY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_BUSINESS_REPOPRT_DAILY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_PRICE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_BUSINESS_REPOPRT_DAILY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_FAN_TEST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_FINAL_TEST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_POTTING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_THT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_VARNISH",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_PRE_POTTING_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINK_BARCODE_PANEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MODEL_PROPERTIES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_MASTER_PRICE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MV_PCB_LEVEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_DWH_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_EFFICIENCY_FOR_MONTH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FACTORY_CODES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_GOODS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_GOODS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_TR",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_GOODS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_LAST_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_LASER_TRIMMING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_VARNISH",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_MATERIAL_FULFILL_FG_STATUS",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FLYER_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DBMS_LOB",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FLYER_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "UTL_RAW",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FLYER_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_AOI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_AOI",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_AOI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SHOP_ORDER_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SHOP_ORDER_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ATS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ATS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SHOP_ORDER_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_FINAL_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_FINAL_TEST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_FINAL_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SHOP_ORDER_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ICT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FPY_ICT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SHOP_ORDER_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ATS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_BURN_STATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_FINAL_TEST_1",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_FINAL_TEST_2",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_HIGH_VOLTAGE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_LASER_MARKING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_POTTING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_VARNISH",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_WELDING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HISTORY_TEST_RESULTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DBMS_LOB",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "UTL_RAW",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "GUID_HUSQVARNA",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_LAST_ONE_HOUR_FROM_POTTING",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_POTTING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PCB_LEVEL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_DWH_HISTORY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_ORDER_LIFECYCLE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_FG_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_FG_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MI_QPA",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_FG_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_FG_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "WAREHOUSE_TRANSFER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_MI_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_MI_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MI_QPA",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MATERIAL_FULFILL_MI_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "WAREHOUSE_TRANSFER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MISSING_SN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "BARCODE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MISSING_SN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PASS_FAIL_FPY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_FPY_AOI",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PASS_FAIL_FPY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_FPY_ATE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PASS_FAIL_FPY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_FPY_ATS",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PASS_FAIL_FPY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_FPY_FINAL_TEST",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PASS_FAIL_FPY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_FPY_ICT",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PLANNED_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PLANNED_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PLANNED_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_LINES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PLANNING",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_POTTING_WEIGHT_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "CONVERTBLOBTOVARCHAR2",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_POTTING_WEIGHT_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_POTTING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_POTTING_WEIGHT_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MODEL_PROPERTIES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_LINES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PPH",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN_DWH",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_DWH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_OPERATION_LIST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_DWH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_SHOP_ORDERS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_DWH",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_JIGS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_JIGS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_SI_MANUF_TOOL_PART_NO",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_SMT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_SMT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PPH_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_SMT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PROGRAMS_ASM",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_SMT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PROGRAMS_AVAILABLE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_OPERATION_LIST",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_SHOP_ORDERS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_PLAN_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_BB",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_BB",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_BB",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_BB",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_BB",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_ORDER_LIFECYCLE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_ORDER_LIFECYCLE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_SMD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_ORDER_LIFECYCLE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ADD_WORK_DAYS",
+      "REFERENCED_TYPE": "FUNCTION",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_ICT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_WORK_CENTER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "VW_PP_ORDER_LIFECYCLE",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_QTY_PACKED_TODAY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_QTY_PACKED_TODAY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_TR",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_QTY_PACKED_TODAY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_SMT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_QTY_PACKED_TODAY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_REWORK_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_REWORK",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_REWORK_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "NG_CODE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_ROUTING_BY_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ROUTING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_ROUTING_BY_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ROUTING_STATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_ROUTING_IFS_BY_ORDER_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_ROUTING_IFS_BY_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_ROUTING_OPERATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SAP_PO_ROUTING",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_PRODUCTION_PLAN",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SHOP_ORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PLANNING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SHOP_ORDER_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "FINISHED_GOOD_PS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SHOP_ORDER_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SHOP_ORDER_STATUS_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINK_BARCODE_PANEL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SHOP_ORDER_STATUS_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_BALANCE_TIMINGS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "REFERENCED_TYPE": "VIEW",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_DEPARTMENTS_STATIONS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_DEPARTMENT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_DEPARTMENTS_STATIONS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_STATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_MANUF_TOOL_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MODEL_PROPERTIES",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_MANUF_TOOL_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_MANUFACTURING_TOOL",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_MANUF_TOOL_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_MANUF_TOOL_LINK",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_MANUF_TOOL_PART_NO",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_MANUF_TOOL_TYPE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_DEPARTMENT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_FAMILY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PRODUCT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PRODUCTION_LAYOUT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTION_LAYOUTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_STATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTS_FAMILYS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_FAMILY",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SI_PRODUCTS_FAMILYS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_PRODUCT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SMD_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SMD_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PLANNING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SMD_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SEMI_GOOD_SMD",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_STIHL_OPEN_SHOPORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "STIHL_SERIAL_NUMBER",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_STIHL_OPEN_SHOPORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "STIHL_TRANSFER_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_SUB_OPERATION_SAP",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SAP_SHOP_ORDERS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_THT_EFFICIENCY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "DATA_THT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_USER_MENU_PERMISSION",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "ACCOUNT",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_USER_MENU_PERMISSION",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MENU_OF_APPLICATION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_USER_MENU_PERMISSION",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "MENU_PERMISSION",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    }
+  ],
+  "cross_owner_dependencies_detail": [
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_FG_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LAST_STATE_OLD",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_EVENTS_DETAIL",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PRODUCTION_PLAN_IFS",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_OUTPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_LINE_OUTPUT_TEST",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_OFFLINE_LINES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "DOCSYS",
+      "REFERENCED_NAME": "SIGNED_WI",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PRD_LAYOUT_STATUS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_EQUIPMENT_PLAN",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "DOCSYS",
+      "REFERENCED_NAME": "SIGNED_WI",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "IFS_SHOP_MATERIAL_ALLOC",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_PROD_LAYOUT_DETAILS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "SI_EQUIPMENT_PLAN",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SHOP_ORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_SHOP_ORDERS",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "PLANNING",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "NAME": "V_TIMELINE_BY_LINE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "TRACE",
+      "REFERENCED_NAME": "LINE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FACTORY_CODES",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FG_LINE_OUPUT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FINISHED_QTY",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "LINECONTROL",
+      "REFERENCED_NAME": "LINE_LAST_STATE",
+      "REFERENCED_TYPE": "TABLE",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FLYER_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DBMS_LOB",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_FLYER_DATA",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "UTL_RAW",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DBMS_LOB",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_HUSQVARNA_EXPORT",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "UTL_RAW",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_MASTER_PRODUCTION_SCHEDULE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_SCHEDULE_MI",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    },
+    {
+      "OWNER": "TRACE",
+      "NAME": "V_PRODUCTION_STATE",
+      "TYPE": "VIEW",
+      "REFERENCED_OWNER": "PUBLIC",
+      "REFERENCED_NAME": "DUAL",
+      "REFERENCED_TYPE": "SYNONYM",
+      "DEPENDENCY_TYPE": "HARD"
+    }
+  ],
+  "view_reference_summary": [
+    {
+      "owner": "LINECONTROL",
+      "view": "V_FG_LINE_OUTPUT",
+      "ddl_status": "ok",
+      "references": [
+        "DUAL",
+        "FINISHED_GOOD_PS@trace",
+        "LINE@trace",
+        "SAP_WORK_CENTER@trace",
+        "V_PRODUCTION_PLAN",
+        "line@trace"
+      ],
+      "database_links": [
+        "trace"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LAST_STATE",
+      "ddl_status": "ok",
+      "references": [
+        "V_LINE_EVENTS",
+        "V_OFFLINE_LINES",
+        "line_last_state",
+        "trace.production_plan_ifs"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LAST_STATE_OLD",
+      "ddl_status": "ok",
+      "references": [
+        "V_LINE_EVENTS",
+        "V_OFFLINE_LINES",
+        "trace.production_plan_ifs",
+        "v_line_events"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LINE_EVENTS",
+      "ddl_status": "ok",
+      "references": [
+        "V_PRODUCTION_PLAN@TRACE_VN_PROD",
+        "line_comments",
+        "line_events",
+        "line_state",
+        "trace.line"
+      ],
+      "database_links": [
+        "TRACE_VN_PROD"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LINE_EVENTS_DETAIL",
+      "ddl_status": "ok",
+      "references": [
+        "line_comments",
+        "line_events",
+        "line_state",
+        "trace.line",
+        "trace.production_plan_ifs"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LINE_OUTPUT",
+      "ddl_status": "ok",
+      "references": [
+        "DUAL",
+        "FINISHED_GOOD_PS@TRACE",
+        "LINE@TRACE",
+        "SAP_WORK_CENTER@TRACE",
+        "SI_PPH@TRACE",
+        "TRACE.DATA_ICT@TRACE",
+        "TRACE.FINISHED_PRE_POTTING_PS@TRACE"
+      ],
+      "database_links": [
+        "TRACE"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LINE_OUTPUT_TEST",
+      "ddl_status": "ok",
+      "references": [
+        "LINE_EVENTS",
+        "le.end_event",
+        "trace.line"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_LINE_STATE",
+      "ddl_status": "ok",
+      "references": [
+        "LINE_STATE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_OFFLINE_LINES",
+      "ddl_status": "ok",
+      "references": [
+        "trace.line"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_PRD_LAYOUT_STATUS",
+      "ddl_status": "ok",
+      "references": [
+        "DOCSYS.SIGNED_WI",
+        "LINE_LAST_STATE",
+        "PROD_LINE_LAYOUT",
+        "TRACE.IFS_SHOP_MATERIAL_ALLOC",
+        "TRACE.SI_EQUIPMENT_PLAN",
+        "dual"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_PRODUCTION_PLAN",
+      "ddl_status": "ok",
+      "references": [
+        "V_PRODUCTION_PLAN@TRACE"
+      ],
+      "database_links": [
+        "TRACE"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_PROD_LAYOUT_DETAILS",
+      "ddl_status": "ok",
+      "references": [
+        "DOCSYS.SIGNED_WI",
+        "LINECONTROL.LINE_LAST_STATE",
+        "LINECONTROL.PROD_LINE_LAYOUT",
+        "TRACE.IFS_SHOP_MATERIAL_ALLOC",
+        "TRACE.SI_EQUIPMENT_PLAN",
+        "dual"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_SHOP_ORDERS",
+      "ddl_status": "ok",
+      "references": [
+        "IFSAPP.SHOP_ORD@IFS_PROD8",
+        "TRACE.LINE",
+        "TRACE.PLANNING"
+      ],
+      "database_links": [
+        "IFS_PROD8"
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_SKILL_LIST_NAMES",
+      "ddl_status": "ok",
+      "references": [
+        "SKILL_LAYOUT",
+        "SKILL_LIST"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_TIMELINE",
+      "ddl_status": "ok",
+      "references": [
+        "LINECONTROL.LINE_EVENTS",
+        "LINECONTROL.LINE_STATE",
+        "TRACE.LINE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "LINECONTROL",
+      "view": "V_TIMELINE_BY_LINE",
+      "ddl_status": "ok",
+      "references": [
+        "line_events",
+        "line_state",
+        "trace.line"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "VW_PP_CLSD",
+      "ddl_status": "ok",
+      "references": [
+        "MV_PP_STATUS_HISTORY"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "VW_PP_CNF",
+      "ddl_status": "ok",
+      "references": [
+        "MV_PP_STATUS_HISTORY"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "VW_PP_ORDER_LIFECYCLE",
+      "ddl_status": "ok",
+      "references": [
+        "MV_PP_ORDER",
+        "VW_PP_CLSD",
+        "VW_PP_CNF",
+        "VW_PP_REL",
+        "VW_PP_TECO"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "VW_PP_REL",
+      "ddl_status": "ok",
+      "references": [
+        "MV_PP_STATUS_HISTORY"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "VW_PP_TECO",
+      "ddl_status": "ok",
+      "references": [
+        "MV_PP_STATUS_HISTORY"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_BUSINESS_REPOPRT_DAILY",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "MV_MASTER_PRICE",
+        "PRODUCTION_PLAN_IFS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_EFFICIENCY_FOR_MONTH",
+      "ddl_status": "ok",
+      "references": [
+        "AND",
+        "DATA_ATS",
+        "DATA_FAN_TEST",
+        "DATA_FINAL_TEST",
+        "DATA_ICT",
+        "DATA_POTTING",
+        "DATA_THT",
+        "DATA_VARNISH",
+        "DUAL",
+        "FINISHED_GOOD_PS",
+        "FINISHED_PRE_POTTING_PS",
+        "LINE",
+        "LINKED_ORDER_NO",
+        "LINK_BARCODE_PANEL",
+        "LINK_ORDER_PCB",
+        "MODEL_PROPERTIES",
+        "MV_MASTER_PCB_LEVEL",
+        "MV_MASTER_PRICE",
+        "MV_PCB_LEVEL",
+        "PRODUCTION_PLAN_DWH_HISTORY",
+        "PRODUCTION_PLAN_IFS",
+        "SAP_WORK_CENTER",
+        "SEMI_GOOD_SMD"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_EFFICIENCY_FROM_SAP",
+      "ddl_status": "ok",
+      "references": [
+        "SAPSR3.AFKO@S4",
+        "SAPSR3.AFRU@S4",
+        "SAPSR3.AFVC@S4",
+        "SAPSR3.AFVV@S4",
+        "SAPSR3.CRHD_V1@S4",
+        "TRACE.SAP_WORK_CENTER"
+      ],
+      "database_links": [
+        "S4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_EXPORT_FESTOOL",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "GSID_SN_TRANSFER_LOG",
+        "IFSAPP.SHOP_ORD_CFV@IFS_PROD8",
+        "LINK_BARCODE_HOUSING",
+        "MODEL_PROPERTIES"
+      ],
+      "database_links": [
+        "IFS_PROD8"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FACTORY_CODES",
+      "ddl_status": "ok",
+      "references": [
+        "dual"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FG_LINE_OUPUT",
+      "ddl_status": "ok",
+      "references": [
+        "DUAL",
+        "FINISHED_GOOD_PS",
+        "LINE",
+        "SAP_WORK_CENTER",
+        "V_PRODUCTION_PLAN"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FINISHED_GOODS",
+      "ddl_status": "ok",
+      "references": [
+        "finished_good_ps",
+        "finished_good_tr",
+        "semi_good_smd"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FINISHED_QTY",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_ATS",
+        "DATA_ICT",
+        "DATA_LASER_TRIMMING",
+        "DATA_VARNISH",
+        "FINISHED_GOOD_PS",
+        "LINECONTROL.LINE_LAST_STATE",
+        "PRODUCTION_PLAN_IFS",
+        "SEMI_GOOD_SMD",
+        "V_MATERIAL_FULFILL_FG_STATUS",
+        "V_PRODUCTION_PLAN"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FLYER_DATA",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "date_of_packing",
+        "sysdate"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FPY_AOI",
+      "ddl_status": "ok",
+      "references": [
+        "data_aoi",
+        "shop_order_history"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FPY_ATE",
+      "ddl_status": "ok",
+      "references": [
+        "data_ate",
+        "shop_order_history"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FPY_ATS",
+      "ddl_status": "ok",
+      "references": [
+        "data_ats",
+        "shop_order_history"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FPY_FINAL_TEST",
+      "ddl_status": "ok",
+      "references": [
+        "data_final_Test",
+        "shop_order_history"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_FPY_ICT",
+      "ddl_status": "ok",
+      "references": [
+        "data_ict",
+        "shop_order_history"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_HISTORY_TEST_RESULTS",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_ATE",
+        "DATA_ATS",
+        "DATA_BURN_STATION",
+        "DATA_FINAL_TEST_1",
+        "DATA_FINAL_TEST_2",
+        "DATA_HIGH_VOLTAGE",
+        "DATA_ICT",
+        "DATA_LASER_MARKING",
+        "DATA_POTTING",
+        "DATA_VARNISH",
+        "DATA_WELDING",
+        "FINISHED_GOOD_PS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_HUSQVARNA_EXPORT",
+      "ddl_status": "ok",
+      "references": [
+        "finished_good_ps",
+        "guid_husqvarna"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_LAST_ONE_HOUR_FROM_POTTING",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_POTTING"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MASTER_PCB_LEVEL",
+      "ddl_status": "ok",
+      "references": [
+        "PRODUCTION_PLAN_DWH_HISTORY",
+        "SAPSR3.MAST@S4",
+        "SAPSR3.STAS@S4",
+        "SAPSR3.STKO@S4",
+        "SAPSR3.STPO@S4"
+      ],
+      "database_links": [
+        "S4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MASTER_PRICE",
+      "ddl_status": "ok",
+      "references": [
+        "sapsr3.A922@s4",
+        "sapsr3.konp@s4"
+      ],
+      "database_links": [
+        "s4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MASTER_PRODUCTION_SCHEDULE",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_ICT",
+        "FINISHED_GOOD_PS",
+        "ORDER_BASE_COMMON",
+        "PACKING_SUMMARY_BB",
+        "PACKING_SUMMARY_MI",
+        "PACKING_SUMMARY_SMD",
+        "PRODUCTION_PLAN_IFS",
+        "SAP_WORK_CENTER",
+        "SEMI_GOOD_SMD",
+        "VW_PP_ORDER_LIFECYCLE",
+        "data_ict",
+        "dual",
+        "production_plan_IFS",
+        "production_plan_smt"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MATERIAL_FULFILL_FG_STATUS",
+      "ddl_status": "ok",
+      "references": [
+        "IFS_SHOP_MATERIAL_ALLOC",
+        "MI_QPA",
+        "PRODUCTION_PLAN_IFS",
+        "WAREHOUSE_TRANSFER"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MATERIAL_FULFILL_MI_STATUS",
+      "ddl_status": "ok",
+      "references": [
+        "IFS_SHOP_MATERIAL_ALLOC",
+        "MI_QPA",
+        "MV_MATERIAL_ISSUE",
+        "WAREHOUSE_TRANSFER"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_MISSING_SN",
+      "ddl_status": "ok",
+      "references": [
+        "BARCODE",
+        "PRODUCTION_PLAN_IFS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PASS_FAIL_FPY",
+      "ddl_status": "ok",
+      "references": [
+        "v_fpy_aoi",
+        "v_fpy_ate",
+        "v_fpy_ats",
+        "v_fpy_final_test",
+        "v_fpy_ict"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PLANNED_LINES",
+      "ddl_status": "ok",
+      "references": [
+        "line",
+        "production_plan_ifs",
+        "production_plan_lines"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PLANNING",
+      "ddl_status": "ok",
+      "references": [
+        "PRODUCTION_PLAN_IFS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_POTTING_WEIGHT_DATA",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_POTTING",
+        "IFS_SHOP_MATERIAL_ALLOC",
+        "JSON_TABLE",
+        "TO_DATE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRICE_VN_TO_CUSTOMER",
+      "ddl_status": "ok",
+      "references": [
+        "RankedResults",
+        "sapsr3.A922@s4",
+        "sapsr3.KNVV@s4",
+        "sapsr3.konp@s4"
+      ],
+      "database_links": [
+        "s4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_LINES",
+      "ddl_status": "ok",
+      "references": [
+        "LINE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_PLAN",
+      "ddl_status": "ok",
+      "references": [
+        "line",
+        "model_properties",
+        "production_plan_lines",
+        "production_plan_smt",
+        "si_pph",
+        "v_production_plan_dwh"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_PLAN_DWH",
+      "ddl_status": "ok",
+      "references": [
+        "IFSAPP.PROD_STRUCTURE_HEAD@DWH_PROD",
+        "sap_operation_list",
+        "sap_shop_orders",
+        "sap_work_center"
+      ],
+      "database_links": [
+        "DWH_PROD"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_PLAN_JIGS",
+      "ddl_status": "ok",
+      "references": [
+        "v_production_plan",
+        "v_si_manuf_tool_part_no"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_PLAN_SMT",
+      "ddl_status": "ok",
+      "references": [
+        "SI_PPH_SMD",
+        "line",
+        "production_plan_lines",
+        "production_plan_smt",
+        "si_programs_asm",
+        "si_programs_available"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_PLAN_TEST",
+      "ddl_status": "ok",
+      "references": [
+        "IFSAPP.PROD_STRUCTURE_HEAD@DWH_PROD",
+        "sap_operation_list",
+        "sap_shop_orders",
+        "sap_work_center"
+      ],
+      "database_links": [
+        "DWH_PROD"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_SCHEDULE_BB",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "ORDER_BASE",
+        "PACKING_SUMMARY",
+        "PRODUCTION_PLAN_IFS",
+        "SAP_WORK_CENTER",
+        "VW_PP_ORDER_LIFECYCLE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_SCHEDULE_MI",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_ICT",
+        "ORDER_BASE",
+        "PACKING_SUMMARY",
+        "PRODUCTION_PLAN_IFS",
+        "SAP_WORK_CENTER",
+        "VW_PP_ORDER_LIFECYCLE",
+        "data_ict",
+        "dual"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_SCHEDULE_SMD",
+      "ddl_status": "ok",
+      "references": [
+        "ORDER_BASE",
+        "PACKING_SUMMARY",
+        "SAP_WORK_CENTER",
+        "SEMI_GOOD_SMD",
+        "VW_PP_ORDER_LIFECYCLE",
+        "production_plan_IFS",
+        "production_plan_smt"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PRODUCTION_STATE",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_ICT",
+        "FINISHED_GOOD_PS",
+        "PRODUCTION_PLAN_IFS",
+        "SAP_WORK_CENTER",
+        "SEMI_GOOD_SMD",
+        "VW_PP_ORDER_LIFECYCLE",
+        "data_ict",
+        "dual"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_PURCHASE_ORDERS",
+      "ddl_status": "ok",
+      "references": [
+        "SAPSR3.ZFWVN_PO_CONF@S4",
+        "SAPSR3.ZFWVN_PO_SCHED@S4"
+      ],
+      "database_links": [
+        "S4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_QTY_PACKED_TODAY",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "FINISHED_GOOD_TR",
+        "production_plan_smt",
+        "semi_good_smd"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_REWORK_DETAILS",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_REWORK",
+        "NG_CODE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_ROUTING_BY_PART_NO",
+      "ddl_status": "ok",
+      "references": [
+        "ROUTING",
+        "ROUTING_STATION"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_ROUTING_IFS_BY_ORDER_NO",
+      "ddl_status": "ok",
+      "references": [
+        "ifsapp.shop_order_operation_cfv@ifs_prod8",
+        "production_plan_ifs"
+      ],
+      "database_links": [
+        "ifs_prod8"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_ROUTING_IFS_BY_PART_NO",
+      "ddl_status": "ok",
+      "references": [
+        "ifs_routing_operation",
+        "ifsapp.routing_operation_cfv@ifs_prod8"
+      ],
+      "database_links": [
+        "ifs_prod8"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_ROUTING_SAP_BY_PART_NO",
+      "ddl_status": "ok",
+      "references": [
+        "sap_operation_list@dwh_prod",
+        "sapsr3.crhd@s4",
+        "sapsr3.mapl@s4",
+        "sapsr3.plpo@s4"
+      ],
+      "database_links": [
+        "dwh_prod",
+        "s4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SALES_PART_CROSS_REFERENCE",
+      "ddl_status": "ok",
+      "references": [
+        "ifsapp.customer_info@dwh_prod",
+        "ifsapp.sales_part_cross_reference@dwh_prod"
+      ],
+      "database_links": [
+        "dwh_prod"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SAP_PO_ROUTING",
+      "ddl_status": "ok",
+      "references": [
+        "V_PRODUCTION_PLAN"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SHOP_ORDERS",
+      "ddl_status": "ok",
+      "references": [
+        "IFSAPP.SHOP_ORD@IFS_PROD8",
+        "TRACE.LINE@TRACE_VN_PROD",
+        "TRACE.PLANNING",
+        "TRACE.PLANNING@TRACE_VN_PROD"
+      ],
+      "database_links": [
+        "IFS_PROD8",
+        "TRACE_VN_PROD"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SHOP_ORDER_STATUS",
+      "ddl_status": "ok",
+      "references": [
+        "FINISHED_GOOD_PS",
+        "PRODUCTION_PLAN_IFS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SHOP_ORDER_STATUS_MI",
+      "ddl_status": "ok",
+      "references": [
+        "link_barcode_panel",
+        "production_plan_ifs"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SI_BALANCE_TIMINGS",
+      "ddl_status": "ok",
+      "references": [
+        "V_SI_PRODUCTION_LAYOUTS"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SI_DEPARTMENTS_STATIONS",
+      "ddl_status": "ok",
+      "references": [
+        "si_department",
+        "si_station"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SI_MANUF_TOOL_PART_NO",
+      "ddl_status": "ok",
+      "references": [
+        "model_properties",
+        "si_manuf_tool_link",
+        "si_manuf_tool_type",
+        "si_manufacturing_tool"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SI_PRODUCTION_LAYOUTS",
+      "ddl_status": "ok",
+      "references": [
+        "SI_PRODUCTION_LAYOUT",
+        "si_department",
+        "si_family",
+        "si_product",
+        "si_station"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SI_PRODUCTS_FAMILYS",
+      "ddl_status": "ok",
+      "references": [
+        "si_family",
+        "si_product"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SMD_LINE_OUTPUT",
+      "ddl_status": "ok",
+      "references": [
+        "LINE",
+        "PLANNING",
+        "SEMI_GOOD_SMD"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_STIHL_OPEN_SHOPORDERS",
+      "ddl_status": "ok",
+      "references": [
+        "STIHL_SERIAL_NUMBER",
+        "STIHL_TRANSFER_STATE"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_SUB_OPERATION_SAP",
+      "ddl_status": "ok",
+      "references": [
+        "sapsr3.afko@s4",
+        "sapsr3.afpo@s4",
+        "sapsr3.afvc@s4",
+        "sapsr3.afvv@s4",
+        "sapsr3.crhd@s4",
+        "sapsr3.crtx@s4",
+        "trace.sap_shop_orders"
+      ],
+      "database_links": [
+        "s4"
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_THT_EFFICIENCY",
+      "ddl_status": "ok",
+      "references": [
+        "DATA_THT"
+      ],
+      "database_links": []
+    },
+    {
+      "owner": "TRACE",
+      "view": "V_USER_MENU_PERMISSION",
+      "ddl_status": "ok",
+      "references": [
+        "ACCOUNT",
+        "MENU_OF_APPLICATION",
+        "MENU_PERMISSION"
+      ],
+      "database_links": []
+    }
+  ],
+  "verified_or_observed_mappings": [
+    {
+      "id": "LC-01",
+      "mapping": "LINECONTROL.LINE_EVENTS.STATE_ID = LINECONTROL.LINE_STATE.ID",
+      "status": "VERIFIED_DATA_MAPPING_COMPLETE",
+      "source_rows": 117251,
+      "source_distinct": 14,
+      "matched_rows": 117251,
+      "unmatched_rows": 0,
+      "view": "LINECONTROL.V_LINE_EVENTS",
+      "note": "Inner join in view; full source-row coverage at query time."
+    },
+    {
+      "id": "LC-02",
+      "mapping": "LINECONTROL.LINE_EVENTS.LINE_ID = TRACE.LINE.LINE_ID",
+      "status": "VERIFIED_DATA_MAPPING_WITH_40_ORPHAN_ROWS",
+      "source_rows": 117251,
+      "source_distinct": 18,
+      "matched_rows": 117211,
+      "unmatched_rows": 40,
+      "view": "LINECONTROL.V_LINE_EVENTS",
+      "note": "Inner join in view returns 117211 rows, matching the observed matched event count."
+    },
+    {
+      "id": "LC-03",
+      "mapping": "LINECONTROL.LINE_EVENTS.COMMENT_ID = LINECONTROL.LINE_COMMENTS.ID AND LINE_ID = LINE_ID",
+      "status": "VERIFIED_VIEW_JOIN_WITH_DATA_EXCEPTIONS",
+      "source_rows_with_comment_id": 7574,
+      "matched_by_comment_id_only": 7557,
+      "matched_by_comment_id_and_line_id": 6076,
+      "comment_id_matches_but_line_mismatch": 1481,
+      "no_comment_id_match": 17,
+      "view": "LINECONTROL.V_LINE_EVENTS",
+      "note": "Left join preserves events; the composite predicate excludes comment text for these mismatching rows."
+    },
+    {
+      "id": "LC-04",
+      "mapping": "TO_CHAR(LINECONTROL.LINE_EVENTS.ORDER_ID) = TRACE.PRODUCTION_PLAN_IFS.ORDER_NO",
+      "status": "VIEW_JOIN_PRESENT_LOW_DATA_MATCH",
+      "source_rows": 117251,
+      "source_distinct_order_id": 9524,
+      "matched_rows": 138,
+      "unmatched_rows": 117113,
+      "view": "LINECONTROL.V_LINE_EVENTS_DETAIL",
+      "view_rows": 138,
+      "note": "Inner join; only 138 event rows matched at query time. Do not assume ORDER_ID is generally the production order number without domain validation."
+    },
+    {
+      "id": "LC-05",
+      "mapping": "LINECONTROL.LINE_LAST_STATE.ORDER_NO = TRACE.PRODUCTION_PLAN_IFS.ORDER_NO AND DEPARTMENT_NO = V3500",
+      "status": "VIEW_JOIN_PRESENT_PARTIAL_DATA_MATCH",
+      "source_rows": 17,
+      "source_distinct_order_no": 12,
+      "matched_rows": 9,
+      "unmatched_rows": 8,
+      "view": "LINECONTROL.V_LAST_STATE",
+      "view_rows": 11,
+      "note": "The view also right-outer-joins offline lines, so view row count is not equal to matching state rows."
+    },
+    {
+      "id": "LC-06",
+      "mapping": "LINECONTROL.PROD_LINE_LAYOUT.PART_NO = LINECONTROL.LINE_LAST_STATE.PART_NO",
+      "status": "VIEW_JOIN_PRESENT_SPARSE_MATCH",
+      "source_rows": 26137,
+      "source_distinct_part_no": 1228,
+      "matched_rows": 168,
+      "unmatched_rows": 25969,
+      "views": [
+        "LINECONTROL.V_PRD_LAYOUT_STATUS",
+        "LINECONTROL.V_PROD_LAYOUT_DETAILS"
+      ],
+      "view_rows": {
+        "V_PRD_LAYOUT_STATUS": 169,
+        "V_PROD_LAYOUT_DETAILS": 169
+      },
+      "note": "Layout catalog and current line-state population have different grains; sparse overlap is not proof of invalidity."
+    },
+    {
+      "id": "LC-07",
+      "mapping": "TRACE.V_FINISHED_QTY.ORDER_NO = LINECONTROL.LINE_LAST_STATE.ORDER_NO for STATE=Productive",
+      "status": "VERIFIED_VIEW_DEPENDENCY_AND_JOIN_CONDITION",
+      "view": "TRACE.V_FINISHED_QTY",
+      "view_rows": 472,
+      "distinct_orders": 472,
+      "rows_with_line_label": "9 non-WIP line rows; 463 WIP rows",
+      "note": "View DDL explicitly left-joins productive line state; output line label falls back to WIP when no productive line match."
+    }
+  ],
+  "ddl_source": "DBMS_METADATA.GET_DDL for all 81 views; 81/81 succeeded.",
+  "limitations": [
+    "ALL_DEPENDENCIES establishes object-level dependencies, not row-level keys.",
+    "DDL predicates establish implemented view join conditions, not necessarily correct business semantics.",
+    "Row counts are current at query time and can change.",
+    "External DOCSYS/IFSAPP objects and database-link sources were not independently profiled in this run."
+  ],
+  "distinct_logical_objects": 312,
+  "duplicate_dictionary_rows": 20
+}

@@ -1,0 +1,360 @@
+{
+  "date": "2026-10-03",
+  "objective": "Evaluate production plan preparation and material readiness from SAP order through procurement, inbound logistics, receipt, IQC, warehouse fulfillment and MES execution",
+  "evidence_policy": [
+    "VERIFIED",
+    "CANDIDATE",
+    "INFERENCE",
+    "GAP"
+  ],
+  "sources": [
+    {
+      "object": "TRACE.MV_PP_ORDER",
+      "status": "VERIFIED",
+      "source": "SAPSR3.AUFK@S4 JOIN SAPSR3.AFKO@S4 ON AUFNR; LEFT JOIN SAPSR3.ZFW_SO_REL_DATE@S4 ON AUFNR",
+      "grain": "production order",
+      "fields": [
+        "AUFNR",
+        "OBJNR",
+        "AUART",
+        "ERDAT",
+        "DISPO",
+        "FEVOR",
+        "GAMNG",
+        "GMEIN",
+        "ZZ_BA_ST",
+        "GSTRP",
+        "GLTRP",
+        "GSTRS",
+        "GLTRS",
+        "AUFPL"
+      ],
+      "caveat": "rolling 12-month creation filter; local MV freshness must be checked"
+    },
+    {
+      "object": "TRACE.MV_PURCHASE_ORDERS",
+      "status": "VERIFIED",
+      "source": "SAPSR3.ZFWVN_PO_SCHED@S4 UNION ALL SAPSR3.ZFWVN_PO_CONF@S4",
+      "grain": "PO item schedule/confirmation representation",
+      "fields": [
+        "SUPPLIERNO",
+        "SUPPLIERNAME",
+        "PURCHASENO",
+        "ITEM",
+        "CONFIRM_CATEGORY",
+        "SEQUENCE",
+        "CREATED",
+        "MATERIALNO",
+        "QUANTITY",
+        "PLANT",
+        "WANTEDDATE",
+        "CONFIRMQUANTITY",
+        "GRPTIME",
+        "LEADTIME",
+        "MPN"
+      ],
+      "filters": {
+        "MANDT": "500",
+        "WERKS": 6730,
+        "BSTAE": "P003"
+      },
+      "live_stats": {
+        "rows": 6197,
+        "distinct_po": 5881,
+        "materials": 2699,
+        "suppliers": 234,
+        "schedule_line_rows": 4034,
+        "AB_confirmation_rows": 2163,
+        "duplicate_composite_keys": 0,
+        "wanted_date_range": [
+          "20210315",
+          "20271231"
+        ],
+        "leadtime_nonnull": 6197,
+        "leadtime_range": [
+          0,
+          250
+        ],
+        "grptime_nonnull": 6197,
+        "grptime_range": [
+          0,
+          360
+        ]
+      },
+      "caveat": "no AUFNR, PR, inbound delivery, shipment, customs, arrival or GR key in projection; material-only join to order is not valid allocation; leadtime/grptime units undefined"
+    },
+    {
+      "object": "TRACE.IFS_SHOP_MATERIAL_ALLOC",
+      "status": "VERIFIED",
+      "grain": "order component requirement",
+      "fields": [
+        "ORDER_NO",
+        "RELEASE_NO",
+        "SEQUENCE_NO",
+        "PART_NO",
+        "START_DATE",
+        "DUE_DATE",
+        "COMP_PART_NO",
+        "COMP_PART_DESCR",
+        "QTY_REQUIRED",
+        "QTY_ISSUED",
+        "QTY_PER_ASSEMBLY",
+        "UOM"
+      ],
+      "live_stats": {
+        "rows": 2220053,
+        "distinct_order_no": 62925
+      }
+    },
+    {
+      "object": "TRACE.WAREHOUSE_TRANSFER",
+      "status": "VERIFIED",
+      "grain": "warehouse transfer row; validate TRANSFER_ID uniqueness",
+      "fields": [
+        "TRANSFER_ID",
+        "ORDER_NO",
+        "RELEASE_NO",
+        "SEQUENCE_NO",
+        "COMPONENT_PART_NO",
+        "PART_NO",
+        "QUANTITY",
+        "LOT_BATCH_NO",
+        "HU_ID",
+        "STATUS",
+        "FROM_LOCATION",
+        "TO_LOCATION",
+        "DATE_OF_TRANSFER",
+        "DATE_OF_RECEIVE",
+        "EXPIRED_MATERIAL_DATE"
+      ],
+      "live_stats": {
+        "rows": 3586934,
+        "duplicate_nonnull_transfer_ids": 0,
+        "null_status": 454,
+        "null_quantity": 3,
+        "quantity_over_1m": 6,
+        "quantity_over_100m": 1,
+        "max_quantity": "275222222222222220000000000000000000000",
+        "legacy_statuses": [
+          "TRANSFERED",
+          "'PERFORMED"
+        ]
+      }
+    },
+    {
+      "object": "TRACE.V_MATERIAL_FULFILL_MI_STATUS",
+      "status": "VERIFIED",
+      "logic": "aggregates WAREHOUSE_TRANSFER by order/parent/component and compares stage quantities with IFS_SHOP_MATERIAL_ALLOC.QTY_REQUIRED; MI_QPA join by COMP_PART_NO and PART_NO",
+      "live_stats": {
+        "orders": 20131,
+        "component_rows": 764030,
+        "orders_no_warning": 1809,
+        "orders_with_warning": 18322,
+        "warning_component_rows": 620517
+      },
+      "caveat": "population selected through MV_MATERIAL_ISSUE; binary warning flags are not missing quantity; MES stages are not SAP IQC decisions"
+    },
+    {
+      "object": "TRACE.V_MATERIAL_FULFILL_FG_STATUS",
+      "status": "VERIFIED",
+      "logic": "derives PICKING, IC_RECEIVED, TRANSFERRED, BB_RECEIVED; order totals sum component warning flags",
+      "live_stats": {
+        "orders": 418,
+        "component_rows": 11586,
+        "orders_no_warning": 30,
+        "orders_with_warning": 388,
+        "warning_component_rows": 10507
+      },
+      "caveat": "scoped to V3500/E3500 and selected component descriptions"
+    },
+    {
+      "object": "TRACE.MV_MATERIAL_ISSUE",
+      "status": "VERIFIED",
+      "source": "SAPSR3.ZFWVN_PP_WT_PSA3@S4 UNION ALL SAPSR3.ZFWVN_PP_WT_PSA4@S4",
+      "fields": [
+        "COMPONENT_PART",
+        "QTY",
+        "LOT_BATCH",
+        "ORDER_NO",
+        "DATE_TRANSFER",
+        "HU",
+        "EXPIRED_DATE"
+      ],
+      "mapping": "PRODUCTNO padded to 8 -> COMPONENT_PART; NISTA -> QTY; CHARG -> LOT_BATCH; trimmed REFDOCNO -> ORDER_NO; NLENR -> HU; VFDAT -> EXPIRED_DATE; PSA4 additionally RSPOS=REFITEMNO",
+      "live_stats": {
+        "rows": 1553603,
+        "orders": 24876,
+        "materials": 10676,
+        "batches": 117705,
+        "issue_orders_matching_alloc_order": 20154,
+        "issue_rows_matching_alloc_order": 1419044,
+        "date_transfer_min_equals_max": "2026-10-03 02:24:41"
+      },
+      "critical_caveat": "DATE_TRANSFER is SYSDATE in view SQL, not source event time"
+    },
+    {
+      "object": "TRACE.PRODUCTION_PLAN_IFS",
+      "status": "VERIFIED",
+      "grain": "operation-level production plan",
+      "live_stats": {
+        "rows": 1537,
+        "orders": 472,
+        "orders_with_aufnr": 468,
+        "orders_matching_mv_pp_order": 416,
+        "orders_with_component_alloc": 431,
+        "orders_with_both_sap_and_alloc": 416
+      },
+      "caveat": "exact AUFNR bridge covers only current 416 order subset; ORDER_NO is not interchangeable with AUFNR"
+    },
+    {
+      "object": "TRACE.IC_INVENTORY",
+      "status": "PARTIAL",
+      "fields": [
+        "CONTRACT",
+        "RELEASE_NO",
+        "SEQUENCE_NO",
+        "COMPONENT_PART_NO",
+        "LOT_BATCH_NO",
+        "ORDER_NO",
+        "TOTAL_QUANTITY",
+        "CREATED_DATE",
+        "UPDATED_DATE"
+      ],
+      "live_stats": {
+        "rows": 454923,
+        "orders": 15107,
+        "materials": 7940,
+        "batches": 93952,
+        "total_quantity": -93939588.76265769
+      },
+      "caveat": "on-hand versus allocation/staging semantics and sign convention unproven"
+    },
+    {
+      "object": "TRACE.LOGISTIC_MASTER_DATA",
+      "status": "VERIFIED",
+      "fields": [
+        "PART_NO",
+        "QTY_PER_CARTON",
+        "CARTONS_PER_PALLET",
+        "QTY_PER_PALLET",
+        "NET",
+        "GROSS",
+        "DIMENSION",
+        "AIR_SHIPMENT"
+      ],
+      "estimated_rows": 1536,
+      "caveat": "configuration only; not shipment/tracking events"
+    }
+  ],
+  "crosswalks": [
+    {
+      "from": "IFS_SHOP_MATERIAL_ALLOC.ORDER_NO",
+      "to": "MV_PP_ORDER.AUFNR",
+      "exact_matches": 0,
+      "evidence": "live full aggregate",
+      "status": "NOT_A_VALID_DIRECT_JOIN"
+    },
+    {
+      "from": "IFS_SHOP_MATERIAL_ALLOC.ORDER_NO",
+      "to": "PRODUCTION_PLAN_IFS.ORDER_NO",
+      "matched_orders": 431,
+      "allocation_distinct_orders": 62925,
+      "status": "VERIFIED_VALUE_BRIDGE_FOR_MATCHED_KEYS"
+    },
+    {
+      "from": "PRODUCTION_PLAN_IFS.AUFNR",
+      "to": "MV_PP_ORDER.AUFNR",
+      "matched_orders": 416,
+      "plan_orders": 472,
+      "status": "VERIFIED_VALUE_BRIDGE_FOR_MATCHED_KEYS"
+    }
+  ],
+  "transfer_intervals_days": {
+    "WHS_PREP_RECEIVED": {
+      "avg": 3.029,
+      "with_receive_timestamp": 319651,
+      "total_rows": 689962
+    },
+    "PREP_MI_RECEIVED": {
+      "avg": 4.576,
+      "with_receive_timestamp": 821518,
+      "total_rows": 821518
+    },
+    "PREP_MI_TRANSFERRED": {
+      "avg": 2.316,
+      "with_receive_timestamp": 401227,
+      "total_rows": 401227
+    },
+    "MARKET_BB_RECEIVED": {
+      "avg": 3.155,
+      "with_receive_timestamp": 409968,
+      "total_rows": 409968
+    },
+    "WHS_MARKET_PICKING": {
+      "rows": 235239,
+      "with_receive_timestamp": 0
+    },
+    "caveat": "descriptive only; validate event lifecycle, reversals and timestamp semantics before SLA use"
+  },
+  "stage_status": {
+    "production_order": "VERIFIED",
+    "component_demand": "VERIFIED",
+    "supplier_po": "VERIFIED",
+    "lead_time_fields": "VERIFIED_FIELDS_ACTUAL_LEAD_TIME_GAP",
+    "warehouse_pick_handover": "VERIFIED_MES",
+    "goods_receipt": "GAP_IN_INSPECTED_SET",
+    "iqc": "GAP_IN_INSPECTED_SET",
+    "shipment_tracking": "GAP_IN_INSPECTED_SET",
+    "customs": "GAP_IN_INSPECTED_SET",
+    "actual_arrival": "GAP_IN_INSPECTED_SET",
+    "production_execution": "PARTIAL"
+  },
+  "canonical_grains": [
+    "order",
+    "order_component",
+    "po_item_schedule_confirmation",
+    "inbound_event",
+    "receipt_iqc_batch",
+    "material_transfer",
+    "order_station_event"
+  ],
+  "bridge_requirements": [
+    "order_component_to_po_allocation_with_quantity",
+    "po_to_shipment",
+    "shipment_to_customs_and_arrival",
+    "receipt_to_iqc",
+    "component_to_transfer"
+  ],
+  "kpis": [
+    "order readiness at frozen plan date",
+    "weighted component quantity coverage",
+    "shortage quantity",
+    "supplier confirmation coverage",
+    "supplier promise lateness",
+    "actual PO-to-GR lead time",
+    "transit time",
+    "customs dwell",
+    "arrival-to-GR latency",
+    "IQC release latency and yield",
+    "pick-to-handover latency",
+    "staged by planned start",
+    "plan adherence"
+  ],
+  "execution_status": {
+    "fresh_live_aggregate_mining": true,
+    "query_method": "static read-only SELECTs via existing Oracle connector _rows; aggregate outputs only",
+    "database_mutations": false,
+    "cline_task": "completed but agent did not perform requested mining or create artifacts",
+    "artifacts_written": true,
+    "limitations": "no live extraction yet for GR, IQC, shipment, customs, arrival or PO-to-order allocation",
+    "remote_sap_catalog_query": "timed out after 20s (DPY-4024); standard GR/IQC/logistics source catalog unresolved"
+  },
+  "required_next_steps": [
+    "verify SAP source columns/data types for PO, PSA3/PSA4, GR, inbound delivery and QM",
+    "discover order-component procurement allocation",
+    "find shipment/tracking/customs/arrival source",
+    "run bounded aggregates and quantity reconciliations",
+    "validate freshness, units, duplicate keys and reversals",
+    "reconcile sample order cohort against actual production starts"
+  ]
+}

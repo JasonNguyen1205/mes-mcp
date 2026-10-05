@@ -1,0 +1,54 @@
+{
+  "method": "live bounded pseudonymized samples; candidate evidence only",
+  "sample_limit_per_table": 50,
+  "pairs": [
+    {
+      "table_a": "LINK_BARCODE_PANEL",
+      "table_b": "LINK_BARCODE_HOUSING",
+      "matches": [],
+      "evidence_status": "sample-level value overlap; candidate semantic relationship only"
+    },
+    {
+      "table_a": "LINK_BARCODE_HOUSING",
+      "table_b": "LINK_BARCODE_HOUSING_HISTORY",
+      "matches": [
+        {
+          "column_a": "ORDER_NO",
+          "column_b": "ORDER_NO",
+          "distinct_sample_values_a": 4,
+          "distinct_sample_values_b": 3,
+          "overlap_count": 1,
+          "overlap_ratio_min_sample": 0.3333
+        },
+        {
+          "column_a": "PART_NO",
+          "column_b": "PART_NO",
+          "distinct_sample_values_a": 4,
+          "distinct_sample_values_b": 3,
+          "overlap_count": 1,
+          "overlap_ratio_min_sample": 0.3333
+        }
+      ],
+      "evidence_status": "sample-level value overlap; candidate semantic relationship only"
+    },
+    {
+      "table_a": "LINK_BARCODE_PANEL",
+      "table_b": "LINK_BARCODE_PANEL_BACKUP",
+      "matches": [],
+      "evidence_status": "sample-level value overlap; candidate semantic relationship only"
+    }
+  ],
+  "targeted_followups": [
+    {
+      "table_a": "LINK_BARCODE_PANEL_BACKUP",
+      "table_b": "LINK_BARCODE_PANEL",
+      "source_sample_rows": 100,
+      "matched_PCB_BARCODE_rows": 100,
+      "same_PANEL_ID_rows": 0,
+      "same_PANEL_BARCODE_and_PANEL_BARCODE2_rows": 22,
+      "evidence_status": "targeted sample-only; supersedes generic no-overlap sample for PCB_BARCODE; backup lifecycle unresolved",
+      "sql_file": "sample_link_barcode_panel_backup_overlap_2026-10-03.sql"
+    }
+  ],
+  "note": "The original 50-row pseudonymized sample had no overlaps in the tested columns. A later targeted 100-row comparison found PCB_BARCODE overlap; do not interpret the earlier empty result as absence."
+}

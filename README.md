@@ -1,58 +1,66 @@
-# fcoder-mcp
+# MES MCP
 
-FCoder MCP tool library scaffold for agent-mode workflows.
+MCP services for MES traceability and SAP S/4 evidence workflows.
 
-## Layout
+## Architecture
 
 ```text
-src/industrial_mcp/
-  app.py
-  config.py
-  library.py
-  logging.py
-  server.py
-  models/
-  connectors/
-  resources/
-  tools/
-tests/
+MES MCP (src/mes_mcp)
+  ├─ Oracle MES / TRACE / LINECONTROL
+  ├─ MES RAG and traceability workflows
+  ├─ production reporting
+  └─ agent/workspace support
+
+SAP MCP (src/sap_mcp)
+  └─ read-only SAP S/4 evidence via Oracle DB link S4
 ```
 
-## Library Design
-
-- `agent` bundle: workspace inspection primitives for agent mode
-- `agent` approval flow: request -> approve/reject -> write
-- `agent` thinking loop: structured sessions with observations, hypotheses, decisions, and next actions
-- `agent` workspace snapshot: compact workspace state for planning and context selection
-- `agent` workspace plan: persistent plan objects for Codex-style local execution
-- `agent` runtime contract: standardized IDE/agent startup contract and entrypoint metadata
-- `agent` audit log: append-only JSONL records under `.fcoder-mcp/audit.jsonl`
-- `library` bundle: self-describing manifest and tool catalog
-- `core` bundle: operational health and readiness
-- `traceability` bundle: industrial traceability preview stub
-- `connectors/` and `resources/` are reserved for future MES, PLC, OPC UA, Modbus, MQTT, and SAP adapters
+MES and SAP are separate MCP packages.
 
 ## Run
 
 ```bash
-uv run python -m industrial_mcp
+uv sync
+uv run python -m unittest discover -s tests -v
+uv run python -m mes_mcp
 ```
 
-## Test
+SAP MCP can be started independently:
 
 ```bash
-uv run python -m unittest discover -s tests
+uv run python -m sap_mcp
 ```
 
-## fCoder Setup
+## Configuration
 
-- Use `stdio` transport for editor integration.
-- Call `get_agent_profile` first in agent mode.
-- Call `get_library_manifest` to discover the catalog.
-- Call `list_library_tools` to enumerate the exposed tools.
-- Call `list_workspace_files`, `search_workspace`, and `read_workspace_file` for workspace-aware agent workflows.
-- Use `start_thinking_session` and `update_thinking_session` to keep explicit structured reasoning state.
-- Call `get_runtime_contract` when wiring the runtime into an IDE or agent host.
-- Use `workspace_snapshot` before planning and `create_workspace_plan` to persist execution steps.
-- For workspace writes, call `request_workspace_write_approval`, then `approve_workspace_write`, then `edit_workspace_file` or `apply_patch_workspace`.
-- Read `.fcoder-mcp/audit.jsonl` to inspect the audit trail.
+All application settings use the `MES_MCP_*` namespace. Oracle credentials use `DB_*` variables and the stable pseudonym key uses `MES_MCP_PSEUDONYM_KEY`. Keep `.env` private.
+
+## MES capabilities
+
+- Oracle schema/object discovery
+- MES routing and station analysis
+- order research and timeline
+- material transfer evidence
+- ICT/HV/FT/rework/FPY evidence
+- serial genealogy and traceability
+- MES RAG search
+- daily production reporting
+
+## SAP capabilities
+
+- SAP S/4 metadata/evidence access through the fixed Oracle DB link `S4`
+- read-only object and knowledge workflows
+- no SAP writes are exposed
+
+## Cline MCP
+
+Cline should launch the MES server through the project wrapper:
+
+```json
+{
+  "command": "/home/jason_nguyen/mes-mcp/scripts/run-mcp.sh",
+  "args": []
+}
+```
+
+The SAP server is configured separately when SAP tools are required.

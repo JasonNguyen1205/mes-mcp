@@ -1,0 +1,17 @@
+{
+  "generated_on": "2026-10-03",
+  "method": "Read-only aggregate checks. DATA_MI is checked full-table (362 rows). Large station tables use SAMPLE BLOCK (0.1%) SEED (20261003), capped at 5,000 non-null barcode rows. No raw identifiers persisted.",
+  "checks": [
+    {"source":"TRACE.DATA_MI.BARCODE","target":"TRACE.DATA_ICT.BARCODE","status":"DATABASE_VERIFIED_FULL_SOURCE_COVERAGE","source_rows":362,"source_distinct_barcodes":362,"barcode_match_rows":362,"order_match_rows":362,"order_part_match_rows":362,"interpretation":"All DATA_MI source barcodes match DATA_ICT and agree on order/part in the complete 362-row source population."},
+    {"source":"TRACE.DATA_MI.BARCODE","target":"TRACE.DATA_ATS.BARCODE","status":"DATABASE_VERIFIED_PARTIAL_OVERLAP","source_rows":362,"source_distinct_barcodes":362,"barcode_match_rows":172,"order_match_rows":172,"order_part_match_rows":172,"interpretation":"172/362 DATA_MI barcodes have a DATA_ATS match; every matched barcode also agrees on order/part. This is a partial station overlap, not a universal dependency."},
+    {"source":"TRACE.DATA_ATS.BARCODE","target":"TRACE.DATA_ICT.BARCODE","status":"STRONG_BLOCK_SAMPLE_OVERLAP_WITH_ORDER_VARIANCE","sample_rows":5000,"sample_distinct_barcodes":4749,"barcode_match_rows":4998,"order_match_rows":3130,"order_part_match_rows":3130,"interpretation":"Nearly all sampled ATS barcodes exist in ICT, but only 3,130 sampled rows match on order/part. Barcode-only joins may cross order contexts; preserve order and lifecycle semantics."},
+    {"source":"TRACE.DATA_LASER_MARKING.BARCODE","target":"TRACE.DATA_HIGH_VOLTAGE.BARCODE","status":"STRONG_BLOCK_SAMPLE_OVERLAP","sample_rows":5000,"sample_distinct_barcodes":5000,"barcode_match_rows":4908,"order_match_rows":4908,"order_part_match_rows":4908,"interpretation":"4,908/5,000 sampled laser-marking barcodes match high-voltage rows with the same order/part. Sample-only; not a full-table cardinality result."},
+    {"source":"TRACE.DATA_ATE_PRE_POTTING.BARCODE","target":"TRACE.DATA_HIGH_VOLTAGE.BARCODE","status":"BLOCK_SAMPLE_OVERLAP_WITH_ORDER_VARIANCE","sample_rows":5000,"sample_distinct_barcodes":4774,"barcode_match_rows":4762,"order_match_rows":4159,"order_part_match_rows":4159,"interpretation":"4,762 sampled rows match by barcode; 4,159 also match order/part. The difference requires order-transfer/rework/lifecycle analysis."},
+    {"source":"TRACE.DATA_FINAL_TEST.BARCODE","target":"TRACE.DATA_HIGH_VOLTAGE.BARCODE","status":"LOW_BLOCK_SAMPLE_OVERLAP","sample_rows":880,"sample_distinct_barcodes":868,"barcode_match_rows":17,"order_match_rows":13,"order_part_match_rows":13,"interpretation":"Only 17/880 sampled final-test rows match high-voltage barcodes. This does not establish absence; process/product population and time windows may differ."}
+  ],
+  "interpretation_limits": [
+    "A shared barcode is not proof of direct station succession; timestamps and routing context are required.",
+    "Barcode matches with different orders must not be collapsed into a single order without checking the order-link model.",
+    "Block samples improve coverage over first-row samples but remain samples, not full-table verification."
+  ]
+}

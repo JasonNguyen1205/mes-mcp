@@ -3,23 +3,25 @@ requires = ["setuptools>=68", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "industrial-mcp"
+name = "mes_mcp"
 version = "0.3.0"
-description = "Industrial MCP tool library scaffold for fCoder."
+description = "MES MCP with live Oracle traceability and WIP tools."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "fastmcp>=2.14.1",
-    "mcp>=2.0.0",
+    "mcp>=1.24.0,<2.0.0",
     "pydantic>=2.13.4",
     "pydantic-settings>=2.8.0",
     "pyyaml>=6.0.3",
     "structlog>=26.1.0",
+    "oracledb>=2.5.0",
+    "python-dotenv>=1.0.1",
 ]
 
 [project.scripts]
-fcoder-mcp = "industrial_mcp.__main__:main"
-industrial-mcp = "industrial_mcp.__main__:main"
+mes_mcp = "mes_mcp.__main__:main"
+sap_mcp = "sap_mcp.server:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}

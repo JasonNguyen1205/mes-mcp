@@ -1,0 +1,156 @@
+{
+  "generated_on": "2026-10-03",
+  "method": "Read-only ALL_SOURCE inspection; code statements summarized, not treated as runtime proof unless paired with aggregate checks.",
+  "objects": [
+    {
+      "owner": "LINECONTROL",
+      "name": "LINE_EVENTS_TRG",
+      "type": "TRIGGER",
+      "evidence": [
+        "BEFORE INSERT ON LINE_EVENTS.",
+        "Generates ID from LINE_EVENTS_SEQ when null.",
+        "Looks up LINE_STATE.DESCRIPTION_VN where ID=:NEW.STATE_ID.",
+        "Looks up TRACE.LINE.LINE_DESCRIPTION where LINE_ID=:NEW.LINE_ID.",
+        "Updates LINE_LAST_STATE.ORDER_NO=TO_CHAR(:NEW.ORDER_ID), STATE=state where LINE=TRACE.LINE.LINE_DESCRIPTION."
+      ],
+      "relationship_implications": [
+        "LINE_EVENTS.STATE_ID -> LINE_STATE.ID is code-confirmed.",
+        "LINE_EVENTS.LINE_ID -> TRACE.LINE.LINE_ID is code-confirmed.",
+        "ORDER_ID is copied as character text into LINE_LAST_STATE.ORDER_NO; this does not alone establish equivalence to SAP order number."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "P_GET_LINE_EFF",
+      "type": "PROCEDURE",
+      "evidence": [
+        "MI and BB branches read LINECONTROL.LINE_EVENTS filtered by LINE_ID and ORDER_ID, ordering by event ID to find latest START_EVENT.",
+        "BB output derives from FINISHED_GOOD_PS and V_PRODUCTION_PLAN_DWH; operator count from LINECONTROL.V_PROD_LAYOUT_DETAILS.",
+        "MI output derives from DATA_ICT filtered by time, machine ID resolved through TRACE.LINE, and status."
+      ],
+      "relationship_implications": [
+        "LINE_EVENTS supplies operational event-time context to line-efficiency calculations.",
+        "Barcode/output sources differ by area; do not infer one universal station data source."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "P_UPDATE_OUTPUT_TIMELINE",
+      "type": "PROCEDURE",
+      "evidence": [
+        "Reads ORDER_NO and PART_NO from LINECONTROL.LINE_LAST_STATE by LINE.",
+        "Uses those values to find SMD quantity and update TRACE.OUTPUT_TIMELINE."
+      ],
+      "relationship_implications": [
+        "LINE_LAST_STATE is a cross-schema current line/order/part context bridge."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_MATERIAL_TRANSFER_PGK",
+      "type": "PACKAGE BODY",
+      "evidence": [
+        "MI refill joins MATERIAL_TRANSFER.ORDER_NO to LINE_LAST_STATE.ORDER_NO and MATERIAL_TRANSFER.LINE to MI_||LINE_LAST_STATE.LINE.",
+        "BB refill selects orders by joining TRACE.LINE.LINE_DESCRIPTION to LINE_LAST_STATE.LINE where LINE.AREA=BB.",
+        "Optional-order functions read ORDER_NO_WIP and pair it with ORDER_NO."
+      ],
+      "relationship_implications": [
+        "LINE_LAST_STATE participates in MI/BB material transfer context and distinguishes WIP order from ORDER_NO."
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "name": "P_GET_LINE_LAYOUT_STATUS",
+      "type": "PROCEDURE",
+      "evidence": [
+        "Refreshes LINECONTROL.MV_PRD_LAYOUT_STATUS and returns all rows."
+      ],
+      "relationship_implications": [
+        "MV_PRD_LAYOUT_STATUS is a refreshable layout-status projection; it is not proven to be event history."
+      ]
+    },
+    {
+      "owner": "LINECONTROL",
+      "name": "P_GET_PRD_LAYOUT_BY_PART",
+      "type": "PROCEDURE",
+      "evidence": [
+        "Returns PROD_LINE_LAYOUT rows filtered by PART_NO."
+      ],
+      "relationship_implications": [
+        "PROD_LINE_LAYOUT is queried as part-specific production layout."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_FINISHED_GOOD_PS_PKG",
+      "type": "PACKAGE BODY",
+      "evidence": [
+        "DELETE_BOX_PALLET_PRC flag 0 copies a current FINISHED_GOOD_PS row into FINISHED_GOOD_PS_HISTORY (if barcode is not already present), then deletes current rows for the box.",
+        "Flag 1 clears pallet/invoice/shipping fields in current FINISHED_GOOD_PS and resets PACKING_MASTER_LIST pallet quantities.",
+        "Flag 2 copies current rows into FINISHED_GOOD_PS_HISTORY by BARCODE or INTERNAL_BARCODE, then deletes those current rows."
+      ],
+      "relationship_implications": [
+        "FINISHED_GOOD_PS_HISTORY is a snapshot/history sink for current finished-good rows removed by packaging cancellation/unlink paths.",
+        "BARCODE is the duplicate-prevention check; history rows are not necessarily a current-state mirror."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_NG_PKG",
+      "type": "PACKAGE BODY",
+      "evidence": [
+        "For a box-level NG path, copies current finished-good rows to FINISHED_GOOD_PS_HISTORY and then deletes current rows by BARCODE_BOX.",
+        "For other NG path, copies rows selected by BARCODE or INTERNAL_BARCODE into history, deletes those current rows, then writes DATA_REWORK and updates FINAL_RESULT_OF_FG."
+      ],
+      "relationship_implications": [
+        "History rows may represent NG/rework removal as well as packaging cancellation; do not interpret every history row as a canceled carton."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_LINK_BARCODE_HOUSING_PKG",
+      "type": "PACKAGE BODY",
+      "evidence": [
+        "DELETE_LINK_BARCODE_PRC copies current LINK_BARCODE_HOUSING columns to LINK_BARCODE_HOUSING_HISTORY with DATE_OF_REMOVE=SYSDATE, then deletes the current link.",
+        "It clears MES_INTERNAL_UID external/order fields, removes child-board links, and updates GSID_SERIAL_ID usage state.",
+        "UPDATE_CUSTOMER_BARCODE_PRC writes an old-link history row before changing FRIWO_BARCODE."
+      ],
+      "relationship_implications": [
+        "LINK_BARCODE_HOUSING_HISTORY is lifecycle history for unlink/change operations, not a second current-link table."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "P_UNLINK_SPATRONIC",
+      "type": "PROCEDURE",
+      "evidence": [
+        "Resolves supplier barcode to internal code, copies housing link into history with DATE_OF_REMOVE=SYSDATE, then deletes BARCODE, current housing link, supplier link, internal UID and supplier-machine ICT record."
+      ],
+      "relationship_implications": [
+        "Supplier unlink is a multi-object lifecycle operation; the history copy uses the supplier barcode in the FRIWO_BARCODE output field, so source-specific barcode semantics need care."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_COMMON_PKG.INSERT_CONVERT_DATA_HISTORY",
+      "type": "PACKAGE BODY PROCEDURE",
+      "evidence": [
+        "Writes OLD/NEW barcode, order and part derived from barcode positions, and transfer timestamp to TRANSFER_BARCODE_HISTORY."
+      ],
+      "relationship_implications": [
+        "TRANSFER_BARCODE_HISTORY is a barcode-conversion lineage log; OLD_BARCODE and NEW_BARCODE are directional endpoints, not a current table mirror."
+      ]
+    },
+    {
+      "owner": "TRACE",
+      "name": "LINK_BARCODE_PANEL_BACKUP_TRG",
+      "type": "TRIGGER",
+      "evidence": [
+        "Assigns PANEL_ID from LINK_BARCODE_PANEL_SEQ when backup PANEL_ID is null."
+      ],
+      "relationship_implications": [
+        "Backup uses the current panel sequence, but the trigger alone does not prove that backup rows are copies or that PANEL_ID values identify the same event."
+      ]
+    }
+  ]
+}

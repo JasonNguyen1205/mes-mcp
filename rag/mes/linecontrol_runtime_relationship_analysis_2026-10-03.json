@@ -1,0 +1,156 @@
+{
+  "generated_on": "2026-10-03",
+  "scope": "LINECONTROL live aggregate checks and source-code inspection; no raw identifiers persisted",
+  "runtime_checks": {
+    "LINE_EVENTS_to_TRACE_LINE": {
+      "rows": 117251,
+      "mapped_rows": 117211,
+      "unmapped_rows": 40,
+      "distinct_source_line_ids": 18,
+      "unmapped_distinct_line_ids": 1,
+      "evidence": "Live full-table EXISTS check; LINE_EVENTS_TRG also selects TRACE.LINE.LINE_DESCRIPTION by :NEW.LINE_ID.",
+      "status": "PARTIAL_DATA_MAPPING_CODE_CONFIRMED"
+    },
+    "LINE_EVENTS_to_LINE_STATE": {
+      "rows": 117251,
+      "mapped_rows": 117251,
+      "distinct_state_ids": 14,
+      "evidence": "Live full-table EXISTS check; LINE_EVENTS_TRG reads LINE_STATE.DESCRIPTION_VN by :NEW.STATE_ID.",
+      "status": "FULL_DATA_MAPPING_CODE_CONFIRMED"
+    },
+    "LINE_LAST_STATE_to_MV_PRD_LAYOUT_STATUS": {
+      "source_rows": 17,
+      "composite_order_part_matches": 9,
+      "order_matches": 9,
+      "part_matches": 9,
+      "evidence": "Full row-level EXISTS checks; TRACE procedures consume LINE_LAST_STATE by LINE and ORDER_NO/PART_NO.",
+      "status": "PARTIAL_COMPOSITE_OVERLAP"
+    },
+    "LINE_EVENTS_current_volume": {
+      "rows": 117251,
+      "distinct_line_ids": 18,
+      "distinct_order_ids": 9524,
+      "distinct_state_ids": 14,
+      "open_events": 58725,
+      "min_start_event": "0001-01-01 00:00:00",
+      "max_start_event": "2026-10-02 16:28:44.581000",
+      "caveat": "MIN sentinel date is present; open-event count is not necessarily currently active without lifecycle interpretation."
+    },
+    "LINECONTROL_PROD_LINE_LAYOUT": {
+      "current_rows": 26137,
+      "backup_rows": 15294,
+      "history_rows": 15270,
+      "current_backup_id_overlap": 12916,
+      "current_history_id_overlap": 12916,
+      "backup_history_id_overlap": 15270,
+      "current_backup_business_key_overlap": 11595,
+      "current_history_business_key_overlap": 11595,
+      "backup_history_business_key_overlap": 15243,
+      "history_delete_date_populated": 0,
+      "history_modify_date_populated": 0,
+      "interpretation": "Strong overlap among current/backup/history records, but lifecycle semantics not proven. History name does not imply populated deletion timestamps; do not label as deleted-row history without further code evidence."
+    },
+    "LINECONTROL_MV_PRD_LAYOUT_STATUS": {
+      "rows": 169,
+      "distinct_line_names": 9,
+      "distinct_orders": 9,
+      "distinct_parts": 9
+    },
+    "LINECONTROL_SKILL_TABLES": {
+      "SKILL_EVENTS": 0,
+      "SKILL_LAYOUT": 0,
+      "SKILL_LIST": 0,
+      "SKILL_MATRIX": 0,
+      "interpretation": "All four skill tables currently empty; their zero overlap results are non-evidence, not failed relationships."
+    },
+    "LINE_LAST_STATE_to_TRACE_LINE_DESCRIPTION": {
+      "source_rows": 17,
+      "exact_matches": 17,
+      "trimmed_matches": 17,
+      "status": "FULL_CURRENT_SNAPSHOT_MATCH_CODE_CONFIRMED",
+      "evidence": "Full-table exact/trimmed comparison; LINE_EVENTS_TRG resolves LINE_DESCRIPTION using LINE_ID and TRACE.P_UPDATE_OUTPUT_TIMELINE/other consumers key by LINE."
+    },
+    "LINE_LAST_STATE_to_TRACE_order_domains": {
+      "source_rows": 17,
+      "PRODUCTION_PLAN_IFS_order_part_matches": 9,
+      "MASTER_PRODUCTION_SCHEDULE_order_part_matches": 11,
+      "MV_PROD_ORDER_MASTER_VIEW_order_part_matches": 3,
+      "MATERIAL_TRANSFER_order_part_matches": 5,
+      "MATERIAL_TRANSFER_BB_order_part_matches": 0,
+      "status": "PARTIAL_CURRENT_SNAPSHOT_OVERLAPS",
+      "interpretation": "The MI package explicitly joins MATERIAL_TRANSFER.ORDER_NO to LINE_LAST_STATE.ORDER_NO; only five current rows overlap. Other matches are candidate overlaps, not asserted FKs."
+    },
+    "LINE_EVENTS.ORDER_ID_to_TRACE.SHOP_ORDER_HISTORY.ORDER_NO": {
+      "event_order_ids": 9524,
+      "event_rows": 117251,
+      "matched_distinct_order_ids": 9086,
+      "matched_event_rows": 88164,
+      "matched_order_ids_multi_part": 0,
+      "max_history_rows_per_matched_order": 1,
+      "max_parts_per_matched_order": 1,
+      "shop_order_history_rows": 33575,
+      "shop_order_history_distinct_order_no": 29176,
+      "mps_matched_order_ids": 2163,
+      "mps_matched_event_rows": 4496,
+      "ifs_matched_order_ids": 61,
+      "last_state_matched_order_ids": 12,
+      "status": "PARTIAL_FULL_DISTINCT_VALUE_MAPPING",
+      "interpretation": "TO_CHAR(LINE_EVENTS.ORDER_ID) matches 9,086/9,524 distinct event order IDs to SHOP_ORDER_HISTORY.ORDER_NO; 88,164/117,251 event rows are covered. The matched subset has one history row and one part per order. SHOP_ORDER_HISTORY is not globally unique by ORDER_NO (33,575 rows / 29,176 distinct orders), so preserve its grain."
+    }
+  },
+  "code_evidence": [
+    {
+      "object": "LINECONTROL.LINE_EVENTS_TRG",
+      "facts": [
+        "Before insert, generates ID from LINE_EVENTS_SEQ if null.",
+        "Looks up LINE_STATE.DESCRIPTION_VN using :NEW.STATE_ID.",
+        "Looks up TRACE.LINE.LINE_DESCRIPTION using :NEW.LINE_ID.",
+        "Updates LINE_LAST_STATE.ORDER_NO with TO_CHAR(:NEW.ORDER_ID) and STATE using matched line description."
+      ],
+      "interpretation": "LINE_EVENTS.LINE_ID and STATE_ID are code-confirmed lookup relationships; ORDER_ID to LINE_LAST_STATE.ORDER_NO is a trigger-written representation, not independently established as SAP production-order identity."
+    },
+    {
+      "object": "TRACE.P_GET_LINE_EFF",
+      "facts": [
+        "Uses LINECONTROL.LINE_EVENTS filtered by LINE_ID and ORDER_ID for MI/BB efficiency windows.",
+        "MI branch relates LINE_ID to TRACE.LINE.LINE_DESCRIPTION/MACHINE_ID and DATA_ICT.",
+        "BB branch relates output to FINISHED_GOOD_PS and production plan, and operator count to LINECONTROL.V_PROD_LAYOUT_DETAILS."
+      ],
+      "interpretation": "LINE_EVENTS is operational time/event input to TRACE efficiency calculations; exact numeric/string order normalization should be checked before generic joins."
+    },
+    {
+      "object": "TRACE.P_UPDATE_OUTPUT_TIMELINE",
+      "facts": [
+        "Reads ORDER_NO and PART_NO from LINECONTROL.LINE_LAST_STATE by LINE.",
+        "Uses those values to calculate and update TRACE.OUTPUT_TIMELINE."
+      ],
+      "interpretation": "LINE_LAST_STATE is a cross-schema current line/order/part context bridge."
+    },
+    {
+      "object": "TRACE.TRS_MATERIAL_TRANSFER_PGK",
+      "facts": [
+        "MI material refill joins MATERIAL_TRANSFER.ORDER_NO to LINE_LAST_STATE.ORDER_NO and MATERIAL_TRANSFER.LINE to MI_||LINE_LAST_STATE.LINE.",
+        "BB material refill derives active order list by joining TRACE.LINE.LINE_DESCRIPTION to LINE_LAST_STATE.LINE where AREA=BB.",
+        "Optional order routines read ORDER_NO_WIP."
+      ],
+      "interpretation": "LINE_LAST_STATE connects live line/order state to MI/BB material transfer workflows; WIP order is a distinct optional field."
+    },
+    {
+      "object": "LINECONTROL.P_GET_LINE_LAYOUT_STATUS",
+      "facts": [
+        "Refreshes LINECONTROL.MV_PRD_LAYOUT_STATUS and returns its rows."
+      ],
+      "interpretation": "MV_PRD_LAYOUT_STATUS is a refreshable layout-status projection, not assumed to be a historical event table."
+    }
+  ],
+  "caveats": [
+    "Inventory row estimates differ from live counts; runtime checks are dated snapshots.",
+    "LINE_EVENTS.ORDER_ID is NUMBER, while business order identifiers elsewhere are VARCHAR2; code uses implicit comparison in places and TO_CHAR in trigger.",
+    "40 event rows reference one LINE_ID not present in TRACE.LINE; retain as exceptions.",
+    "LINE_LAST_STATE to MV_PRD_LAYOUT_STATUS only has 9/17 composite matches; do not claim complete equivalence.",
+    "Layout backup/history table purposes are unresolved despite high key overlap.",
+    "All queries are read-only aggregate checks; SQL is in verify_linecontrol_relationships_2026-10-03.sql.",
+    "LINE_LAST_STATE currently matches TRACE.LINE.LINE_DESCRIPTION on all 17 rows. Current order-domain overlaps vary by table and should not be treated as complete synchronization.",
+    "LINE_EVENTS.ORDER_ID exact mapping to SHOP_ORDER_HISTORY.ORDER_NO is partial; 438 distinct event IDs do not appear in the current shop-order history snapshot. MPS/IFS coverage is narrower and likely reflects current planning scope."
+  ]
+}

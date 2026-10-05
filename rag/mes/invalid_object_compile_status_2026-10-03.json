@@ -1,0 +1,123 @@
+{
+  "generated_on": "2026-10-03",
+  "scope": "Read-only ALL_OBJECTS, ALL_MVIEWS, ALL_ERRORS and dependency inspection for TRACE and LINECONTROL. No compile/refresh/DDL changes made.",
+  "summary": {
+    "invalid_objects": 9,
+    "invalid_materialized_views": 4,
+    "invalid_views": 3,
+    "invalid_package_bodies": 1,
+    "invalid_procedures": 1,
+    "objects_with_compiler_errors": 1
+  },
+  "invalid_objects": [
+    {
+      "owner": "LINECONTROL",
+      "name": "MV_PRD_LAYOUT_STATUS",
+      "type": "MATERIALIZED VIEW",
+      "status": "INVALID",
+      "compile_state": "NEEDS_COMPILE",
+      "refresh_mode": "DEMAND",
+      "refresh_method": "COMPLETE",
+      "staleness": "NEEDS_COMPILE",
+      "last_refresh_type": "COMPLETE",
+      "last_refresh_date": "2026-10-03 02:20:15",
+      "error_rows": 0,
+      "note": "P_GET_LINE_LAYOUT_STATUS refreshes this MV; no compile errors visible."
+    },
+    {
+      "owner": "TRACE",
+      "name": "MV_PCB_LEVEL",
+      "type": "MATERIALIZED VIEW",
+      "status": "INVALID",
+      "compile_state": "NEEDS_COMPILE",
+      "refresh_mode": "DEMAND",
+      "refresh_method": "FAST",
+      "staleness": "UNDEFINED",
+      "last_refresh_type": "COMPLETE",
+      "last_refresh_date": "2024-03-18 05:18:05",
+      "last_ddl_time": "2026-02-07 02:59:24",
+      "error_rows": 0,
+      "note": "MV_PROD_ORDER_MASTER_VIEW depends on this invalid MV. Refresh is stale by timestamp; do not assume current data."
+    },
+    {
+      "owner": "TRACE",
+      "name": "MV_PRODUCTION_STATE",
+      "type": "MATERIALIZED VIEW",
+      "status": "INVALID",
+      "compile_state": "NEEDS_COMPILE",
+      "refresh_mode": "DEMAND",
+      "refresh_method": "COMPLETE",
+      "staleness": "NEEDS_COMPILE",
+      "last_refresh_type": "COMPLETE",
+      "last_refresh_date": "2026-10-02 14:49:57",
+      "last_ddl_time": "2026-10-02 14:50:26",
+      "error_rows": 0,
+      "note": "Dependencies observed valid; compile state still NEEDS_COMPILE."
+    },
+    {
+      "owner": "TRACE",
+      "name": "MV_PROD_ORDER_MASTER_VIEW",
+      "type": "MATERIALIZED VIEW",
+      "status": "INVALID",
+      "compile_state": "NEEDS_COMPILE",
+      "refresh_mode": "DEMAND",
+      "refresh_method": "COMPLETE",
+      "staleness": "NEEDS_COMPILE",
+      "last_refresh_type": "COMPLETE",
+      "last_refresh_date": "2026-10-02 06:50:28",
+      "last_ddl_time": "2026-10-02 06:50:28",
+      "error_rows": 0,
+      "note": "Depends on MV_PCB_LEVEL, which is invalid."
+    },
+    {
+      "owner": "TRACE",
+      "name": "V_EXPORT_FESTOOL",
+      "type": "VIEW",
+      "status": "INVALID",
+      "error_rows": 1,
+      "error": "ORA-12154: TNS:could not resolve the connect identifier specified",
+      "ddl_reference": "IFSAPP.SHOP_ORD_CFV@IFS_PROD8",
+      "note": "External IFS_PROD8 link resolution issue; DDL also joins local FINISHED_GOOD_PS.BARCODE to LINK_BARCODE_HOUSING.CUSTOMER_BARCODE."
+    },
+    {
+      "owner": "TRACE",
+      "name": "V_MATERIAL_FULFILL_MI_STATUS",
+      "type": "VIEW",
+      "status": "INVALID",
+      "error_rows": 0,
+      "note": "DDL and local dependencies are present; no compiler diagnostic exposed."
+    },
+    {
+      "owner": "TRACE",
+      "name": "V_PRODUCTION_STATE",
+      "type": "VIEW",
+      "status": "INVALID",
+      "error_rows": 0,
+      "note": "DDL and listed local dependencies are present; no compiler diagnostic exposed."
+    },
+    {
+      "owner": "TRACE",
+      "name": "TRS_REPORT_PKG",
+      "type": "PACKAGE BODY",
+      "status": "INVALID",
+      "error_rows": 0,
+      "unresolved_dependency": "IFSAPP.PURCHASE_PART_SUPPLIER_LOV (VIEW; referenced status unavailable)",
+      "note": "Package body depends on an external IFSAPP view not visible as a valid object in this dictionary context."
+    },
+    {
+      "owner": "TRACE",
+      "name": "P_CHECK_LEAD_BARCODE",
+      "type": "PROCEDURE",
+      "status": "INVALID",
+      "error_rows": 0,
+      "unresolved_dependency": "SYS.SYS_STUB_FOR_PURITY_ANALYSIS (PACKAGE; referenced status unavailable)",
+      "note": "No user-visible compiler diagnostic in ALL_ERRORS."
+    }
+  ],
+  "interpretation": [
+    "NEEDS_COMPILE/INVALID is metadata status, not a proof that every runtime call fails.",
+    "V_EXPORT_FESTOOL has a concrete TNS error for IFS_PROD8.",
+    "MV_PROD_ORDER_MASTER_VIEW has a dependency on invalid MV_PCB_LEVEL.",
+    "No compile, refresh, grant, or DDL operation was performed; these require separate authorization and change control."
+  ]
+}

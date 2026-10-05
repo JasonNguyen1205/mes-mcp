@@ -1,0 +1,3542 @@
+{
+  "owner": "LINECONTROL",
+  "object_count_returned": 13,
+  "object_count_discovered": 13,
+  "sample_limit_per_object": 3,
+  "apex_objects_excluded": true,
+  "objects": [
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "LINE_COMMENTS",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "LINE_COMMENTS",
+        "NUM_ROWS": 5719,
+        "BLOCKS": 20,
+        "AVG_ROW_LEN": 29,
+        "LAST_ANALYZED": "2026-08-08 09:18:27",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_COMMENTS",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_COMMENTS",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "LINE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_COMMENTS",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "DESCRIPTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 45,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_COMMENTS",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "DESCRIPTION_EN",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 45,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "LINE_COMMENTS_INDEX",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0038761",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038764",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 183,
+          "LINE_ID": 9
+        },
+        {
+          "ID": 185,
+          "LINE_ID": 0
+        },
+        {
+          "ID": 121,
+          "LINE_ID": 0
+        }
+      ],
+      "identifier_columns_pseudonymized": [],
+      "omitted_columns": [
+        "DESCRIPTION",
+        "DESCRIPTION_EN"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "LINE_EVENTS",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "LINE_EVENTS",
+        "NUM_ROWS": 108539,
+        "BLOCKS": 1126,
+        "AVG_ROW_LEN": 143,
+        "LAST_ANALYZED": "2026-01-16 00:21:31",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "ORDER_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "LINE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "STATE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "QTY_STAFF",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "QTY_FP",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "QTY_PASS",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "QTY_FAIL",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "LEADER_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "SHIFT_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "COMMENT_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "START_TIME",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 13,
+          "COLUMN_NAME": "END_TIME",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 14,
+          "COLUMN_NAME": "MACH_RUN_FACTOR_MIN_BY_SO",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 15,
+          "COLUMN_NAME": "TARGET_PPH",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 16,
+          "COLUMN_NAME": "OPERATION_NO",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 17,
+          "COLUMN_NAME": "START_EVENT",
+          "DATA_TYPE": "TIMESTAMP(6)",
+          "DATA_LENGTH": 11,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": 6,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_EVENTS",
+          "COLUMN_ID": 18,
+          "COLUMN_NAME": "END_EVENT",
+          "DATA_TYPE": "TIMESTAMP(6)",
+          "DATA_LENGTH": 11,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": 6,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "LINE_EVENTS_2024",
+          "uniqueness": "NONUNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "SYS_NC00026$"
+            }
+          ]
+        },
+        {
+          "index_name": "LINE_EVENTS_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "index_name": "LINE_EVENTS_START_EVENT_IDX",
+          "uniqueness": "NONUNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "START_EVENT"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "LINE_EVENTS_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038765",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ORDER_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038766",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LINE_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038767",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "STATE_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038768",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "QTY_STAFF"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038769",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "QTY_FP"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038770",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "QTY_PASS"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038771",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "QTY_FAIL"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038772",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LEADER_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038773",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "SHIFT_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038775",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "MACH_RUN_FACTOR_MIN_BY_SO"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0040924",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "START_EVENT"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0040925",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 27089,
+          "ORDER_ID": "ID_d5b1d26404d90e9d",
+          "LINE_ID": 6,
+          "STATE_ID": 4,
+          "QTY_STAFF": 21,
+          "QTY_FP": 16,
+          "QTY_PASS": 16,
+          "QTY_FAIL": 0,
+          "LEADER_ID": 0,
+          "SHIFT_ID": 1,
+          "START_TIME": "2022-01-13 11:13:42",
+          "END_TIME": "2022-01-13 11:48:41",
+          "MACH_RUN_FACTOR_MIN_BY_SO": 6.94000006,
+          "TARGET_PPH": 330,
+          "OPERATION_NO": 0,
+          "START_EVENT": "2022-01-13 11:13:42",
+          "END_EVENT": "2022-01-12 09:34:49"
+        },
+        {
+          "ID": 27090,
+          "ORDER_ID": "ID_fced7e98a4816171",
+          "LINE_ID": 12,
+          "STATE_ID": 3,
+          "QTY_STAFF": 26,
+          "QTY_FP": 0,
+          "QTY_PASS": 0,
+          "QTY_FAIL": 0,
+          "LEADER_ID": 0,
+          "SHIFT_ID": 1,
+          "START_TIME": "2022-01-16 08:52:36",
+          "END_TIME": "2022-01-16 08:52:36",
+          "MACH_RUN_FACTOR_MIN_BY_SO": 11.71,
+          "TARGET_PPH": 280,
+          "OPERATION_NO": 0,
+          "START_EVENT": "2022-01-16 08:52:36",
+          "END_EVENT": "2022-01-12 09:34:49"
+        },
+        {
+          "ID": 27091,
+          "ORDER_ID": "ID_fced7e98a4816171",
+          "LINE_ID": 12,
+          "STATE_ID": 3,
+          "QTY_STAFF": 26,
+          "QTY_FP": 218,
+          "QTY_PASS": 218,
+          "QTY_FAIL": 2,
+          "LEADER_ID": 0,
+          "SHIFT_ID": 1,
+          "START_TIME": "2022-01-16 08:52:36",
+          "END_TIME": "2022-01-16 09:35:55",
+          "MACH_RUN_FACTOR_MIN_BY_SO": 11.71,
+          "TARGET_PPH": 280,
+          "OPERATION_NO": 0,
+          "START_EVENT": "2022-01-16 08:52:36",
+          "END_EVENT": "2022-01-12 09:34:49"
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "ORDER_ID"
+      ],
+      "omitted_columns": [
+        "COMMENT_ID"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "LINE_LAST_STATE",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "LINE_LAST_STATE",
+        "NUM_ROWS": 17,
+        "BLOCKS": 5,
+        "AVG_ROW_LEN": 107,
+        "LAST_ANALYZED": "2026-10-02 22:00:14",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ORDER_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 40,
+          "CHAR_LENGTH": 40,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "OPERATION_NO",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 100,
+          "CHAR_LENGTH": 100,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "PART_DESCRIPTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 500,
+          "CHAR_LENGTH": 500,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "REVISED_QTY_DUE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "PRODUCED_QTY",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "DEPARTMENT",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 4000,
+          "CHAR_LENGTH": 4000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "WORK_CENTER_DESCRIPTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 4000,
+          "CHAR_LENGTH": 4000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "LINE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 50,
+          "CHAR_LENGTH": 50,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "STATE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 45,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "FPY",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "QTY_STAFF",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 13,
+          "COLUMN_NAME": "QTY_FP",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 14,
+          "COLUMN_NAME": "QTY_PASS",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 15,
+          "COLUMN_NAME": "QTY_FAIL",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 16,
+          "COLUMN_NAME": "PPH_ACTUAL",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 17,
+          "COLUMN_NAME": "PPH_TARGET",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 18,
+          "COLUMN_NAME": "COLOR",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 50,
+          "CHAR_LENGTH": 50,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 19,
+          "COLUMN_NAME": "LAST_UPDATE",
+          "DATA_TYPE": "TIMESTAMP(6)",
+          "DATA_LENGTH": 11,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": 6,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_LAST_STATE",
+          "COLUMN_ID": 20,
+          "COLUMN_NAME": "ORDER_NO_WIP",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 4000,
+          "CHAR_LENGTH": 4000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "LINE_LAST_STATE_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "LINE"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "LINE_LAST_STATE_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "LINE"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0045903",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LINE"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ORDER_NO": "ID_88602ae965872e19",
+          "OPERATION_NO": 0,
+          "PART_NO": "ID_88602ae965872e19",
+          "REVISED_QTY_DUE": 0,
+          "PRODUCED_QTY": 0,
+          "DEPARTMENT": "ID_88602ae965872e19",
+          "LINE": "Assembly 3",
+          "STATE": "Stop",
+          "FPY": 0,
+          "QTY_STAFF": 0,
+          "QTY_FP": 0,
+          "QTY_PASS": 0,
+          "QTY_FAIL": 0,
+          "PPH_ACTUAL": 0,
+          "PPH_TARGET": 0,
+          "COLOR": "DimGray",
+          "LAST_UPDATE": "2026-10-02 16:27:16.757000",
+          "ORDER_NO_WIP": null
+        },
+        {
+          "ORDER_NO": "ID_88602ae965872e19",
+          "OPERATION_NO": 0,
+          "PART_NO": "ID_88602ae965872e19",
+          "REVISED_QTY_DUE": 0,
+          "PRODUCED_QTY": 0,
+          "DEPARTMENT": "ID_88602ae965872e19",
+          "LINE": "Assembly 7",
+          "STATE": "Stop",
+          "FPY": 0,
+          "QTY_STAFF": 0,
+          "QTY_FP": 0,
+          "QTY_PASS": 0,
+          "QTY_FAIL": 0,
+          "PPH_ACTUAL": 0,
+          "PPH_TARGET": 0,
+          "COLOR": "DimGray",
+          "LAST_UPDATE": "2025-06-02 08:07:08.978000",
+          "ORDER_NO_WIP": null
+        },
+        {
+          "ORDER_NO": "ID_88602ae965872e19",
+          "OPERATION_NO": 0,
+          "PART_NO": "ID_88602ae965872e19",
+          "REVISED_QTY_DUE": 0,
+          "PRODUCED_QTY": 0,
+          "DEPARTMENT": "ID_88602ae965872e19",
+          "LINE": "1A",
+          "STATE": "Stop",
+          "FPY": 0,
+          "QTY_STAFF": 0,
+          "QTY_FP": 0,
+          "QTY_PASS": 0,
+          "QTY_FAIL": 0,
+          "PPH_ACTUAL": 0,
+          "PPH_TARGET": 0,
+          "COLOR": "DimGray",
+          "LAST_UPDATE": "2026-10-02 16:28:44.813000",
+          "ORDER_NO_WIP": null
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "DEPARTMENT",
+        "ORDER_NO",
+        "ORDER_NO_WIP",
+        "PART_NO"
+      ],
+      "omitted_columns": [
+        "PART_DESCRIPTION",
+        "WORK_CENTER_DESCRIPTION"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "LINE_STATE",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "LINE_STATE",
+        "NUM_ROWS": 14,
+        "BLOCKS": 5,
+        "AVG_ROW_LEN": 81,
+        "LAST_ANALYZED": "2026-01-16 00:34:23",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "DESCRIPTION_EN",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 45,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "DESCRIPTION_VN",
+          "DATA_TYPE": "NVARCHAR2",
+          "DATA_LENGTH": 90,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "C",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "DESCRIPTION_GER",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 45,
+          "CHAR_LENGTH": 45,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "COLOR",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 10,
+          "CHAR_LENGTH": 10,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "LINE_STATE",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "BUTTON_STATE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "LINE_STATE_INDEX",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0038777",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038778",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "DESCRIPTION_EN"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038779",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "DESCRIPTION_VN"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038780",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "DESCRIPTION_GER"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038781",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "COLOR"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038782",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 1,
+          "COLOR": "1",
+          "BUTTON_STATE": 2
+        },
+        {
+          "ID": 2,
+          "COLOR": "2",
+          "BUTTON_STATE": 2
+        },
+        {
+          "ID": 3,
+          "COLOR": "3",
+          "BUTTON_STATE": 1
+        }
+      ],
+      "identifier_columns_pseudonymized": [],
+      "omitted_columns": [
+        "DESCRIPTION_EN",
+        "DESCRIPTION_VN",
+        "DESCRIPTION_GER"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "MV_PRD_LAYOUT_STATUS",
+      "OBJECT_TYPE": "MATERIALIZED VIEW",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+        "NUM_ROWS": 169,
+        "BLOCKS": 16,
+        "AVG_ROW_LEN": 93,
+        "LAST_ANALYZED": "2026-10-02 22:00:12",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ORDER_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 40,
+          "CHAR_LENGTH": 40,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 100,
+          "CHAR_LENGTH": 100,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "LINE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 50,
+          "CHAR_LENGTH": 50,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "REVISED_QTY_DUE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "PRODUCED_QTY",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "POSITION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "STATION_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "HAS_TOOLING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "TOOL_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "EQUIPMENT_ID",
+          "DATA_TYPE": "NVARCHAR2",
+          "DATA_LENGTH": 40,
+          "CHAR_LENGTH": 20,
+          "CHAR_USED": "C",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "HAS_MACHINE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "MV_PRD_LAYOUT_STATUS",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "MACHINE_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0084176",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LINE"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ORDER_NO": "ID_6116b49d67e6e497",
+          "PART_NO": "ID_0d3ee0f9b16887e7",
+          "LINE": "Assembly 4",
+          "REVISED_QTY_DUE": 6246,
+          "PRODUCED_QTY": 38,
+          "POSITION": "1",
+          "STATION_NAME": "Assembly PCBA into Bottom Housing",
+          "HAS_TOOLING": 0,
+          "TOOL_TYPE_ID": null,
+          "EQUIPMENT_ID": null,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null
+        },
+        {
+          "ORDER_NO": "ID_6116b49d67e6e497",
+          "PART_NO": "ID_0d3ee0f9b16887e7",
+          "LINE": "Assembly 4",
+          "REVISED_QTY_DUE": 6246,
+          "PRODUCED_QTY": 38,
+          "POSITION": "2",
+          "STATION_NAME": "Stick Label & Link barcode",
+          "HAS_TOOLING": 0,
+          "TOOL_TYPE_ID": null,
+          "EQUIPMENT_ID": null,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null
+        },
+        {
+          "ORDER_NO": "ID_6116b49d67e6e497",
+          "PART_NO": "ID_0d3ee0f9b16887e7",
+          "LINE": "Assembly 4",
+          "REVISED_QTY_DUE": 6246,
+          "PRODUCED_QTY": 38,
+          "POSITION": "3",
+          "STATION_NAME": "Assembly Cover Housing",
+          "HAS_TOOLING": 0,
+          "TOOL_TYPE_ID": null,
+          "EQUIPMENT_ID": null,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "ORDER_NO",
+        "PART_NO"
+      ],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "PROD_LINE_LAYOUT",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "PROD_LINE_LAYOUT",
+        "NUM_ROWS": 25780,
+        "BLOCKS": 370,
+        "AVG_ROW_LEN": 90,
+        "LAST_ANALYZED": "2026-07-24 22:00:33",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 38,
+          "DATA_SCALE": 0,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "POSITION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "STATION_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "HAS_TOOLING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "HAS_WORK_INSTRUCTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1,
+          "CHAR_LENGTH": 1,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "WI_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 100,
+          "CHAR_LENGTH": 100,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "TOOL_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 20,
+          "CHAR_LENGTH": 20,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "HIGHLIGHT_WARNING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "NEEDED_TOOL_TYPE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "NEEDED_WARNING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 38,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "MAIN_LAYOUT_STATUS",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 3,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 13,
+          "COLUMN_NAME": "HAS_MACHINE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 14,
+          "COLUMN_NAME": "MACHINE_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 15,
+          "COLUMN_NAME": "COMPONENT_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 16,
+          "COLUMN_NAME": "COMP_OPTIONAL_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 17,
+          "COLUMN_NAME": "MODIFY_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 18,
+          "COLUMN_NAME": "ISRIGHTSIDE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT",
+          "COLUMN_ID": 19,
+          "COLUMN_NAME": "TOOL_OPTIONAL_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "PROD_LINE_LAYOUT_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "PROD_LINE_LAYOUT_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0066818",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 723,
+          "POSITION": "19",
+          "STATION_NAME": "prepare divider",
+          "HAS_TOOLING": 0,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_b5195e83ea8e79b8",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": 0,
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 1,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0,
+          "TOOL_OPTIONAL_ID": null
+        },
+        {
+          "ID": 724,
+          "POSITION": "1",
+          "STATION_NAME": "Check Varnish - Remove Glue",
+          "HAS_TOOLING": 0,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_e98421b6b32b47b8",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": 0,
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 1,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0,
+          "TOOL_OPTIONAL_ID": null
+        },
+        {
+          "ID": 725,
+          "POSITION": "2",
+          "STATION_NAME": "Solder DC lead",
+          "HAS_TOOLING": 0,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_e98421b6b32b47b8",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": 0,
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 1,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0,
+          "TOOL_OPTIONAL_ID": null
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "COMPONENT_PART",
+        "COMP_OPTIONAL_PART",
+        "PART_NO"
+      ],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "PROD_LINE_LAYOUT_BACKUP",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+        "NUM_ROWS": 15294,
+        "BLOCKS": 244,
+        "AVG_ROW_LEN": 62,
+        "LAST_ANALYZED": "2025-05-01 22:00:13",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 38,
+          "DATA_SCALE": 0,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "POSITION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "STATION_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "HAS_TOOLING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "HAS_WORK_INSTRUCTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1,
+          "CHAR_LENGTH": 1,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "WI_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 100,
+          "CHAR_LENGTH": 100,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "TOOL_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 20,
+          "CHAR_LENGTH": 20,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "HIGHLIGHT_WARNING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "NEEDED_TOOL_TYPE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "NEEDED_WARNING",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 38,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "MAIN_LAYOUT_STATUS",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 3,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 13,
+          "COLUMN_NAME": "HAS_MACHINE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 1,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 14,
+          "COLUMN_NAME": "MACHINE_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 15,
+          "COLUMN_NAME": "COMPONENT_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 200,
+          "CHAR_LENGTH": 200,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 16,
+          "COLUMN_NAME": "COMP_OPTIONAL_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 17,
+          "COLUMN_NAME": "MODIFY_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_BACKUP",
+          "COLUMN_ID": 18,
+          "COLUMN_NAME": "ISRIGHTSIDE",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "PROD_LINE_LAYOUT_BACKUP_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "PROD_LINE_LAYOUT_BACKUP_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0076615",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 2903,
+          "POSITION": "8",
+          "STATION_NAME": "Assembly Cover Housing",
+          "HAS_TOOLING": 0,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_63a7b4004e34753a",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": null,
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 0,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0
+        },
+        {
+          "ID": 2904,
+          "POSITION": "9",
+          "STATION_NAME": "Pre-test",
+          "HAS_TOOLING": 1,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": "4",
+          "PART_NO": "ID_63a7b4004e34753a",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": "4",
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 0,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0
+        },
+        {
+          "ID": 2905,
+          "POSITION": "10",
+          "STATION_NAME": "Ultrasonic Welding",
+          "HAS_TOOLING": 0,
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_63a7b4004e34753a",
+          "HIGHLIGHT_WARNING": 0,
+          "NEEDED_TOOL_TYPE": null,
+          "NEEDED_WARNING": 0,
+          "MAIN_LAYOUT_STATUS": 0,
+          "HAS_MACHINE": 0,
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "ISRIGHTSIDE": 0
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "COMPONENT_PART",
+        "COMP_OPTIONAL_PART",
+        "PART_NO"
+      ],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "PROD_LINE_LAYOUT_HISTORY",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+        "NUM_ROWS": 15270,
+        "BLOCKS": 244,
+        "AVG_ROW_LEN": 61,
+        "LAST_ANALYZED": "2025-05-01 22:00:13",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "POSITION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "STATION_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "HAS_TOOLING",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "HAS_WORK_INSTRUCTION",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "WI_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "TOOL_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "HIGHLIGHT_WARNING",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "NEEDED_TOOL_TYPE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "NEEDED_WARNING",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 12,
+          "COLUMN_NAME": "MAIN_LAYOUT_STATUS",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 13,
+          "COLUMN_NAME": "HAS_MACHINE",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 14,
+          "COLUMN_NAME": "MACHINE_TYPE_ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 15,
+          "COLUMN_NAME": "COMPONENT_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 16,
+          "COLUMN_NAME": "COMP_OPTIONAL_PART",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 2000,
+          "CHAR_LENGTH": 2000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 17,
+          "COLUMN_NAME": "MODIFY_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_LINE_LAYOUT_HISTORY",
+          "COLUMN_ID": 18,
+          "COLUMN_NAME": "DELETE_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0076582",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 3,
+      "samples": [
+        {
+          "ID": 1043,
+          "POSITION": "2",
+          "STATION_NAME": "Insert Insulation",
+          "HAS_TOOLING": "0",
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_9e56f15bbd3ac04b",
+          "HIGHLIGHT_WARNING": "0",
+          "NEEDED_TOOL_TYPE": null,
+          "NEEDED_WARNING": "0",
+          "MAIN_LAYOUT_STATUS": "0",
+          "HAS_MACHINE": "0",
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "DELETE_DATE": null
+        },
+        {
+          "ID": 1044,
+          "POSITION": "3",
+          "STATION_NAME": "Glue Silicone",
+          "HAS_TOOLING": "0",
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": null,
+          "PART_NO": "ID_9e56f15bbd3ac04b",
+          "HIGHLIGHT_WARNING": "0",
+          "NEEDED_TOOL_TYPE": null,
+          "NEEDED_WARNING": "0",
+          "MAIN_LAYOUT_STATUS": "0",
+          "HAS_MACHINE": "0",
+          "MACHINE_TYPE_ID": null,
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "DELETE_DATE": null
+        },
+        {
+          "ID": 1045,
+          "POSITION": "4",
+          "STATION_NAME": "High Voltage test",
+          "HAS_TOOLING": "1",
+          "HAS_WORK_INSTRUCTION": "1",
+          "WI_ID": null,
+          "TOOL_TYPE_ID": "2",
+          "PART_NO": "ID_9e56f15bbd3ac04b",
+          "HIGHLIGHT_WARNING": "0",
+          "NEEDED_TOOL_TYPE": "2",
+          "NEEDED_WARNING": "0",
+          "MAIN_LAYOUT_STATUS": "0",
+          "HAS_MACHINE": "1",
+          "MACHINE_TYPE_ID": "93",
+          "COMPONENT_PART": null,
+          "COMP_OPTIONAL_PART": null,
+          "MODIFY_DATE": null,
+          "DELETE_DATE": null
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "COMPONENT_PART",
+        "COMP_OPTIONAL_PART",
+        "PART_NO"
+      ],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "PROD_WORK_INSTRUCTION",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+        "NUM_ROWS": 1,
+        "BLOCKS": 5,
+        "AVG_ROW_LEN": 14,
+        "LAST_ANALYZED": "2023-10-27 22:00:11",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 100,
+          "CHAR_LENGTH": 100,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "WI_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "WI_INDEX",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": 16,
+          "DATA_SCALE": 0,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "WI_PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "PROD_WORK_INSTRUCTION",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "WI_CONTENT",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 1000,
+          "CHAR_LENGTH": 1000,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "PROD_WORK_INSTRUCTION_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "PROD_WORK_INSTRUCTION_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0065805",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 1,
+      "samples": [
+        {
+          "ID": "1",
+          "WI_NAME": "WI-1",
+          "WI_INDEX": 1,
+          "WI_PART_NO": "ID_54e159b45e3e38da",
+          "WI_CONTENT": "1"
+        }
+      ],
+      "identifier_columns_pseudonymized": [
+        "WI_PART_NO"
+      ],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "SKILL_EVENTS",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "SKILL_EVENTS",
+        "NUM_ROWS": 0,
+        "BLOCKS": 0,
+        "AVG_ROW_LEN": 0,
+        "LAST_ANALYZED": "2022-01-12 22:00:04",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "ORDER_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 12,
+          "CHAR_LENGTH": 12,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 12,
+          "CHAR_LENGTH": 12,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "LINE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "EMPLOYEE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "STATION_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 7,
+          "COLUMN_NAME": "REWORK",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 8,
+          "COLUMN_NAME": "LEADER_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 9,
+          "COLUMN_NAME": "START_TIME",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 10,
+          "COLUMN_NAME": "END_TIME",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_EVENTS",
+          "COLUMN_ID": 11,
+          "COLUMN_NAME": "FINISHED",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "SKILL_EVENTS_INDEX",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0038783",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038784",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ORDER_NO"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038785",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "PART_NO"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038786",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LINE_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038787",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "EMPLOYEE_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038788",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "STATION_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038789",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "REWORK"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038790",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "LEADER_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038791",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "FINISHED"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038792",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 0,
+      "samples": [],
+      "identifier_columns_pseudonymized": [
+        "ORDER_NO",
+        "PART_NO"
+      ],
+      "omitted_columns": [
+        "EMPLOYEE_ID"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "SKILL_LAYOUT",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "SKILL_LAYOUT",
+        "NUM_ROWS": 0,
+        "BLOCKS": 0,
+        "AVG_ROW_LEN": 0,
+        "LAST_ANALYZED": "2022-01-12 22:00:04",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LAYOUT",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LAYOUT",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "STATION_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LAYOUT",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "PART_NO",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 12,
+          "CHAR_LENGTH": 12,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LAYOUT",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "SKILL_LIST_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LAYOUT",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "NO_OPERATOR",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "SKILL_LAYOUT_PK",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SKILL_LAYOUT_PK",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038793",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038794",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "STATION_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038795",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "PART_NO"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038796",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "SKILL_LIST_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038797",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "NO_OPERATOR"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 0,
+      "samples": [],
+      "identifier_columns_pseudonymized": [
+        "PART_NO"
+      ],
+      "omitted_columns": [
+        "NO_OPERATOR"
+      ]
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "SKILL_LIST",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "SKILL_LIST",
+        "NUM_ROWS": 0,
+        "BLOCKS": 0,
+        "AVG_ROW_LEN": 0,
+        "LAST_ANALYZED": "2022-01-12 22:00:04",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LIST",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LIST",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "SKILL_NAME",
+          "DATA_TYPE": "VARCHAR2",
+          "DATA_LENGTH": 120,
+          "CHAR_LENGTH": 120,
+          "CHAR_USED": "B",
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LIST",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "STATION_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_LIST",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "VALIDITY_PERIOD_MONTHS",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "SKILL_LIST_INDEX",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SYS_C0038799",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038800",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "SKILL_NAME"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038801",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "STATION_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038802",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 0,
+      "samples": [],
+      "identifier_columns_pseudonymized": [],
+      "omitted_columns": []
+    },
+    {
+      "OWNER": "LINECONTROL",
+      "OBJECT_NAME": "SKILL_MATRIX",
+      "OBJECT_TYPE": "TABLE",
+      "table_comment": null,
+      "table_stats": {
+        "TABLE_NAME": "SKILL_MATRIX",
+        "NUM_ROWS": 0,
+        "BLOCKS": 0,
+        "AVG_ROW_LEN": 0,
+        "LAST_ANALYZED": "2022-01-12 22:00:04",
+        "TEMPORARY": "N",
+        "PARTITIONED": "NO"
+      },
+      "columns": [
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 1,
+          "COLUMN_NAME": "ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 2,
+          "COLUMN_NAME": "EMPLOYEE_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 3,
+          "COLUMN_NAME": "SKILL_LIST_ID",
+          "DATA_TYPE": "NUMBER",
+          "DATA_LENGTH": 22,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 4,
+          "COLUMN_NAME": "EXPIRED_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "N"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 5,
+          "COLUMN_NAME": "INPUT_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        },
+        {
+          "OWNER": "LINECONTROL",
+          "TABLE_NAME": "SKILL_MATRIX",
+          "COLUMN_ID": 6,
+          "COLUMN_NAME": "JOINING_DATE",
+          "DATA_TYPE": "DATE",
+          "DATA_LENGTH": 7,
+          "CHAR_LENGTH": 0,
+          "CHAR_USED": null,
+          "DATA_PRECISION": null,
+          "DATA_SCALE": null,
+          "NULLABLE": "Y"
+        }
+      ],
+      "column_comments": {},
+      "indexes": [
+        {
+          "index_name": "SKILL_MATRIX_INDEX",
+          "uniqueness": "UNIQUE",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "constraints": [
+        {
+          "constraint_name": "SKILL_MATRIX_FK1",
+          "constraint_type": "R",
+          "status": "ENABLED",
+          "references_constraint": "SYS_C0038802",
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "SKILL_LIST_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038803",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038804",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "EMPLOYEE_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038805",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "SKILL_LIST_ID"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038806",
+          "constraint_type": "C",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": null,
+              "column_name": "EXPIRED_DATE"
+            }
+          ]
+        },
+        {
+          "constraint_name": "SYS_C0038807",
+          "constraint_type": "P",
+          "status": "ENABLED",
+          "references_constraint": null,
+          "columns": [
+            {
+              "position": 1,
+              "column_name": "ID"
+            }
+          ]
+        }
+      ],
+      "sample_order": "unordered_bounded_inventory_sample",
+      "ordering_basis": "none",
+      "ordered_by": null,
+      "sample_query_status": "ok",
+      "sample_count": 0,
+      "samples": [],
+      "identifier_columns_pseudonymized": [],
+      "omitted_columns": [
+        "EMPLOYEE_ID"
+      ]
+    }
+  ],
+  "warning": "Each sample reports whether it is ordered by an indexed timestamp, an indexed numeric-key proxy, or unordered. Slow ordered reads fall back to a bounded unordered sample and record the query status. Identifier-like values are pseudonymized."
+}
