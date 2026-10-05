@@ -78,7 +78,7 @@ class SmokeTests(unittest.TestCase):
         ):
             self.assertIn(tool_name, getattr(server, "_tool_manager")._tools)
 
-    def test_library_manifest_includes_industrial_catalog(self) -> None:
+    def test_library_manifest_includes_mes_catalog(self) -> None:
         settings = AppSettings(
             name="mes_mcp",
             version="0.3.0",

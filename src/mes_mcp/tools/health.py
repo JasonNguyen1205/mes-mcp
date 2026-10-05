@@ -15,7 +15,7 @@ def build_health_bundle() -> ToolBundle:
             name="health_check",
             namespace="core",
             description="Return a readiness payload for the MES MCP tool library.",
-            tags=["health", "core", "industrial"],
+            tags=["health", "core", "mes"],
         ),
     )
 
