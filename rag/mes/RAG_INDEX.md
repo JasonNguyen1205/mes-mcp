@@ -2,12 +2,16 @@
 Status: preliminary investigation; verified against live read-only Oracle metadata and unauthenticated HTTP responses on 2026-10-02.
 Use these files as operational context, not as a substitute for live validation.
 
+- [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md): Order No-level routing resolution. Prefer `V_PRODUCTION_PLAN`; use `AUFNR/AUFPL` and operation/work-center context for SAP routing; keep MES routing separate and require genealogy/Unit Serial for production evidence.
+- [MATERIAL_TRANSFER_SCHEMA.md](MATERIAL_TRANSFER_SCHEMA.md): live Oracle dictionary contract for `TRACE.MATERIAL_TRANSFER` and `TRACE.MATERIAL_TRANSFER_BB`; confirms the component/lot/quantity/date/line/status fields used by material-transfer evidence. This validates schema shape only, not consumption/readiness semantics.
 ## Files
 - [MES_DATABASE_CATALOG.md](MES_DATABASE_CATALOG.md): Oracle database, schemas, key objects and column-level observations.
 - [MES_CORE.md](MES_CORE.md): MES application entry point and traceability domain.
 - [PRODUCTION_REPORT.md](PRODUCTION_REPORT.md): Production Report web app on port 7096.
 - [prod_daily_report_web_reference_2026-10-03.md](prod_daily_report_web_reference_2026-10-03.md): live route/API/row model of the web "production daily report" (`/production-report-daily`), factory split, day-boundary and AREA-based output, plus reconciliation to MES base tables for 2026-10-02.
 - [LINE_CONTROL.md](LINE_CONTROL.md): Line Control web app on port 7275 and LINECONTROL schema.
+- [LINE_CONTROL_API_LOGIC.md](LINE_CONTROL_API_LOGIC.md): repository-derived Line Control API/client logic for line state, event lifecycle, timeline, order/operation context, hourly output/PPH, layout and material fulfillment; server-side semantics still require live verification.
+- [LINE_CONTROL_ORACLE_MAPPING.md](LINE_CONTROL_ORACLE_MAPPING.md): live-Oracle-validated Line Control object/column mapping for current state, events, timeline, output/PPH and routing; unresolved API semantics remain explicit learning gaps.
 - [SAP_S4.md](../sap/SAP_S4.md): S4 database link and SAP HANA verification status.
 
 ## Agent routing
@@ -29,6 +33,8 @@ All database inspection performed read-only. Do not expose credentials, personal
 - [SERIAL_GENEALOGY.md](SERIAL_GENEALOGY.md): administrator-confirmed distinction between MES HU/internal serial, SMT panel barcode, outer/customer serial and GSID; it distinguishes administrator term STHIL from physical dictionary prefix STIHL. Read this for serial linking, barcode stations, duplicate prevention and genealogy questions.
 
 ## Core MES logic
+- [GSID_STIHL_MES_STRUCTURE_VARIANTS.md](MES_STRUCTURE_VARIANTS_GSID_STIHL.md): GSID ↔ STIHL serial domain separation — supplier link table `P_SUPPLIER_LINK_GSID`, STIHL legacy package serialization, evidence-tier classification (`CODE_DEFINED` / `DB_VERIFIED` / `HISTORICAL_HYPOTHESIS`) and architectural migration strategy. Read this for serial identity mapping gaps and the GSID-to-housing FK boundary.
+
 - [MES_CORE_LOGIC.md](MES_CORE_LOGIC.md): consolidated MES business logic and evidence tiers for serial genealogy, many-to-many order relations, packaging/current-vs-history behavior, process/test events, and safe query strategy. Read this alongside SERIAL_GENEALOGY.md and the database catalog; do not treat candidate mappings as fully validated joins.
 - [ORDER_1023944_ANALYSIS.md](ORDER_1023944_ANALYSIS.md): live read-only order-specific evidence for SO 1023944 / part 20003377, including packed quantity/window, candidate MES routing, observed High Voltage test results, missing station/material/rework records, and FPY caveats. Use as a starting snapshot and re-query before reporting current status.
 
