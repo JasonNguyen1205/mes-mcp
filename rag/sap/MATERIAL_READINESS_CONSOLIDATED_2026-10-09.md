@@ -27,7 +27,7 @@ A PO, confirmation, inbound delivery, or staging row alone does not prove the ma
 
 ## 2. Recommended evidence graph
 `Production Order (AUFNR / ORDER_NO)`
-→ component requirement (`SAPSR3.RESB`, compare with MES `TRACE.IFS_SHOP_MATERIAL_ALLOC`)
+→ component requirement (`SAPSR3.RESB`, compare with MES `previous-ERP material allocation object`)
 → procurement bridge where present (`RESB.BANFN/BNFPO` or other verified key)
 → PR (`SAPSR3.EBAN`, `BANFN/BNFPO`)
 → PO item (`SAPSR3.EKPO`, `EBELN/EBELP`, `BANFN/BNFPO`)
@@ -57,7 +57,7 @@ This is a research map, not a guarantee that every system uses every edge for ev
 ### Order and MES staging
 - Live query on `TRACE.SAP_SHOP_ORDERS` with `ORDER_NO LIKE '102%'`, `LENGTH(ORDER_NO) <> 6`, excluding `02*`, sorted by `ERDAT DESC, ORDER_NO DESC`, returned `1029957` first; `AUFNR=000001029957`, part `20007574`, `ERDAT=2026-06-30`, need date `2026-10-21`, state `Started`.
 - `ERDAT` is order creation date, not last-update time. This was first by the exact filter/order, not proven to be the globally latest-updated order.
-- `TRACE.IFS_SHOP_MATERIAL_ALLOC` returned six components, all `QTY_ISSUED=0`: `01825591` 15,200 G; `01847650` 76 MM; `01855711` 8.36 MM; `20004576`, `20004579`, `20007573` each 1,520 ST.
+- `previous-ERP material allocation object` returned six components, all `QTY_ISSUED=0`: `01825591` 15,200 G; `01847650` 76 MM; `01855711` 8.36 MM; `20004576`, `20004579`, `20007573` each 1,520 ST.
 - Native MES MCP staging check returned `NOT_READY`, explicitly scoped to MES line staging at `MARKET → BB receipt`: 0/6 destination receipts; three components `IN_PROGRESS`, three with no staging evidence in that query scope. This is not a plant-wide shortage or ATP conclusion.
 - SAP `RESB` previously returned nine rows, six distinct materials, `SUM(BDMNG)=19,844.36`, `SUM(ENMNG)=19,844.36`. MES-loaded material data and SAP totals matched in that sample, but MES-loaded material data `QTY_ISSUED=0` conflicted with SAP withdrawal. `TRACE.MV_MATERIAL_ISSUE` showed 15,284.36; difference from RESB withdrawn total is 4,560 (three PCB components × 1,520 ST). The cause remains unresolved. Totals across mixed UOMs are reconciliation aids only.
 - `TRACE.MATERIAL_TRANSFER` and `TRACE.DATA_MI` returned no rows for the earlier bounded order sample. This is scoped absence only.

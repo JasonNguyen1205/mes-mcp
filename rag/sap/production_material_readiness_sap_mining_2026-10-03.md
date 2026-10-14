@@ -20,11 +20,11 @@ Filters in both branches include `MANDT='500'`, `WERKS=6730`, `BSTAE='P003'`, no
 **CAVEAT:** this view does not expose `AUFNR`, PR number/item, inbound delivery, shipment, customs declaration, carrier/tracking ID, actual arrival, or goods-receipt document. Matching PO to an order by `MATERIALNO` alone is not a proven allocation: one PO can serve multiple orders and one order can be supplied by multiple PO items.
 
 ### Component requirement and warehouse fulfillment
-**VERIFIED:** `TRACE.IFS_SHOP_MATERIAL_ALLOC` (captured estimate 2,220,053 rows) exposes `ORDER_NO`, `RELEASE_NO`, `SEQUENCE_NO`, `PART_NO`, `START_DATE`, `DUE_DATE`, `LINE_NO`, `COMP_PART_NO`, `COMP_PART_DESCR`, `QTY_REQUIRED`, `QTY_ISSUED`, `QTY_PER_ASSEMBLY`, `UOM`, optional-part and engineering-change fields. This is the most direct inspected component-demand grain.
+**VERIFIED:** `previous-ERP material allocation object` (captured estimate 2,220,053 rows) exposes `ORDER_NO`, `RELEASE_NO`, `SEQUENCE_NO`, `PART_NO`, `START_DATE`, `DUE_DATE`, `LINE_NO`, `COMP_PART_NO`, `COMP_PART_DESCR`, `QTY_REQUIRED`, `QTY_ISSUED`, `QTY_PER_ASSEMBLY`, `UOM`, optional-part and engineering-change fields. This is the most direct inspected component-demand grain.
 
 **VERIFIED:** `TRACE.WAREHOUSE_TRANSFER` (captured estimate 3,585,561 rows) exposes order/release/sequence, transfer ID, component/parent part, quantity, batch, HU, status, from/to locations, transfer and receive timestamps, expiry. It supports warehouse-to-line/MI lifecycle analysis but is not itself proof of supplier shipment or customs events.
 
-**VERIFIED:** `TRACE.V_MATERIAL_FULFILL_MI_STATUS` aggregates `WAREHOUSE_TRANSFER` by `ORDER_NO`, `PART_NO`, `COMPONENT_PART_NO`; derives receive/label/performed/transferred/MI-receive quantities and flags `WARNING_MISSING` and `TRANSFER_MISSING` against `IFS_SHOP_MATERIAL_ALLOC.QTY_REQUIRED`. `MI_QPA` is left-joined by component and parent part.
+**VERIFIED:** `TRACE.V_MATERIAL_FULFILL_MI_STATUS` aggregates `WAREHOUSE_TRANSFER` by `ORDER_NO`, `PART_NO`, `COMPONENT_PART_NO`; derives receive/label/performed/transferred/MI-receive quantities and flags `WARNING_MISSING` and `TRANSFER_MISSING` against `previous-ERP material allocation object.QTY_REQUIRED`. `MI_QPA` is left-joined by component and parent part.
 
 **VERIFIED:** `TRACE.V_MATERIAL_FULFILL_FG_STATUS` similarly derives picking, IC received, transferred and BB received, then calculates missing flags and order-level totals. Its population is scoped to departments `V3500`/`E3500` and filters some component descriptions. It should not be treated as universal readiness for every department.
 
@@ -44,7 +44,7 @@ Filters in both branches include `MANDT='500'`, `WERKS=6730`, `BSTAE='P003'`, no
 | Stage | Inspected evidence | Status | Remaining proof |
 |---|---|---|---|
 | Production order & schedule | `MV_PP_ORDER` | VERIFIED | freshness and order-status history |
-| Component demand | `IFS_SHOP_MATERIAL_ALLOC` | VERIFIED | source system, versioning, requirement changes |
+| Component demand | `previous-ERP material allocation object` | VERIFIED | source system, versioning, requirement changes |
 | Supplier / PO | `MV_PURCHASE_ORDERS` → ZFWVN_PO_SCHED/CONF | VERIFIED | PR link, PO allocation to order, vendor master lineage |
 | Supplier lead time | `WANTEDDATE`, `GRPTIME`, `LEADTIME` | VERIFIED fields | actual receipt date and definition/unit of each field |
 | Stock / batch | `IC_INVENTORY`, `MV_MATERIAL_ISSUE` | PARTIAL | unrestricted/blocked/QI stock type, quantity snapshot semantics |
@@ -107,9 +107,9 @@ The following aggregates were executed through the existing project Oracle conne
 
 ### Population and cross-system bridge
 - MV_PP_ORDER: 5,635 rows/orders; creation-date range 20250929–20260928; basic-start range 20250422–20290928.
-- PRODUCTION_PLAN_IFS: 1,537 operation rows, 472 distinct ORDER_NO, 468 distinct non-null AUFNR.
-- Exact PRODUCTION_PLAN_IFS.AUFNR = MV_PP_ORDER.AUFNR: 416 of 472 plan orders match. All 416 matched SAP-order records also have an exact component allocation order match through IFS_SHOP_MATERIAL_ALLOC.ORDER_NO = PRODUCTION_PLAN_IFS.ORDER_NO.
-- IFS_SHOP_MATERIAL_ALLOC has 62,925 distinct order numbers. Exact ORDER_NO = MV_PP_ORDER.AUFNR yields zero matches: the component order number is not the SAP AUFNR. The evidenced bridge is via PRODUCTION_PLAN_IFS.ORDER_NO ↔ allocation ORDER_NO, then plan AUFNR ↔ SAP MV_PP_ORDER.AUFNR; it covers 416 orders in the current plan extract, not the full historical allocation population.
+- previous-ERP production-plan object: 1,537 operation rows, 472 distinct ORDER_NO, 468 distinct non-null AUFNR.
+- Exact previous-ERP production-plan object.AUFNR = MV_PP_ORDER.AUFNR: 416 of 472 plan orders match. All 416 matched SAP-order records also have an exact component allocation order match through previous-ERP material allocation object.ORDER_NO = previous-ERP production-plan object.
+- previous-ERP material allocation object has 62,925 distinct order numbers. Exact ORDER_NO = MV_PP_ORDER.AUFNR yields zero matches: the component order number is not the SAP AUFNR. The evidenced bridge is via previous-ERP production-plan object.ORDER_NO ↔ allocation ORDER_NO, then plan AUFNR ↔ SAP MV_PP_ORDER.AUFNR; it covers 416 orders in the current plan extract, not the full historical allocation population.
 - Across 2,244,249 rows observed in the join (allocation rows can multiply against plan operations), 36,252 rows match a plan order. Do not interpret that as an allocation coverage rate until deduplicating at the correct order/component grain.
 
 ### Procurement

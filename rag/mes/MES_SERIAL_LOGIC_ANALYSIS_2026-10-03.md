@@ -43,7 +43,7 @@
 
 - Prevents duplicate `INTERNAL_UID` values by checking `MES_INTERNAL_UID` first.
 - Derives `ORDER_NO_PCBA` from the third segment of the supplier ID; when that segment ends in `S`, extracts part and serial segments.
-- Gets `PART_NO_FA` from `PRODUCTION_PLAN_IFS` using the supplied FA order.
+- Gets `PART_NO_FA` from `previous-ERP production-plan object` using the supplied FA order.
 - Inserts `INTERNAL_UID`, PCBA/FA order and part, `EXTERNAL_UID=P_CUSTOMER_ID`, link date, `CURRENT_LOCATION='LINK'`, serial and creation date; commits.
 - This routine does not call `P_SUPPLIER_LINK_GSID`; treat it as a separate UID creation path until a complete row-level bridge is established.
 

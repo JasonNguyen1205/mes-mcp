@@ -37,7 +37,7 @@
 
 - `TRACE.MV_PP_ORDER` and `TRACE.MV_PP_ORDER_MIN` depend on SAPSR3 tables over `@S4`; local DDL/dependency metadata does not establish live remote SAP reachability.
 - `TRACE.MV_PRODUCTION_STATE` combines local production plan, finished-good and history/status objects; it currently reports `NEEDS_COMPILE`.
-- `TRACE.MV_PROD_ORDER_MASTER_VIEW` depends on `MV_PCB_LEVEL`, `PRODUCTION_PLAN_IFS`, and `V_PRODUCTION_PLAN`; it currently reports `NEEDS_COMPILE`.
+- `TRACE.MV_PROD_ORDER_MASTER_VIEW` depends on `MV_PCB_LEVEL`, `previous-ERP production-plan object`, and `V_PRODUCTION_PLAN`; it currently reports `NEEDS_COMPILE`.
 - `TRACE.MV_PCB_LEVEL` depends on SAP BOM tables over `@S4` and `PRODUCTION_PLAN_DWH_HISTORY`; last refresh reported 2024-03-18 and compile state is `NEEDS_COMPILE`.
 - `LINECONTROL.MV_PRD_LAYOUT_STATUS` depends on local line/layout objects and `TRACE.SI_EQUIPMENT_PLAN`; last refresh reported 2026-10-03 01:20 and compile state is `NEEDS_COMPILE`.
 - `TRACE.MV_8D_DOCUMENT` depends on `SAPSR3.QMEL@S4`; last refresh reported 2023-11-02.

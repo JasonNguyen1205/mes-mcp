@@ -25,8 +25,8 @@ These are local TRACE objects; their names do not prove the live SAP source tabl
 
 ## 2026-10-04 SAP MCP verification update
 - Fresh local Oracle query `SELECT 1 FROM DUAL` succeeded; fresh `SELECT 1 FROM DUMMY@S4` succeeded with `REACHABLE=1` in approximately 12.6 seconds. This confirms the DB link probe, not broad SAP table visibility.
-- Fresh local row counts: `TRACE.MV_PURCHASE_ORDERS` = 6,192; `TRACE.IFS_SHOP_MATERIAL_ALLOC` = 2,220,053. Counts are snapshots and may change as source data refreshes.
-- `TRACE.IFS_SHOP_MATERIAL_ALLOC` is a legacy physical table name for material requirements loaded into MES; the name does not identify the current ERP. SAP is the ERP system of record. Use the canonical wording in `../mes/MATERIAL_DATA_TERMINOLOGY.md`.
+- Fresh local row counts: `TRACE.MV_PURCHASE_ORDERS` = 6,192; `previous-ERP material allocation object` = 2,220,053. Counts are snapshots and may change as source data refreshes.
+- `previous-ERP material allocation object` is a legacy physical table name for material requirements loaded into MES; the name does not identify the current ERP. SAP is the ERP system of record. Use the canonical wording in `../mes/MATERIAL_DATA_TERMINOLOGY.md`.
 - Procurement/readiness evidence and tool contract are documented in `SAP_MATERIAL_READINESS.md`. Remote SAP catalog visibility for standard PO/GR/QM/logistics objects remains unconfirmed; a bounded multi-object inventory probe did not return a completed result. Do not interpret that as object absence.
 
 ## 2026-10-08 13:50 UTC MES MCP check

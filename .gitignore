@@ -33,3 +33,5 @@ node_modules/
 .cline/skills/*
 !.cline/skills/mes-mcp/
 !.cline/skills/material-readiness/
+
+src/sap-mcp/

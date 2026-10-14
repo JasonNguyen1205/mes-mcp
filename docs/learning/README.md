@@ -26,6 +26,22 @@ user clarification        curated knowledge update
 5. Undocumented plant logic must become an explicit question rather than an inferred rule.
 6. Learning artifacts are local runtime outputs and must not be committed as raw production data.
 
+## Operational evaluation and supervised learning
+
+- The guarded MES Anything chat evaluates each completed answer with deterministic checks for non-empty output, public-output safety, source coverage, and live-evidence status.
+- Database-domain questions additionally require a recognizable Oracle SQL/PLSQL/schema knowledge source; a miss creates a review candidate for retrieval coverage.
+- Evaluation records are appended under `/home/jason_nguyen/mes-anything/outputs/mes-learning/` as `evaluations.jsonl`, `feedback.jsonl`, and `review-queue.jsonl`.
+- Logs store hashes and bounded metadata instead of raw questions/answers by default. Explicit feedback comments are bounded and sanitized.
+- Low scores and negative feedback enter `pending_review`; they are not automatically promoted to RAG or treated as verified knowledge.
+- A candidate must be checked against live read-only metadata/data, cross-case evidence, regression tests, human approval and retrieval tests before promotion.
+- Evaluation scores are process signals, not proof of factual correctness. Failed telemetry writes must not fail an otherwise valid chat answer.
+
+## Database engineering coverage
+
+- `rag/mes/ORACLE_SQL_PLSQL_ENGINEERING.md` is the canonical guide for schema/table metadata, Oracle SQL semantics, PL/SQL program comprehension, execution plans and query optimization.
+- `mes_rag_search` includes this guide and the existing schema/view/materialized-view dependency analyses.
+- Use only unified MES MCP read-only Oracle tools for live evidence; production mutation, MV refresh and optimizer-statistics changes are excluded from self-learning.
+
 ## Initial learning topics
 
 - SO <-> PART/Model resolution

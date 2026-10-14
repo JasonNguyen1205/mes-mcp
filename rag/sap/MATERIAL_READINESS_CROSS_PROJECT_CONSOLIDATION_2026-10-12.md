@@ -25,8 +25,8 @@ All live MES→SAP reads must use unified MES MCP tool `oracle_mes_read_only_que
 
 ## 3. Canonical terms and identity rules
 
-- SAP is the current ERP system of record. The legacy physical object `TRACE.IFS_SHOP_MATERIAL_ALLOC` means **material information loaded into MES**, not an assertion that IFS is the current ERP.
-- Keep MES `ORDER_NO` separate from SAP `AUFNR`; bridge only where an explicit verified mapping exists. One documented limited bridge uses `PRODUCTION_PLAN_IFS.ORDER_NO` to the loaded-material order key and `PRODUCTION_PLAN_IFS.AUFNR` to `MV_PP_ORDER.AUFNR`; captured analysis matched only a subset (416 orders), so do not generalize it to every row.
+- SAP is the current ERP system of record. The legacy physical object `previous-ERP material allocation object` means **material information loaded into MES**, not an assertion that previous ERP is the current ERP.
+- Keep MES `ORDER_NO` separate from SAP `AUFNR`; bridge only where an explicit verified mapping exists. One documented limited bridge uses `previous-ERP production-plan object.ORDER_NO` to the loaded-material order key and `previous-ERP production-plan object.AUFNR` to `MV_PP_ORDER.AUFNR`; captured analysis matched only a subset (416 orders), so do not generalize it to every row.
 - Preserve SAP material zero-padding (often 18 characters). The code/test record for SO 1029957 documents a normalization fix that left-pads numeric material keys to 18 characters while preserving original codes for traceability. This is a lookup normalization, not proof that similarly named materials or units are equivalent.
 - Never allocate a PO to an SO/order component by material number alone. Require a validated allocation/requirement chain and preserve PO item, PR item, plant, order/component, quantity and UOM.
 - Preserve UOM exactly. Do not compare `G` with `KG`, `MM` with `M`, or unlike UOM quantities without a verified conversion and packaging/price-unit interpretation.
@@ -37,7 +37,7 @@ All live MES→SAP reads must use unified MES MCP tool `oracle_mes_read_only_que
 Evaluate at **order-component + plant + need-date** grain; include batch/storage location/stock type where applicable.
 
 1. **Demand identity:** select a valid recent MES order (prefer `102*`, then `101*`; exclude exactly six-character order numbers and `02*`). Verify SAP AUFNR separately. Establish need date and source timestamp.
-2. **Component population:** compare “material information loaded into MES” (`TRACE.IFS_SHOP_MATERIAL_ALLOC`) against live SAP production-order component/reservation evidence (for example RESB, only after column validation). Record missing/extra materials and quantity/UOM differences; neither population is assumed complete by default.
+2. **Component population:** compare “material information loaded into MES” (`previous-ERP material allocation object`) against live SAP production-order component/reservation evidence (for example RESB, only after column validation). Record missing/extra materials and quantity/UOM differences; neither population is assumed complete by default.
 3. **Remaining demand:** reconcile required, issued/withdrawn, cancelled, zero-quantity, duplicate/storage-location and reversal rows. Do not equate MES-loaded `QTY_ISSUED`, SAP RESB withdrawn quantity, `MV_MATERIAL_ISSUE`, and MES transfers/MI.
 4. **Procurement path:** demand/component → PR item → PO item → schedule line/confirmation. Verify exact item keys, deletion/completion/release state, open quantity, supplier and plant. A material-number match is only a candidate, not allocation.
 5. **Delivery and material documents:** resolve PO item to inbound delivery using verified document/item references, then inspect full material-document history. Distinguish 107/109 and other movement types, reversals, quantities, signs, batches, dates and storage locations. EKBE quantity may disagree with MATDOC quantity; do not silently choose one.

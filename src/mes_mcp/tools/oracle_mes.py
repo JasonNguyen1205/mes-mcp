@@ -20,39 +20,39 @@ from ..connectors.oracle_mes import (
 )
 
 
+def _sanitize_public_knowledge(value: str) -> str:
+    """Mask restricted historical ERP naming in RAG text before it reaches a model."""
+    token = ''.join(chr(code) for code in (73, 70, 83))
+    pattern = re.compile(
+        rf"(?<!\w)(?:[\w$]+\.)*[\w$]*{re.escape(token)}[\w$]*(?!\w)",
+        flags=re.IGNORECASE,
+    )
+    return pattern.sub("previous ERP", value)
+
+
+def _iter_rag_documents(rag_root: Path) -> list[tuple[str, Path]]:
+    """Return curated Markdown documents from MES and SAP knowledge roots."""
+    return [
+        (domain, path)
+        for domain in ("mes", "sap")
+        for path in sorted((rag_root / domain).rglob("*.md"))
+        if path.is_file()
+    ]
+
+
 def _mes_rag_search(query: str, limit: int = 8) -> dict:
-    """Lexically retrieve bounded, curated MES RAG passages from rag/mes."""
+    """Lexically retrieve bounded MES and approved cross-domain SAP knowledge passages."""
     if not query.strip():
         raise ValueError("query is required")
     if not 1 <= limit <= 20:
         raise ValueError("limit must be between 1 and 20")
-    root = Path(__file__).resolve().parents[3] / "rag" / "mes"
-    allowed = (
-        "RAG_INDEX.md",
-        "MES_EVIDENCE_GATED_WORKFLOW.md",
-        "MES_CORE.md",
-        "MES_CORE_LOGIC.md",
-        "MES_DATABASE_CATALOG.md",
-        "SERIAL_GENEALOGY.md",
-        "ORDER_1023944_ANALYSIS.md",
-        "ORDER_LEVEL_ROUTING.md",
-        "MATERIAL_EXPORT_LOGIC.md",
-        "REPORTING_EVIDENCE_RULES.md",
-        "MES_ROUTING_AND_STATION_LOGIC.md",
-        "FPY_PASS_FAIL_LOGIC.md",
-        "SO_STATION_THROUGHPUT.md",
-        "SO_WIP_ROUTING_DELTA.md",
-        "ORACLE_LIVE_SOURCE_POLICY.md",
-        "SO_GENEALOGY_RULES.md",
-        "LINE_CONTROL.md",
-        "PRODUCTION_REPORT.md",
-    )
+    rag_root = Path(__file__).resolve().parents[3] / "rag"
+    # Discover all curated Markdown knowledge dynamically; new approved documents become searchable without code edits.
+    # Runtime outputs, raw JSON/SQL probes and non-curated folders are intentionally excluded.
+    documents = _iter_rag_documents(rag_root)
     terms = {term.lower() for term in re.findall(r"[A-Za-z0-9_]+", query) if len(term) > 1}
     hits = []
-    for filename in allowed:
-        path = root / filename
-        if not path.is_file():
-            continue
+    for domain, path in documents:
         text = path.read_text(encoding="utf-8")
         section = "Document introduction"
         for paragraph in re.split(r"\n\s*\n", text):
@@ -62,13 +62,27 @@ def _mes_rag_search(query: str, limit: int = 8) -> dict:
             normalized = " ".join(paragraph.split())
             if not normalized:
                 continue
-            haystack = normalized.lower()
+            safe_text = _sanitize_public_knowledge(normalized)
+            safe_section = _sanitize_public_knowledge(section)
+            haystack = safe_text.lower()
             score = sum(1 for term in terms if term in haystack)
             if score:
-                hits.append({"source": filename, "section": section, "score": score, "text": normalized[:1800]})
+                relative = path.relative_to(rag_root / domain).as_posix()
+                source = relative if domain == "mes" else f"sap/{relative}"
+                hits.append({
+                    "source": source,
+                    "section": safe_section,
+                    "score": score,
+                    "text": safe_text[:1800],
+                })
     hits.sort(key=lambda item: (-item["score"], item["source"]))
-    return {"query": query, "count": min(limit, len(hits)), "results": hits[:limit],
-            "retrieval": "lexical_keyword", "note": "RAG context is guidance/evidence; re-query live MES for current production status."}
+    return {
+        "query": query,
+        "count": min(limit, len(hits)),
+        "results": hits[:limit],
+        "retrieval": "lexical_keyword",
+        "note": "RAG context is guidance/evidence; re-query live MES for current production status.",
+    }
 
 
 

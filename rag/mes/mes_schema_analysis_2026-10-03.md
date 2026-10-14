@@ -48,24 +48,24 @@ These are candidate-generation hubs, not relationships. Generic keys such as ID/
 - **TRACE.REMARK** (23 objects): BARCODE, CUSTOMER_VERSION_MASTER_DATA, DATA_CUSTOMER_REPORT, DATA_REWORK, FINAL_RESULT_OF_FG, GUID_HUSQVARNA, HUID_SERIAL, LINK_BARCODE_HOUSING, LINK_BARCODE_HOUSING_HISTORY, OEE_DETAIL, OEE_METRIC, POTTING_MACHINES_MAINTENANCE, PRODUCTION_PLAN, REWORK_HEADER, SAP_MASTER_BOM, SCRAP, SHIFT, TEMP_DOWNTIME, THT_INSTRUCTION, THT_INSTRUCTION_ADJUST …
 - **TRACE.ID** (19 objects): GSID_DRAEGER, GSID_SN_TRANSFER_LOG, GSID_SPECIAL_SN, PRODUCTION_PLAN_LINES, SI_DEPARTMENT, SI_EQUIPMENT_PLAN, SI_FAMILY, SI_MANUFACTURING_TOOL, SI_MANUF_TOOL_LINK, SI_MANUF_TOOL_TYPE, SI_PPH, SI_PPH_SMD, SI_PRODUCT, SI_PRODUCTION_LAYOUT, SI_STATION, THT_INSTRUCTION, VS_COORDINATES, VS_TYPE, WORKER_SKILL
 - **TRACE.CREATED_DATE** (16 objects): ACCOUNT, AREA, BARCODE, BARCODE_CABLE, DEPARTMENT_RELATING, DOWNTIME_CODE, GSID_PATTERN, IC_INVENTORY, LINE, MES_INTERNAL_UID, MI_REFILL, OEE_DETAIL, ROUTING, SHIFT, STATION, TEMP_DOWNTIME
-- **TRACE.WORK_CENTER_NO** (15 objects): IFS_ROUTING_OPERATION, MV_PROD_ORDER_MASTER_VIEW, OEE_STATE, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_SMT, SAP_OPERATION_LIST, SAP_ROUTING_MAP, SAP_WORK_CENTER, SI_EQUIPMENT_PLAN, SI_PPH, SI_PPH_SMD, SI_STATION, TEMP_EFFICIENCY_FOR_MONTH, TEMP_EFFICIENCY_FROM_SAP
+- **TRACE.WORK_CENTER_NO** (15 objects): previous-ERP logical object, MV_PROD_ORDER_MASTER_VIEW, OEE_STATE, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_SMT, SAP_OPERATION_LIST, SAP_ROUTING_MAP, SAP_WORK_CENTER, SI_EQUIPMENT_PLAN, SI_PPH, SI_PPH_SMD, SI_STATION, TEMP_EFFICIENCY_FOR_MONTH, TEMP_EFFICIENCY_FROM_SAP
 - **TRACE.STATION** (14 objects): EFFICIENCY_OPERATOR, FPY_DAILY, FPY_DAILY_ATE, FPY_DAILY_ATS, FPY_DAILY_HIGH_VOLTAGE, HU_HISTORY, INSTRUMENT_SETUP, NG_CODE, PLANNING, PROCESS_LOCK, TEMP_PROCESS_LOCK, TRS_PROD_HISTORY, TRS_PROD_LAYOUT, UPH
 - **TRACE.QUANTITY** (12 objects): DATA_SMD, HUID_SERIAL, HU_HISTORY, MATERIAL_TRANSFER, MATERIAL_TRANSFER_BB, MATERIAL_TRANSFER_SMD, MV_PURCHASE_ORDERS, PROD_ORDER_REF, SEMI_GOOD_SMD, TEMP_EFFICIENCY_FOR_MONTH, TEMP_EFFICIENCY_FROM_SAP, WAREHOUSE_TRANSFER
 - **TRACE.SIT** (12 objects): ACCOUNT, AREA, DEPARTMENT_RELATING, DOWNTIME_CODE, EFFICIENCY, LINE, MODEL_PROPERTIES, OEE_DETAIL, OEE_METRIC, PLANNING, PRODUCTION_STAFF, TEMP_DOWNTIME
 - **LINECONTROL.ID** (11 objects): LINE_COMMENTS, LINE_EVENTS, LINE_STATE, PROD_LINE_LAYOUT, PROD_LINE_LAYOUT_BACKUP, PROD_LINE_LAYOUT_HISTORY, PROD_WORK_INSTRUCTION, SKILL_EVENTS, SKILL_LAYOUT, SKILL_LIST, SKILL_MATRIX
 - **TRACE.AREA** (11 objects): DATA_EFFICIENCY, DATA_REWORK, EFFICIENCY_OPERATOR, LINE, MASTER_PRODUCTION_SCHEDULE, ROUTING_STATION, SAP_WORK_CENTER, SCRAP, TEMP_EFFICIENCY_FOR_MONTH, TEMP_EFFICIENCY_FROM_SAP, WIP_AREA
 - **TRACE.CREATOR** (11 objects): AREA, DEPARTMENT_RELATING, DOWNTIME_CODE, GSID_PATTERN, IC_INVENTORY, LINE, OEE_DETAIL, ROUTING, SHIFT, STATION, TEMP_DOWNTIME
-- **TRACE.DEPARTMENT_NO** (11 objects): IFS_MACH_RUN_FACTOR_SUM, LINE, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_LINES, PRODUCTION_PLAN_SMT, SAP_WORK_CENTER, SI_DEPARTMENT, SI_PPH, SI_PPH_SMD
+- **TRACE.DEPARTMENT_NO** (11 objects): previous-ERP logical object, LINE, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_LINES, PRODUCTION_PLAN_SMT, SAP_WORK_CENTER, SI_DEPARTMENT, SI_PPH, SI_PPH_SMD
 - **TRACE.DESCRIPTION** (11 objects): GSID_PATTERN_DETAIL, MODEL_PROPERTIES, MV_PURCHASE_ORDERS, SAP_PCB_IN_BOM, SAP_SHOP_ORDERS, SAP_WORK_CENTER, SI_DEPARTMENT, SI_MANUFACTURING_TOOL, SI_PM_HISTORY, SI_STATION, VS_TYPE
 - **TRACE.LINE_ID** (11 objects): EFFICIENCY, FINISHED_GOOD_PS, FINISHED_GOOD_TR, FINISHED_PRE_POTTING_PS, LINE, OEE_DETAIL, PRODUCTION_PLAN_LINES, SEMI_GOOD_SMD, TEMP_DOWNTIME, THT_INSTRUCTION, THT_INSTRUCTION_ADJUST
-- **TRACE.PART_DESCRIPTION** (11 objects): CUSTOMER_VERSION_MASTER_DATA, GSID_PATTERN, LOGISTIC_MASTER_DATA, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_SMT, SHOP_ORDER_HISTORY, TEMP_PPH, WAREHOUSE_TRANSFER
+- **TRACE.PART_DESCRIPTION** (11 objects): CUSTOMER_VERSION_MASTER_DATA, GSID_PATTERN, LOGISTIC_MASTER_DATA, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_SMT, SHOP_ORDER_HISTORY, TEMP_PPH, WAREHOUSE_TRANSFER
 - **TRACE.FAMILY** (10 objects): DATA_CUSTOMER_REPORT, DATA_EFFICIENCY, GSID_DYNAMIC_PLATFORM, GSID_PATTERN, GSID_SERIAL_ID, MODEL_PROPERTIES, PLANNING, SHOP_ORDER_HISTORY, SI_FAMILY, TEMP_PPH
 - **TRACE.MATNR** (10 objects): MV_MASTER_PRICE, MV_MASTER_ROUTING_SAP, MV_MATERIAL_GROUP, MV_PRICE_TO_CUSTOMER, MV_PRICE_TO_GER, MV_PRICE_VN_TO_CUSTOMER, SAP_OPERATION_LIST, SAP_PCB_IN_BOM, SAP_SHOP_ORDERS, TEMP_PRICE_TO_CUSTOMER
-- **TRACE.DRAWING_NO** (9 objects): DATA_EFFICIENCY, MODEL_PROPERTIES, PLANNING, PRODUCTION_PLAN, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_SMT, SAP_PCB_IN_BOM, SAP_SHOP_ORDERS
-- **TRACE.REVISED_QTY_DUE** (9 objects): CUSTOMER_VERSION_MASTER_DATA, IFS_CUSTOMER_ORDER, MASTER_PRODUCTION_SCHEDULE, MV_PRODUCTION_STATE, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_SMT, SHOP_ORDER_HISTORY
+- **TRACE.DRAWING_NO** (9 objects): DATA_EFFICIENCY, MODEL_PROPERTIES, PLANNING, PRODUCTION_PLAN, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_SMT, SAP_PCB_IN_BOM, SAP_SHOP_ORDERS
+- **TRACE.REVISED_QTY_DUE** (9 objects): CUSTOMER_VERSION_MASTER_DATA, previous-ERP logical object, MASTER_PRODUCTION_SCHEDULE, MV_PRODUCTION_STATE, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_SMT, SHOP_ORDER_HISTORY
 - **TRACE.UPDATED_DATE** (9 objects): ACCOUNT, AREA, DEPARTMENT_RELATING, DOWNTIME_CODE, IC_INVENTORY, OEE_DETAIL, SHIFT, STATION, TEMP_DOWNTIME
 - **TRACE.BARCODE_ID** (8 objects): BARCODE, BARCODE_CABLE, FINISHED_GOOD_PS, FINISHED_GOOD_PS_HISTORY, FINISHED_GOOD_TR, LINK_BARCODE_HOUSING, LINK_BARCODE_HOUSING_HISTORY, SEMI_GOOD_SMD
-- **TRACE.DEPARTMENT** (8 objects): ACCOUNT, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, PRODUCTION_PLAN_IFS, PRODUCTION_PLAN_SMT, SAP_WORK_CENTER, SI_PPH, SI_PPH_SMD
+- **TRACE.DEPARTMENT** (8 objects): ACCOUNT, MV_PROD_ORDER_MASTER_VIEW, PRODUCTION_PLAN_DWH_HISTORY, previous-ERP production-plan object, PRODUCTION_PLAN_SMT, SAP_WORK_CENTER, SI_PPH, SI_PPH_SMD
 - **TRACE.LINE** (8 objects): FINISHED_GOOD_PS_HISTORY, MATERIAL_TRANSFER, MATERIAL_TRANSFER_BB, MATERIAL_TRANSFER_SMD, OUTPUT_TIMELINE, PLANNING, SI_PROGRAMS_ASM, TRS_PROD_HISTORY
 
 ## Object-by-object profile
@@ -167,10 +167,10 @@ These are candidate-generation hubs, not relationships. Generic keys such as ID/
 | TRACE | `HU_HISTORY` | TABLE | 43 | 10 | other_configuration_or_transaction | 3 |
 | TRACE | `ICT_HEADER` | TABLE | 1138 | 9 | production_test | 3 |
 | TRACE | `IC_INVENTORY` | TABLE | 454403 | 12 | material_inventory | 3 |
-| TRACE | `IFS_CUSTOMER_ORDER` | TABLE | 27028 | 11 | production_order_planning | 3 |
-| TRACE | `IFS_MACH_RUN_FACTOR_SUM` | TABLE | 616 | 6 | other_configuration_or_transaction | 3 |
-| TRACE | `IFS_ROUTING_OPERATION` | TABLE | 37 | 5 | production_order_planning | 3 |
-| TRACE | `IFS_SHOP_MATERIAL_ALLOC` | TABLE | 2220053 | 17 | production_test | 3 |
+| TRACE | `previous-ERP logical object` | TABLE | 27028 | 11 | production_order_planning | 3 |
+| TRACE | `previous-ERP logical object` | TABLE | 616 | 6 | other_configuration_or_transaction | 3 |
+| TRACE | `previous-ERP logical object` | TABLE | 37 | 5 | production_order_planning | 3 |
+| TRACE | `previous-ERP material allocation object` | TABLE | 2220053 | 17 | production_test | 3 |
 | TRACE | `INSTRUMENT_SETUP` | TABLE | 859 | 9 | other_configuration_or_transaction | 3 |
 | TRACE | `ISSUE_HISTORY` | TABLE | 846093 | 6 | other_configuration_or_transaction | 3 |
 | TRACE | `LEAD_BARCODE` | TABLE | 112 | 6 | serial_identity | 3 |
@@ -229,7 +229,7 @@ These are candidate-generation hubs, not relationships. Generic keys such as ID/
 | TRACE | `PROCESS_LOCK` | TABLE | 8 | 4 | other_configuration_or_transaction | 3 |
 | TRACE | `PRODUCTION_PLAN` | TABLE | 16099 | 23 | production_order_planning | 3 |
 | TRACE | `PRODUCTION_PLAN_DWH_HISTORY` | TABLE | 71760 | 46 | production_order_planning | 3 |
-| TRACE | `PRODUCTION_PLAN_IFS` | TABLE | 1537 | 41 | production_order_planning | 3 |
+| TRACE | `previous-ERP production-plan object` | TABLE | 1537 | 41 | production_order_planning | 3 |
 | TRACE | `PRODUCTION_PLAN_LINES` | TABLE | 2195 | 9 | production_order_planning | 3 |
 | TRACE | `PRODUCTION_PLAN_SMT` | TABLE | 200 | 24 | production_order_planning | 3 |
 | TRACE | `PRODUCTION_STAFF` | TABLE | 136 | 7 | production_order_planning | 3 |
@@ -390,7 +390,7 @@ Detailed aggregate counts are in `trace_verified_relationships_2026-10-03.json`.
 
 - `MODEL_PROPERTIES.PART_NO` is an enabled unique primary key. Full distinct-value checks show complete source coverage: `MV_FINISHED_GOOD_PS` 738/738, `TARGET_FPY` 472/472, `PACKING_MASTER_LIST` 166/166, `CUSTOMER_VERSION_MASTER_DATA` 171/171, and `SAFETY_QUANTITY_SMD` 18/18.
 - `PRODUCTION_PLAN_LINES.LINE_ID` → `LINE.LINE_ID`: 21/22 distinct plan-line IDs match the unique line master; one unmatched ID remains.
-- `PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO` → `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: all 142/142 distinct pairs match; order-only coverage is also 142/142. Keep order/part context and source row grain.
+- `PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO` → `previous-ERP production-plan object.ORDER_NO+PART_NO`: all 142/142 distinct pairs match; order-only coverage is also 142/142. Keep order/part context and source row grain.
 - Reproducible SQL: `verify_small_dimension_relationships_2026-10-03.sql`; aggregate evidence is in `trace_verified_relationships_2026-10-03.json`.
 
 ## Cross-column genealogy probes (bounded samples)
@@ -435,8 +435,8 @@ All 20 MVs were inspected; all DDL extractions succeeded. Every MV reports deman
 - `SKILL.SKILL_NO2` → `WORKER_SKILL.SKILL_NO2`: 92/92 distinct worker-skill values map to the unique skill master; all 6,632 worker-skill rows match. Promoted as a verified data mapping.
 - `LEAD_BARCODE.BARCODE` ↔ `LEAD_BARCODE_PRINTING.BARCODE`: 80 distinct values overlap; 99/115 lead rows and 80/175 printing rows match. Direction/lifecycle remains unproven.
 - `SI_PROGRAMS_ASM.PART_NO` ↔ `SI_PROGRAMS_AVAILABLE.PART_NO`: 182/211 ASM part values overlap; 739/806 ASM rows and 197/492 available rows match. Different row grains mean part-only joins may multiply records; test SIDE/LINE/SETUP_NAME.
-- `MASTER_PRODUCTION_SCHEDULE.ORDER_NO+PART_NO` ↔ `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 402 distinct pairs overlap; 898/8,082 MPS rows and 1,383/1,537 MES-loaded material data rows match. MPS retains multiple schedule/lifecycle rows per pair.
-- `MV_PROD_ORDER_MASTER_VIEW.ORDER_NO+PART_NO` ↔ `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 155/161 distinct MV pairs overlap; 573/594 MV rows match. Treat as high-overlap candidate, not a declared FK.
+- `MASTER_PRODUCTION_SCHEDULE.ORDER_NO+PART_NO` ↔ `previous-ERP production-plan object.ORDER_NO+PART_NO`: 402 distinct pairs overlap; 898/8,082 MPS rows and 1,383/1,537 MES-loaded material data rows match. MPS retains multiple schedule/lifecycle rows per pair.
+- `MV_PROD_ORDER_MASTER_VIEW.ORDER_NO+PART_NO` ↔ `previous-ERP production-plan object.ORDER_NO+PART_NO`: 155/161 distinct MV pairs overlap; 573/594 MV rows match. Treat as high-overlap candidate, not a declared FK.
 - `TEMP_PPH.PART_NO` → `SI_PPH.PART_NO`: 860/864 TEMP_PPH parts map; no searched source-code path establishes staging/refresh semantics.
 - Reproducible SQL and aggregate results: `verify_targeted_semantic_candidates_2026-10-03.sql` and `trace_targeted_semantic_candidate_validation_2026-10-03.json`.
 
@@ -450,7 +450,7 @@ All 20 MVs were inspected; all DDL extractions succeeded. Every MV reports deman
 
 ## Invalid object / materialized-view status (read-only)
 
-- Current dictionary check finds 9 invalid objects: 4 materialized views, 3 views, 1 package body and 1 procedure. Only `TRACE.V_EXPORT_FESTOOL` has a visible compiler error (`ORA-12154` resolving `IFS_PROD8`); the other 8 have no `ALL_ERRORS` rows.
+- Current dictionary check finds 9 invalid objects: 4 materialized views, 3 views, 1 package body and 1 procedure. Only `TRACE.V_EXPORT_FESTOOL` has a visible compiler error (`ORA-12154` resolving `previous-ERP logical object`); the other 8 have no `ALL_ERRORS` rows.
 - `TRACE.MV_PCB_LEVEL` is `NEEDS_COMPILE`, last refreshed 2024-03-18; `TRACE.MV_PROD_ORDER_MASTER_VIEW` depends on it and is also `NEEDS_COMPILE`. `TRACE.MV_PRODUCTION_STATE` and `LINECONTROL.MV_PRD_LAYOUT_STATUS` are also invalid/NEEDS_COMPILE, despite no visible compiler diagnostics.
-- `TRACE.TRS_REPORT_PKG` references unresolved external `IFSAPP.PURCHASE_PART_SUPPLIER_LOV`; `P_CHECK_LEAD_BARCODE` references `SYS_STUB_FOR_PURITY_ANALYSIS` with no visible status. `V_EXPORT_FESTOOL` DDL uses `IFSAPP.SHOP_ORD_CFV@IFS_PROD8` and also joins current FG barcode to housing customer barcode.
+- `TRACE.TRS_REPORT_PKG` references unresolved external `previous-ERP supplier lookup object`; `P_CHECK_LEAD_BARCODE` references `SYS_STUB_FOR_PURITY_ANALYSIS` with no visible status. `V_EXPORT_FESTOOL` DDL uses `previous-ERP order confirmation view@previous-ERP logical object` and also joins current FG barcode to housing customer barcode.
 - No compile, refresh, grant or DDL action was performed. Treat these as operational follow-up items requiring separate change control, not as database relationships verified by this analysis. Structured details: `invalid_object_compile_status_2026-10-03.json`.

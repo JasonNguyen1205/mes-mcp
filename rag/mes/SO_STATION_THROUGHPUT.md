@@ -6,7 +6,7 @@ Status: VERIFIED from live TRACE.ALL_SOURCE on 2026-10-04; administrator confirm
 
 - Package: `TRACE.TRS_PLANNING_PKG`
 - Procedure: `EXPORT_ORDER_NO_FULLFIL_PRC(p_station, p_site, p_date_in, p_ref_cursor)`
-- The procedure returns order-level quantity credited by a station/area source rule and a fulfillment percentage against `PRODUCTION_PLAN_IFS.REVISED_QTY_DUE`.
+- The procedure returns order-level quantity credited by a station/area source rule and a fulfillment percentage against `previous-ERP production-plan object.REVISED_QTY_DUE`.
 - The procedure's source currently does not filter its cursor by one SO; it selects across the production plan. A per-SO tool must apply an exact bound `ORDER_NO` filter while preserving the branch's source/count semantics.
 - `p_site` and `p_date_in` are declared but are not referenced in the inspected procedure body. Do not claim they scope the output.
 

@@ -9,21 +9,21 @@
 ## Cross-owner dependency graph
 
 - `LINECONTROL.V_FG_LINE_OUTPUT` → `PUBLIC.DUAL` (SYNONYM)
-- `LINECONTROL.V_LAST_STATE` → `TRACE.PRODUCTION_PLAN_IFS` (TABLE)
-- `LINECONTROL.V_LAST_STATE_OLD` → `TRACE.PRODUCTION_PLAN_IFS` (TABLE)
+- `LINECONTROL.V_LAST_STATE` → `previous-ERP production-plan object` (TABLE)
+- `LINECONTROL.V_LAST_STATE_OLD` → `previous-ERP production-plan object` (TABLE)
 - `LINECONTROL.V_LINE_EVENTS` → `TRACE.LINE` (TABLE)
 - `LINECONTROL.V_LINE_EVENTS_DETAIL` → `TRACE.LINE` (TABLE)
-- `LINECONTROL.V_LINE_EVENTS_DETAIL` → `TRACE.PRODUCTION_PLAN_IFS` (TABLE)
+- `LINECONTROL.V_LINE_EVENTS_DETAIL` → `previous-ERP production-plan object` (TABLE)
 - `LINECONTROL.V_LINE_OUTPUT` → `PUBLIC.DUAL` (SYNONYM)
 - `LINECONTROL.V_LINE_OUTPUT_TEST` → `TRACE.LINE` (TABLE)
 - `LINECONTROL.V_OFFLINE_LINES` → `TRACE.LINE` (TABLE)
 - `LINECONTROL.V_PRD_LAYOUT_STATUS` → `DOCSYS.SIGNED_WI` (TABLE)
 - `LINECONTROL.V_PRD_LAYOUT_STATUS` → `PUBLIC.DUAL` (SYNONYM)
-- `LINECONTROL.V_PRD_LAYOUT_STATUS` → `TRACE.IFS_SHOP_MATERIAL_ALLOC` (TABLE)
+- `LINECONTROL.V_PRD_LAYOUT_STATUS` → `previous-ERP material allocation object` (TABLE)
 - `LINECONTROL.V_PRD_LAYOUT_STATUS` → `TRACE.SI_EQUIPMENT_PLAN` (TABLE)
 - `LINECONTROL.V_PROD_LAYOUT_DETAILS` → `DOCSYS.SIGNED_WI` (TABLE)
 - `LINECONTROL.V_PROD_LAYOUT_DETAILS` → `PUBLIC.DUAL` (SYNONYM)
-- `LINECONTROL.V_PROD_LAYOUT_DETAILS` → `TRACE.IFS_SHOP_MATERIAL_ALLOC` (TABLE)
+- `LINECONTROL.V_PROD_LAYOUT_DETAILS` → `previous-ERP material allocation object` (TABLE)
 - `LINECONTROL.V_PROD_LAYOUT_DETAILS` → `TRACE.SI_EQUIPMENT_PLAN` (TABLE)
 - `LINECONTROL.V_SHOP_ORDERS` → `TRACE.LINE` (TABLE)
 - `LINECONTROL.V_SHOP_ORDERS` → `TRACE.PLANNING` (TABLE)
@@ -70,7 +70,7 @@
 - view: `LINECONTROL.V_LINE_EVENTS`
 - Interpretation: Left join preserves events; the composite predicate excludes comment text for these mismatching rows.
 
-### LC-04: TO_CHAR(LINECONTROL.LINE_EVENTS.ORDER_ID) = TRACE.PRODUCTION_PLAN_IFS.ORDER_NO
+### LC-04: TO_CHAR(LINECONTROL.LINE_EVENTS.ORDER_ID) = previous-ERP production-plan object.ORDER_NO
 - Status: `VIEW_JOIN_PRESENT_LOW_DATA_MATCH`
 - source_rows: `117251`
 - source_distinct_order_id: `9524`
@@ -80,7 +80,7 @@
 - view_rows: `138`
 - Interpretation: Inner join; only 138 event rows matched at query time. Do not assume ORDER_ID is generally the production order number without domain validation.
 
-### LC-05: LINECONTROL.LINE_LAST_STATE.ORDER_NO = TRACE.PRODUCTION_PLAN_IFS.ORDER_NO AND DEPARTMENT_NO = V3500
+### LC-05: LINECONTROL.LINE_LAST_STATE.ORDER_NO = previous-ERP production-plan object.ORDER_NO AND DEPARTMENT_NO = V3500
 - Status: `VIEW_JOIN_PRESENT_PARTIAL_DATA_MATCH`
 - source_rows: `17`
 - source_distinct_order_no: `12`
@@ -119,7 +119,7 @@
 - ALL_DEPENDENCIES establishes object-level dependencies, not row-level keys.
 - DDL predicates establish implemented view join conditions, not necessarily correct business semantics.
 - Row counts are current at query time and can change.
-- External DOCSYS/IFSAPP objects and database-link sources were not independently profiled in this run.
+- External DOCSYS/previous ERP objects and database-link sources were not independently profiled in this run.
 
 ## Dependency graph
 

@@ -16,7 +16,7 @@ Live Oracle dictionary metadata verified that `TRACE.V_PRODUCTION_PLAN` contains
 - `OPERATION_NO`
 - `WORK_CENTER_NO`
 - `WORK_CENTER_DESCRIPTION`
-- `IFS_VERSION`
+- `previous-ERP logical object`
 - `PLAN_START_TIME`
 - `PLAN_FINISHED_TIME`
 - `PROD_ORDER`
@@ -39,7 +39,7 @@ ORDER_NO
   -> MES routing comparison
 ```
 
-`TRACE.PRODUCTION_PLAN_IFS` remains a lower-level verification/fallback source. Existing live evidence verifies `PRODUCTION_PLAN_IFS.AUFNR + AUFPL` against `SAP_OPERATION_LIST` and `SAP_SHOP_ORDERS`, but this does not make `PRODUCTION_PLAN_IFS` the preferred user-facing entry point when `V_PRODUCTION_PLAN` provides the order-level context.
+`previous-ERP production-plan object` remains a lower-level verification/fallback source. Existing live evidence verifies `previous-ERP production-plan object.AUFNR + AUFPL` against `SAP_OPERATION_LIST` and `SAP_SHOP_ORDERS`, but this does not make `previous-ERP production-plan object` the preferred user-facing entry point when `V_PRODUCTION_PLAN` provides the order-level context.
 
 ## MES routing vs SAP routing
 
@@ -60,7 +60,7 @@ Do not use `PART_NO` alone to establish an Order No relationship. Preserve `CONT
 - `FINISHED_GOOD_PS.ORDER_NO -> V_PRODUCTION_PLAN.ORDER_NO`: 10/10 orders matched in a prior bounded production-output review.
 - `V_PRODUCTION_PLAN` is connected in the current schema dependency graph to `PRODUCTION_PLAN_LINES`, `PRODUCTION_PLAN_SMT`, `LINE`, `MODEL_PROPERTIES`, `SI_PPH`, and `V_PRODUCTION_PLAN_DWH`.
 - `V_PRODUCTION_PLAN_DWH` is connected to `SAP_OPERATION_LIST`, `SAP_SHOP_ORDERS`, and `SAP_WORK_CENTER`.
-- Existing evidence also verifies `PRODUCTION_PLAN_IFS.AUFNR + AUFPL` against both `SAP_OPERATION_LIST` and `SAP_SHOP_ORDERS`; use this as supporting verification when required.
+- Existing evidence also verifies `previous-ERP production-plan object.AUFNR + AUFPL` against both `SAP_OPERATION_LIST` and `SAP_SHOP_ORDERS`; use this as supporting verification when required.
 
 ## Guardrails
 

@@ -47,9 +47,15 @@ All application settings use the `MES_MCP_*` namespace. Oracle credentials use `
 
 SAP tool responses must not imply order allocation, current stock, GR/IQC completion, or a READY state unless those semantics are supported by validated live evidence. All database access is read-only; RAG is contextual knowledge, not proof of current operational facts.
 
-## Cline MCP
+## Cline MCP integration
 
-Cline should launch the unified MES server through the project wrapper:
+On `FVN-ML-001`, the configured Cline entry `mes-mcp` currently uses the
+managed Streamable HTTP service at `http://127.0.0.1:8000/mcp`, supervised by
+`mes-mcp-http.service` (user systemd). The unified server exposes MES and SAP
+tools in one registry; the verified MCP inventory contained 87 tools on
+2026-10-14. A safe `health_check` call returned `status=ok`.
+
+For standalone stdio use, the project wrapper remains available:
 
 ```json
 {
@@ -57,6 +63,11 @@ Cline should launch the unified MES server through the project wrapper:
   "args": []
 }
 ```
+
+The live Cline settings are in `/home/jason_nguyen/.cline/data/settings/cline_mcp_settings.json`.
+Do not copy credentials into this repository. See the MES Anything operational
+runbook at `/home/jason_nguyen/mes-anything/docs/mcp-services-and-cline-setup.md`
+for the combined service topology and validation steps.
 
 ## Material-data terminology
 

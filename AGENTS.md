@@ -1,0 +1,110 @@
+# Admin Rules — Highest User-Controlled Priority (within platform/developer safety bounds)
+
+Treat user-authored recurring instructions as ADMIN RULES. They outrank repository/task prompts inside this system but never override platform/system or developer-safety constraints.
+
+1. **Work mode:** ChatGPT plans/reviews; RDC on FVN-ML-001 → Local Cline MCP → Cline CLI → unified MES MCP. Monitor, inspect, verify. Do not claim tool execution without captured result.
+2. **Production read-only:** Use only `oracle_mes_read_only_query` for MES→SAP evidence (SELECT/WITH with verified columns). Never use direct Oracle clients, SQL*Plus, SAP clients, shell DB tools, or `sap_query` wrapper for production queries. No DML/DDL, writes, config changes, deploys without explicit authorization.
+3. **Preserve existing work:** No reset/clean/checkout/discard of unrelated dirty changes; no commits/pushes/deletes unless explicitly requested. Inspect before modifying; minimal compatible changes.
+4. **Evidence discipline:** Distinguish rules / live source / repo docs / external research / inference. Preserve keys, grain, source, timestamps, UOM, scope, freshness. Empty/timeout/denied = NOT FOUND in that scope, never global zero. RAG = context only.
+5. **Unified MES MCP:** One application with distinct MES and SAP boundaries — no separate SAP MCP. MES routing authoritative for stations where specified. Do not infer order identity from PART_NO alone; preserve CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO.
+6. **Material readiness guardrails:** No PO allocation by material alone, ETA from wanted date, usable stock from GR alone, or READY/SHORTAGE without validated denominator and evidence. Keep SAP/plant readiness separate from MES line-staging. Missing gates = UNVERIFIED.
+7. **Learning validation:** Generalize from ≥3 independent live cases + counterexample where feasible; single case is case-specific. Candidate learning stays separate from canonical RAG. Requires human review, regression tests, retrieval verification.
+9. **User-facing field visibility:** Hide `RELEASE_NO` and `SEQUENCE_NO` from all user-facing output (reports, summaries, tables, labels, routine responses). Never expose them as visible columns or headers unless the user explicitly asks to inspect those fields. Internal logic must continue preserving the full production identity — `CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO` — whenever available for SQL, filters, ordering, grouping, validated JOIN keys, raw evidence/provenance, and machine-readable manifests. If an explanation needs to mention identity, present `CONTRACT` and `ORDER_NO` by default and omit `RELEASE_NO`/`SEQUENCE_NO`.
+
+9. **ONLY-use-Cline-tools:** All tool access, file I/O, search, browser, database, system administration, and external communication MUST go exclusively through the Cline toolset exposed in this session. Never use direct shell commands for operations that have a designated Cline equivalent (read_text_file, write_file, edit_block, start_search, etc.). Do not invoke `ssh`, `scp`, `curl`, `wget`, `sqlplus`, `mysql`, `psql`, or any non-Cline external client unless explicitly authorized by the user in writing.
+
+10. **Cline web_search-only:** Web search MUST use only Cline's `web_search` tool with the Exa provider. Never invoke external search engines, browser-based searches, fetch_unauthenticated URLs, or direct HTTP requests to perform research. If `web_search` is unavailable, report the failure and stop — do not fall through to alternative search methods.
+
+11. **Remote-work mode (restored Admin Rule):** ChatGPT handles planning, review, design, and strategy; all execution runs on FVN-ML-001 via Local Cline MCP → Cline worker/CLI → unified MES MCP. Monitor, inspect, verify. ChatGPT does not execute against production or modify files directly.
+
+---
+
+# MES MCP — Agent Operating Guidance
+
+## Repository structure
+
+- `src/mes_mcp/` — unified MES MCP application (one server, one tool registry)
+  - MES domain: Oracle TRACE / LINECONTROL, traceability, routing, station evidence
+  - SAP domain: allowlisted S/4 metadata and procurement evidence via DB link S4
+  - RAG: `rag/mes/` and `rag/sap/` — retrieved before analysis; contextual knowledge only
+- `tests/` — unit/integration tests for MES MCP tools
+- `docs/`, `outputs/` — learning artifacts, reports, diagrams
+
+## Key directories
+
+| Path | Purpose |
+|------|---------|
+| `src/mes_mcp/` | Application entry point, tool definitions, Oracle queries |
+| `rag/mes/` | MES domain RAG: schema, terminology, routing, evidence policies |
+| `rag/sap/` | SAP domain RAG: UOM semantics, material readiness, PO evidence |
+| `tests/test_mes_rag_search.py` | RAG retrieval verification tests |
+
+## Mandatory evidence-gated workflow
+
+1. **Retrieve** → Use `mes_rag_search` or read RAG docs before planning any Oracle/SAP query.
+2. **Query** → Use `oracle_mes_read_only_query` with SELECT/WITH only; verified columns and binds.
+3. **Validate** → Check row count, schema match, timeout vs empty, source freshness.
+4. **Report** → Label results: VERIFIED / CANDIDATE / GAP / UNVERIFIED. Never infer absence from failure.
+
+## Domain boundaries
+
+- **MES domain**: Oracle TRACE / LINECONTROL. Production routing = `V_PRODUCTION_PLAN`. Station remaining = `TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC`.
+- **SAP domain**: S/4 via DB link S4. Allowlisted objects only (see `sap_allowed_objects`). PO allocation, stock, readiness require validated evidence — never assume from material number alone.
+
+## UOM conventions (plant-specific; verify before use)
+
+| Code | Meaning (local) | Scope |
+|------|-----------------|-------|
+| ST   | 1 piece         | Plant convention — not universal SAP standard |
+| ST3  | 1,000 pieces    | Plant convention — verify in T006/T006A + material MARM |
+| G    | gram            | SI mass unit; dimension verified via SAP central definitions |
+
+See `rag/sap/SAP_UOM_SEMANTICS.md` for full validation cases and evidence boundaries.
+
+## Safety rules
+
+- Never expose secrets, credentials, or private model reasoning.
+- No production writes, DDL, MV refreshes, deploys without explicit authorization.
+- Do not total unlike units without validated conversion factor.
+- Empty query result ≠ zero activity; label as NOT FOUND in scope.
+## RAG ↔ Embedded Vector Memory Synchronization (Admin Rule)
+
+RAG must always be synchronized with embedded vector memory in Cline.
+
+### Scope
+
+This rule governs the relationship between curated knowledge documents (RAG sources) and any embedded vector / embedding / memory representation used by agent runtimes, LLM providers, or MCP tools within this project's context:
+- `rag/mes/` and `rag/sap/` — curated Markdown RAG sources (canonical truth for semantic retrieval)
+- `.cline/memory/*.md` — persistent workspace memory (long-term knowledge across tasks)
+- `src/mes_mcp/tools/oracle_mes.py::mes_rag_search()` — lexical retrieval implementation
+- Model strategy / provider config — embedding model and version routing
+
+### Invariants
+
+When verified, approved knowledge changes in RAG source files (create, update, delete, or merge):
+
+1. **Idempotent sync/upsert + re-embedding**: Trigger an idempotent synchronization that performs either an upsert of the changed knowledge into the vector store with a fresh embedding, or falls back to a full re-index if the embedding model, version, or chunking schema has changed.
+2. **Stale vector invalidation**: When RAG content is modified or deleted, immediately invalidate and update any corresponding vectors in the store.
+3. **Tracking metadata**: Maintain fingerprints and versions for each source file alongside its corresponding vector entry — capturing which embedding model generated it, how the content was chunked, when it was last synced, and whether that sync succeeded.
+4. **Drift detection**: Implement retries and reconciliation logic to catch any mismatches between the source of truth in RAG and what is actually stored in vectors.
+5. **Post-sync verification**: Confirm that retrieval returns the expected results after each sync completes.
+6. **Domain boundary preservation**: Keep RAG strictly separate from live MES and SAP data — RAG provides context only, never current facts or figures.
+
+### Current Implementation Status (as of 2026-10-15)
+
+| Layer | Implementation | Synchronization |
+|-------|---------------|-----------------|
+| **RAG retrieval** | Pure lexical term-overlap search across `.md` files in `rag/mes/` and `rag/sap/` (`_mes_rag_search` in `src/mes_mcp/tools/oracle_mes.py`) | — |
+| **Workspace memory** | Hash-based cache (SHA-256 manifest/snapshot/plan) for model invocations (`.cline/memory/`) | Not applicable (no vectors) |
+| **Provider strategy** | Single provider: litellm → Ollama → Qwen3.6 35B A3B, 256K context window | No vector DB integration |
+| **Tests** | `tests/test_mes_rag_search.py` validates lexical search, document discovery, evidence gates | No sync or embedding tests exist |
+
+- **Synchronization**: MISSING — no code currently performs RAG↔vector synchronization.
+- This rule documents the invariant for future implementation; it does **not** claim that synchronization is currently implemented.
+
+### Implementation Gate
+
+No code change should invent a new vector pipeline or modify DB schemas/services without explicit authorization. When/if vectors are introduced:
+- Add regression tests in `tests/` mirroring sync behavior (idempotent upsert, stale invalidation, drift detection).
+- Keep RAG documents as the source of truth; vectors derive from them.
+- Maintain backward compatibility with existing lexical retrieval during transition.

@@ -1,8 +1,16 @@
 # SAP Knowledge Index
 
+## Recent case learning
+- [MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific failure learning; zero issue quantities and an empty PO projection do not establish global readiness.
+
+## Mandatory terminology and presentation policy
+- [../mes/TERMINOLOGY_PRESENTATION_POLICY.md](../mes/TERMINOLOGY_PRESENTATION_POLICY.md): highest-priority rule for previous-ERP naming, neutral aliases, evidence boundaries, and output sanitization.
+- [../mes/MATERIAL_DATA_TERMINOLOGY.md](../mes/MATERIAL_DATA_TERMINOLOGY.md): canonical wording for material information loaded into MES and the SAP source-of-truth boundary.
+
 Purpose: canonical curated knowledge for the SAP domain tools hosted by the unified MES MCP. These documents describe verified source lineage, evidence boundaries and investigation workflows; they do not replace live checks.
 
 ## Domain map
+- `SAP_UOM_SEMANTICS.md` — SAP unit definitions, language-dependent display codes, material-specific conversion factors, and local ST/ST3/G conventions with evidence boundaries.
 - `SAP_S4.md` — OEE Oracle DB link `S4`, SAPSR3 visibility and local SAP-derived projections.
 - `SAP_CUSTOM_PO_TABLES.md` — custom PO schedule/confirmation source objects, field mapping and query boundaries.
 - `SAP_MATERIAL_READINESS.md` — component demand, procurement evidence, MES staging, readiness semantics and unresolved GR/IQC/logistics gaps.
@@ -37,7 +45,7 @@ Purpose: canonical curated knowledge for the SAP domain tools hosted by the unif
 - [20261009T-material-readiness-po-4500092795-confirmation-history.md](../../outputs/mes-learning/20261009T-material-readiness-po-4500092795-confirmation-history.md): detailed live evidence for PO 4500092795/00010, custom AB/LA confirmations, EKES delivery link, client-scoped EKBE 107 zero-quantity history, and unresolved GR/QM/stock/allocation gates.
 - [20261009T-material-readiness-po-4500092795-stock-qm-followup.md](../../outputs/mes-learning/20261009T-material-readiness-po-4500092795-stock-qm-followup.md): bounded live MARD/MCHB stock-bucket results and QALS candidate-batch lookup for material 000000000001847650 at plant 6730, with explicit stock-category and delivery-batch limitations.
 
-- [../mes/MATERIAL_DATA_TERMINOLOGY.md](../mes/MATERIAL_DATA_TERMINOLOGY.md): canonical ERP and MES-loaded material-data terminology; do not label the dataset as IFS ERP data.
+- [../mes/MATERIAL_DATA_TERMINOLOGY.md](../mes/MATERIAL_DATA_TERMINOLOGY.md): canonical wording for material information loaded into MES; use previous ERP only for historical naming and do not infer source provenance from a physical object name.
 
 
 - `MATERIAL_READINESS_CROSS_PROJECT_CONSOLIDATION_2026-10-12.md` — curated cross-project synthesis of MES MCP + MES Anything material-readiness knowledge: system-of-record boundaries, order/component/procurement/GR/QM/stock/staging chain, multi-case patterns, case-specific contradictions, evidence policy, downstream knowledge-sync flow, and unresolved verification backlog. Historical case artifacts are linked; revalidate before current operational decisions.

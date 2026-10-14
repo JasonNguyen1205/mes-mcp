@@ -3,7 +3,7 @@ Status: consolidated business logic; evidence tiers are explicit. Updated 2026-1
 
 ## Order-level routing entry point
 
-For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as the primary production-plan source. Live Oracle metadata verifies that it contains `ORDER_NO`, `PART_NO`, `CONTRACT`, `RELEASE_NO`, `SEQUENCE_NO`, `OPERATION_NO`, `WORK_CENTER_NO`, `WORK_CENTER_DESCRIPTION`, `AUFNR`, and `AUFPL`. Use the path `ORDER_NO -> V_PRODUCTION_PLAN -> AUFNR/AUFPL and operation context -> SAP operation/routing context`. `PRODUCTION_PLAN_IFS` is a lower-level verification/fallback source, not the preferred entry point. A `TRACE.ROUTING` query keyed only by `PART_NO` remains a part/revision-level candidate, not proof of an SO's effective routing.
+For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as the primary production-plan source. Live Oracle metadata verifies that it contains `ORDER_NO`, `PART_NO`, `CONTRACT`, `RELEASE_NO`, `SEQUENCE_NO`, `OPERATION_NO`, `WORK_CENTER_NO`, `WORK_CENTER_DESCRIPTION`, `AUFNR`, and `AUFPL`. Use the path `ORDER_NO -> V_PRODUCTION_PLAN -> AUFNR/AUFPL and operation context -> SAP operation/routing context`. `previous-ERP production-plan object` is a lower-level verification/fallback source, not the preferred entry point. A `TRACE.ROUTING` query keyed only by `PART_NO` remains a part/revision-level candidate, not proof of an SO's effective routing.
 
 ## 1. Identity and genealogy
 
@@ -83,7 +83,7 @@ For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as t
 
 - `SAP_OPERATION_LIST.ORDER_NO` → `SAP_SHOP_ORDERS.ORDER_NO`: all 661 distinct operation-list orders match the 808 distinct shop-order records; 1,971 joined rows remain 1,971 distinct order/operation pairs; `PART_NO` agrees on all joined rows; max 8 operations/order.
 - `LINECONTROL.V_LINE_EVENTS` uses `LINE_EVENTS.LINE_ID = TRACE.LINE.LINE_ID` and `STATE_ID = LINE_STATE.ID`; live checks found 117,211/117,251 line matches (40 orphans) and 117,251/117,251 state matches. The comment join is `COMMENT_ID=ID AND LINE_ID=LINE_ID`; only 6,076/7,574 non-null comment rows matched both fields.
-- `LINECONTROL.V_LINE_EVENTS_DETAIL` joins `TO_CHAR(LINE_EVENTS.ORDER_ID)` to `TRACE.PRODUCTION_PLAN_IFS.ORDER_NO`; only 138/117,251 sampled source rows matched at query time. Do not assume ORDER_ID is generally a production order number.
+- `LINECONTROL.V_LINE_EVENTS_DETAIL` joins `TO_CHAR(LINE_EVENTS.ORDER_ID)` to `previous-ERP production-plan object.ORDER_NO`; only 138/117,251 sampled source rows matched at query time. Do not assume ORDER_ID is generally a production order number.
 - Full non-APEX dictionary scope is 1,421 ALL_OBJECTS rows / 1,290 distinct owner-name identities / 2,740 dependency edges; 312 are distinct logical tables/views/materialized views (332 dictionary rows including duplicate MV TABLE rows). Candidate overlap validations are partial; see `mes_schema_analysis_2026-10-03.md`.
 
 - `DATA_MI.BARCODE` → `DATA_ICT.BARCODE`: full source coverage 362/362 with order/part equality. `DATA_MI.BARCODE` → `DATA_ATS.BARCODE`: 172/362 partial matches, all with order/part equality. See `verify_data_mi_ict_ats_barcode_2026-10-03.sql`.

@@ -66,7 +66,7 @@ Verified mappings (2026-10-03):
 - `DATA_MI.BARCODE = DATA_ATS.BARCODE`: 172/362 source rows match, all with identical order/part; verified partial overlap only.
 - `MV_FINISHED_GOOD_PS.PART_NO`, `TARGET_FPY.PART_NO`, `PACKING_MASTER_LIST.PART_NO`, `CUSTOMER_VERSION_MASTER_DATA.PART_NO`, and `SAFETY_QUANTITY_SMD.PART_NO` all map completely to the unique `MODEL_PROPERTIES.PART_NO` master (738/738, 472/472, 166/166, 171/171, and 18/18 distinct values respectively).
 - `PRODUCTION_PLAN_LINES.LINE_ID` → `LINE.LINE_ID`: 21/22 distinct values map to the unique line master; one unmatched value.
-- `PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO` → `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 142/142 distinct pairs match; order-only coverage is also 142/142.
+- `PRODUCTION_PLAN_SMT.ORDER_NO+PART_NO` → `previous-ERP production-plan object.ORDER_NO+PART_NO`: 142/142 distinct pairs match; order-only coverage is also 142/142.
 - `LINECONTROL.LINE_EVENTS.LINE_ID` → `TRACE.LINE.LINE_ID`: 117,211/117,251 events map; 40 rows reference one unmatched line ID. Trigger source confirms the lookup.
 - `LINECONTROL.LINE_EVENTS.STATE_ID` → `LINECONTROL.LINE_STATE.ID`: 117,251/117,251 events map; trigger source confirms the lookup.
 - `TO_CHAR(LINECONTROL.LINE_EVENTS.ORDER_ID)` → `TRACE.SHOP_ORDER_HISTORY.ORDER_NO`: 9,086/9,524 distinct event order IDs and 88,164/117,251 event rows match. Matched orders have one history row/part, but SHOP_ORDER_HISTORY is not globally unique by ORDER_NO (33,575 rows / 29,176 orders); 438 event IDs are unmatched.
@@ -76,14 +76,14 @@ Verified mappings (2026-10-03):
 - `TRACE.WORKER_SKILL.SKILL_NO2` → `TRACE.SKILL.SKILL_NO2`: all 6,632 worker-skill rows and all 92 distinct values map to the unique skill master key.
 - `TRACE.GSID_PATTERN_DETAIL.PATTERN_ID` → `TRACE.GSID_PATTERN.PATTERN_ID`: 5,439/5,480 detail rows map to the unique parent key; 41 rows across 7 distinct IDs are unmatched. `GSID_COMMON_PKG` directly joins these tables.
 - `TRACE.MENU_PERMISSION.MENU_ID` → `TRACE.MENU_OF_APPLICATION.MENU_ID`: 4,544/4,555 permission rows map to the unique menu key; 11 rows across 6 IDs are unmatched. `TRS_MENU_PERMISSION_PKG` directly joins these tables.
-- `TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL` → `TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL` and `TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL`: all 1,520 MES-loaded material data rows with AUFNR match both targets and agree on ORDER_NO+PART_NO.
-- `PRODUCTION_PLAN_IFS.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 1,537/1,537 rows map to the unique work-center master.
+- `previous-ERP production-plan object.AUFNR+AUFPL` → `TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL` and `TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL`: all 1,520 MES-loaded material data rows with AUFNR match both targets and agree on ORDER_NO+PART_NO.
+- `previous-ERP production-plan object.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 1,537/1,537 rows map to the unique work-center master.
 - `MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 594/594 rows map to the unique work-center master.
 - `PRODUCTION_PLAN_DWH_HISTORY.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 71,734/71,760 rows map; 26 rows are unmatched in the current master snapshot. TRACE routing procedures use this join.
 
 These are data-verified mappings, not declared foreign keys; partial coverage must be interpreted with lifecycle/process context. Reproducible SQL and aggregate evidence: `verify_link_order_pcb_linked_order_no_2026-10-03.sql`, `verify_finished_good_tr_barcode_master_2026-10-03.sql`, `../sap/verify_sap_operation_list_shop_orders_2026-10-03.sql`, `verify_data_mi_ict_ats_barcode_2026-10-03.sql`, `verify_small_dimension_relationships_2026-10-03.sql`, `verify_linecontrol_relationships_2026-10-03.sql`, and `trace_verified_relationships_2026-10-03.json`.
 
-Remaining work: continue validating metadata candidates not yet covered, especially large history/current-state pairs; promote the cross-column panel/housing/GSID mappings only after full or order-scoped verification; investigate the two unmatched order pairs, low-match `LINE_EVENTS.ORDER_ID` → `PRODUCTION_PLAN_IFS.ORDER_NO` join, and comment-ID/line mismatches; review the four MV `NEEDS_COMPILE` states, refresh jobs, grants, row-level security, and remote SAPSR3/DWH links separately.
+Remaining work: continue validating metadata candidates not yet covered, especially large history/current-state pairs; promote the cross-column panel/housing/GSID mappings only after full or order-scoped verification; investigate the two unmatched order pairs, low-match `LINE_EVENTS.ORDER_ID` → `previous-ERP production-plan object.ORDER_NO` join, and comment-ID/line mismatches; review the four MV `NEEDS_COMPILE` states, refresh jobs, grants, row-level security, and remote SAPSR3/DWH links separately.
 
 
 ## Serial genealogy — implementation and dictionary findings

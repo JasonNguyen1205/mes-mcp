@@ -3,7 +3,7 @@
 Evidence snapshot: read-only Oracle queries on 2026-10-03. This is order-specific RAG context, not a substitute for rerunning live queries.
 
 ## Identity and packaging
-- TRACE.SHOP_ORDER_HISTORY resolves ORDER_NO 1023944 to CONTRACT 7, PART_NO 20003377, RELEASE_NO='*', SEQUENCE_NO='*', IFS_VERSION V11, revised quantity 2,400, part description "PSU BAXTER500/CA/28 15.5743.511-00".
+- TRACE.SHOP_ORDER_HISTORY resolves ORDER_NO 1023944 to CONTRACT 7, PART_NO 20003377, RELEASE_NO='*', SEQUENCE_NO='*', previous-ERP logical object V11, revised quantity 2,400, part description "PSU BAXTER500/CA/28 15.5743.511-00".
 - TRACE.FINISHED_GOOD_PS contains 2,340 current packed rows for this order/part; first packing 2026-05-29 13:35:29; last packing 2026-09-12 16:07:40; 157 distinct boxes and 13 pallets.
 - Packaging is evidence of packed units, not proof that all planned units completed every required operation.
 

@@ -1,10 +1,17 @@
 # MES RAG Memory Index
+
+## Mandatory terminology and presentation policy
+- [TERMINOLOGY_PRESENTATION_POLICY.md](TERMINOLOGY_PRESENTATION_POLICY.md): highest-priority rule for user-facing wording, legacy object-name masking, evidence tiers, and output sanitization.
+- [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical wording for material information loaded into MES and SAP source-of-truth boundaries.
+- [MES_TEST_DATA_SEMANTICS.md](MES_TEST_DATA_SEMANTICS.md): evidence-gated interpretation of ICT/ATS/ATE payloads, first-attempt flags, status, FPY, and rework.
+
 Status: preliminary investigation; verified against live read-only Oracle metadata and unauthenticated HTTP responses on 2026-10-02.
 Use these files as operational context, not as a substitute for live validation.
 
 - [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md): Order No-level routing resolution. Prefer `V_PRODUCTION_PLAN`; use `AUFNR/AUFPL` and operation/work-center context for SAP routing; keep MES routing separate and require genealogy/Unit Serial for production evidence.
 - [MATERIAL_TRANSFER_SCHEMA.md](MATERIAL_TRANSFER_SCHEMA.md): live Oracle dictionary contract for `TRACE.MATERIAL_TRANSFER` and `TRACE.MATERIAL_TRANSFER_BB`; confirms the component/lot/quantity/date/line/status fields used by material-transfer evidence. This validates schema shape only, not consumption/readiness semantics.
 ## Files
+- [ORACLE_SQL_PLSQL_ENGINEERING.md](ORACLE_SQL_PLSQL_ENGINEERING.md): Oracle SQL correctness, schema discovery, PL/SQL comprehension, execution-plan analysis, query optimization, and evidence-gated self-learning.
 - [MES_DATABASE_CATALOG.md](MES_DATABASE_CATALOG.md): Oracle database, schemas, key objects and column-level observations.
 - [MES_CORE.md](MES_CORE.md): MES application entry point and traceability domain.
 - [PRODUCTION_REPORT.md](PRODUCTION_REPORT.md): Production Report web app on port 7096.
@@ -154,3 +161,6 @@ SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence
 - [ORACLE_LIVE_SOURCE_POLICY.md](ORACLE_LIVE_SOURCE_POLICY.md): mandatory live-read policy plus large-context streaming, newest-first row-limit, complete-scope counts, stable pagination, and explicit timeout/error classification rules for every MES MCP tool chain.
 
 - [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Thông tin nguyên vật liệu đã được load xuống MES”; preserves legacy physical identifiers without treating them as the ERP source.
+
+## Cross-domain Material Readiness learning
+- [../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific lesson that zero issue quantities and an empty local PO projection do not establish overall readiness.
