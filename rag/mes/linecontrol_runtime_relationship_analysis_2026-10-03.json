@@ -151,6 +151,6 @@
     "Layout backup/history table purposes are unresolved despite high key overlap.",
     "All queries are read-only aggregate checks; SQL is in verify_linecontrol_relationships_2026-10-03.sql.",
     "LINE_LAST_STATE currently matches TRACE.LINE.LINE_DESCRIPTION on all 17 rows. Current order-domain overlaps vary by table and should not be treated as complete synchronization.",
-    "LINE_EVENTS.ORDER_ID exact mapping to SHOP_ORDER_HISTORY.ORDER_NO is partial; 438 distinct event IDs do not appear in the current shop-order history snapshot. MPS/IFS coverage is narrower and likely reflects current planning scope."
+    "LINE_EVENTS.ORDER_ID exact mapping to SHOP_ORDER_HISTORY.ORDER_NO is partial; 438 distinct event IDs do not appear in the current shop-order history snapshot. MPS/MES material-data coverage is narrower and likely reflects current planning scope."
   ]
 }

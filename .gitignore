@@ -26,3 +26,6 @@ node_modules/
 
 # MES MCP local runtime state
 .mes_mcp/
+
+# Local Cline task state
+.cline/

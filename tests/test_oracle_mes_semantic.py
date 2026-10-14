@@ -17,6 +17,9 @@ from mes_mcp.connectors.oracle_mes import (
     semantic_sample,
     semantic_overlap,
     semantic_column_candidates,
+    find_orders_by_part,
+    resolve_so_routing,
+    resolve_so_genealogy,
 )
 
 
@@ -52,6 +55,44 @@ class OracleMesSemanticTests(unittest.TestCase):
         self.assertIn("DB_PASSWORD", result["missing_settings"])
         self.assertFalse(result["secrets_exposed"])
         self.assertNotIn("DB_PASSWORD", result)
+
+    @patch.dict("os.environ", {
+        "DB_HOST": "oracle.example.invalid",
+        "DB_SERVICE": "MES",
+        "DB_USER": "test-user",
+        "DB_PASSWORD": "test-password",
+    })
+    @patch("mes_mcp.connectors.oracle_mes.importlib.util.find_spec")
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_connection_status_executes_dual_probe(self, rows, find_spec):
+        find_spec.return_value = object()
+        rows.return_value = [{"DUMMY": "X"}]
+
+        result = connection_status()
+
+        self.assertTrue(result["database_reachable"])
+        self.assertEqual(result["dual_probe"], {"success": True, "rows": [{"DUMMY": "X"}]})
+        self.assertEqual(rows.call_args.args[0], "SELECT * FROM dual")
+        self.assertEqual(rows.call_args.kwargs, {"limit": 1, "timeout_ms": 5000})
+
+    @patch.dict("os.environ", {
+        "DB_HOST": "oracle.example.invalid",
+        "DB_SERVICE": "MES",
+        "DB_USER": "test-user",
+        "DB_PASSWORD": "test-password",
+    })
+    @patch("mes_mcp.connectors.oracle_mes.importlib.util.find_spec")
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_connection_status_reports_dual_probe_failure_safely(self, rows, find_spec):
+        find_spec.return_value = object()
+        rows.side_effect = RuntimeError("ORA-01017: password=secret-value")
+
+        result = connection_status()
+
+        self.assertFalse(result["database_reachable"])
+        self.assertFalse(result["dual_probe"]["success"])
+        self.assertIn("ORA-01017", result["dual_probe"]["error"])
+        self.assertNotIn("secret-value", result["dual_probe"]["error"])
 
     def test_semantic_object_limit_is_bounded(self):
         with self.assertRaises(ValueError):
@@ -138,3 +179,33 @@ class OracleMesSemanticTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_find_orders_by_part_builds_evidence_matrix(self, rows):
+        rows.side_effect = [
+            [{"CONTRACT": "FVN", "ORDER_NO": "1001", "PART_NO": "20003377", "RELEASE_NO": 1, "SEQUENCE_NO": 1}],
+            [{"CONTRACT": "FVN", "ORDER_NO": "1001", "PART_NO": "20003377", "RELEASE_NO": 1, "SEQUENCE_NO": 1,
+              "OPERATION_COUNT": 3}],
+            [{"ORDER_NO": "1001", "PART_NO": "20003377", "PACKED_ROWS": 2, "PACKED_UNITS": 2, "PACKED_BOXES": 1}],
+        ] + [[{"ORDER_NO": "1001", "PART_NO": "20003377", "RECORDS": 2, "UNITS": 2}]] * 9
+        result = find_orders_by_part("20003377")
+        item = result["candidates"][0]
+        assert item["evidence_matrix"]["identity"] is True
+        assert item["evidence_matrix"]["planning"] is True
+        assert item["evidence_matrix"]["actual_production"] is True
+        assert item["state"] == "packed"
+
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_routing_uses_order_specific_view(self, rows):
+        rows.return_value = [{"ORDER_NO": "1001", "PART_NO": "20003377", "OPERATION_NO": 10, "WORK_CENTER_NO": "WC1"}]
+        result = resolve_so_routing("1001", "20003377")
+        assert result["routing_source"] == "TRACE.V_PRODUCTION_PLAN"
+        assert result["operation_count"] == 1
+
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_genealogy_reports_direct_verified_edges(self, rows):
+        rows.return_value = [{"ORDER_NO": "1001", "CHILD_ORDER_NO": "2001", "LINK_SOURCE": "LINK_ORDER_PCB"}]
+        result = resolve_so_genealogy("1001")
+        assert result["verified"] is True
+        assert result["linked_orders"] == ["2001"]
+        assert result["edges"][0]["evidence_type"] == "direct_genealogy"

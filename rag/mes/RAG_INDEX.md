@@ -43,7 +43,7 @@ All database inspection performed read-only. Do not expose credentials, personal
 - [mes_schema_analysis_2026-10-03.json](mes_schema_analysis_2026-10-03.json): machine-readable profiles and all candidate edges.
 - [trace_live_sample_overlap_2026-10-03.json](trace_live_sample_overlap_2026-10-03.json): bounded live sample overlap results; candidate evidence only, not proof of key direction or cardinality.
 - [trace_live_sample_overlap_additional_2026-10-03.json](trace_live_sample_overlap_additional_2026-10-03.json): targeted bounded samples for panel/housing, housing/history, and panel backup; interpret empty overlap strictly as sample-limited, not proof of no relation.
-- [trace_verified_relationships_2026-10-03.json](trace_verified_relationships_2026-10-03.json): full-table aggregate evidence for twenty-six verified mappings, including order, barcode master, SAP operations, DATA_MI station overlaps, part-master subsets, line master and SMT/IFS order-part, plus rejected numeric-ID joins and exceptions.
+- [trace_verified_relationships_2026-10-03.json](trace_verified_relationships_2026-10-03.json): full-table aggregate evidence for twenty-six verified mappings, including order, barcode master, SAP operations, DATA_MI station overlaps, part-master subsets, line master and SMT/MES order-part, plus rejected numeric-ID joins and exceptions.
 - [schema_view_relationship_analysis_2026-10-03.md](schema_view_relationship_analysis_2026-10-03.md): expanded full-schema view/dependency analysis (312 distinct logical names / 332 dictionary rows, 81 view DDLs, 280 dependency edges) and live row-level checks for key LINECONTROL-to-TRACE joins.
 - [schema_object_dependency_inventory_2026-10-03.json](schema_object_dependency_inventory_2026-10-03.json): full dictionary inventory of tables, views and materialized views, view columns and Oracle dependency edges.
 - [schema_view_ddl_2026-10-03.json](schema_view_ddl_2026-10-03.json): all 81 view definitions retrieved with DBMS_METADATA.GET_DDL.
@@ -70,7 +70,7 @@ All database inspection performed read-only. Do not expose credentials, personal
 - [sample_finished_good_ps_history_lineage_2026-10-03.sql](sample_finished_good_ps_history_lineage_2026-10-03.sql): bounded read-only indexed-key sample for current/history finished-good lineage; package DDL defines the copy-before-delete path.
 - [sample_link_barcode_panel_backup_overlap_2026-10-03.sql](sample_link_barcode_panel_backup_overlap_2026-10-03.sql): bounded read-only comparison of backup panel links to current links by PCB barcode, panel ID and panel codes.
 - [sample_link_barcode_housing_finished_good_ps_2026-10-03.sql](sample_link_barcode_housing_finished_good_ps_2026-10-03.sql): 5,000-row block sample linking housing internal/customer barcodes to FINISHED_GOOD_PS fields; records order-null caveat.
-- [verify_small_dimension_relationships_2026-10-03.sql](verify_small_dimension_relationships_2026-10-03.sql): full distinct-value checks for MODEL_PROPERTIES part master, LINE master and SMT/IFS order-part mappings.
+- [verify_small_dimension_relationships_2026-10-03.sql](verify_small_dimension_relationships_2026-10-03.sql): full distinct-value checks for MODEL_PROPERTIES part master, LINE master and SMT/MES order-part mappings.
 - [linecontrol_runtime_relationship_analysis_2026-10-03.json](linecontrol_runtime_relationship_analysis_2026-10-03.json): live LINECONTROL counts, cross-schema mapping coverage, layout overlap caveats and empty skill tables.
 - [schema_code_relationship_analysis_2026-10-03.json](schema_code_relationship_analysis_2026-10-03.json): code-level relationships from LINECONTROL triggers/procedures and TRACE consumers.
 - [verify_linecontrol_relationships_2026-10-03.sql](verify_linecontrol_relationships_2026-10-03.sql): reproducible read-only aggregate checks for event/state, layout and line-state mappings.
@@ -84,7 +84,7 @@ All database inspection performed read-only. Do not expose credentials, personal
 - [verify_targeted_semantic_candidates_2026-10-03.sql](verify_targeted_semantic_candidates_2026-10-03.sql): reproducible read-only checks for skill, GSID pattern, menu permission, SAP AUFNR/AUFPL and other high-signal candidates.
 - [trace_all_large_metadata_candidate_sample_validation_2026-10-03.json](trace_all_large_metadata_candidate_sample_validation_2026-10-03.json): bounded Oracle SAMPLE(1) comparison for every candidate pair with at least one large endpoint; aggregate counts only, with 22 pairs blocked by one timeout endpoint.
 - [trace_all_metadata_candidate_validation_2026-10-03.json](trace_all_metadata_candidate_validation_2026-10-03.json): unified 39,090-pair relationship candidate matrix with evidence tier, aggregate overlap counts and 22 explicit timeout cases; no raw values/hashes.
-- [verify_linecontrol_event_order_mapping_2026-10-03.sql](verify_linecontrol_event_order_mapping_2026-10-03.sql): full distinct-order comparison of numeric LINE_EVENTS.ORDER_ID (TO_CHAR) to SHOP_ORDER_HISTORY.ORDER_NO and current MPS/IFS/last-state coverage.
+- [verify_linecontrol_event_order_mapping_2026-10-03.sql](verify_linecontrol_event_order_mapping_2026-10-03.sql): full distinct-order comparison of numeric LINE_EVENTS.ORDER_ID (TO_CHAR) to SHOP_ORDER_HISTORY.ORDER_NO and current MPS/MES-loaded material data/last-state coverage.
 - [invalid_object_compile_status_2026-10-03.json](invalid_object_compile_status_2026-10-03.json): read-only status of 9 invalid objects, compile states, visible errors and unresolved external dependencies; no compile/refresh performed.
 
 - [production_material_readiness_sap_mining_2026-10-03.md](../sap/production_material_readiness_sap_mining_2026-10-03.md): SAP-to-MES material readiness lineage, fulfillment logic, KPIs and open gaps.
@@ -125,7 +125,7 @@ Agent retrieval: `mes_rag_search` allowlist must include these operational docum
 - [SO_STATION_THROUGHPUT.md](SO_STATION_THROUGHPUT.md): Production → SO Status station quantity/fulfillment logic from TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC, per-SO tool contract, branch-specific source/count semantics and explicit distinction from current stuck WIP.
 
 ## SAP custom procurement sources (2026-10-04)
-- [SAP_CUSTOM_PO_TABLES.md](../sap/SAP_CUSTOM_PO_TABLES.md): authoritative custom PO schedule/confirmation lineage, source-view field mappings and filters, evidence boundaries, and long-timeout SAP MCP metadata tool. Read this before investigating PO dates, supplier confirmations or material procurement evidence.
+- [SAP_CUSTOM_PO_TABLES.md](../sap/SAP_CUSTOM_PO_TABLES.md): authoritative custom PO schedule/confirmation lineage, source-view field mappings and filters, evidence boundaries, and long-timeout SAP-domain metadata tool registered in the unified MES MCP. Read this before investigating PO dates, supplier confirmations or material procurement evidence.
 
 
 ## Mandatory evidence-gated workflow (2026-10-04)
@@ -146,4 +146,11 @@ Agent retrieval: `mes_rag_search` allowlist must include these operational docum
 
 
 ## SAP knowledge boundary (canonical content moved)
-SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence now live in `../sap/`. Use the SAP MCP `sap_knowledge_search` for SAP questions. MES documents may reference SAP evidence, but MES RAG is not the canonical SAP knowledge store.
+SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence now live in `../sap/`. Use the unified MES MCP's SAP-domain tool `sap_knowledge_search` for SAP questions. MES documents may reference SAP evidence, but MES RAG is not the canonical SAP knowledge store.
+
+## Mandatory large-context rule (2026-10-09)
+- `ORACLE_LIVE_SOURCE_POLICY.md` defines mandatory streaming/chunking, deterministic pagination, checkpointing and no-silent-truncation behavior for all MES MCP workflows. If native streaming is unsupported by the active adapter/client, disclose that and use bounded incremental processing; do not claim native streaming is active without verification.
+
+- [ORACLE_LIVE_SOURCE_POLICY.md](ORACLE_LIVE_SOURCE_POLICY.md): mandatory live-read policy plus large-context streaming, newest-first row-limit, complete-scope counts, stable pagination, and explicit timeout/error classification rules for every MES MCP tool chain.
+
+- [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Thông tin nguyên vật liệu đã được load xuống MES”; preserves legacy physical identifiers without treating them as the ERP source.

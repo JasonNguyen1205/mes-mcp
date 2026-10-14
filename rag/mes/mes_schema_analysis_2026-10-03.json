@@ -633651,7 +633651,7 @@
         "unmatched_distinct": 0
       },
       "target_key_evidence": "No declared FK; full distinct order/part value overlap only.",
-      "interpretation": "All 142 distinct SMT order/part pairs match IFS; order-only coverage is also 142/142. Preserve composite context and row grain."
+      "interpretation": "All 142 distinct SMT order/part pairs match the material data loaded into MES; order-only coverage is also 142/142. Preserve composite context and row grain."
     },
     {
       "generated_on": "2026-10-03",
@@ -633812,7 +633812,7 @@
         "AUFNR_AUFPL_rows_matched": 1520,
         "ORDER_NO_PART_NO_context_matched": 1520
       },
-      "interpretation": "All IFS planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+      "interpretation": "all MES planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
     },
     {
       "generated_on": "2026-10-03",
@@ -633831,7 +633831,7 @@
         "AUFNR_AUFPL_rows_matched": 1520,
         "ORDER_NO_PART_NO_context_matched": 1520
       },
-      "interpretation": "All IFS planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+      "interpretation": "all MES planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
     },
     {
       "generated_on": "2026-10-03",
@@ -633848,7 +633848,7 @@
         "matched_rows": 1537,
         "unmatched_rows": 0
       },
-      "interpretation": "All current IFS planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
+      "interpretation": "All current MES planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
     },
     {
       "generated_on": "2026-10-03",
@@ -633907,7 +633907,7 @@
         "ifs_matched_order_ids": 61,
         "last_state_matched_order_ids": 12
       },
-      "interpretation": "Exact TO_CHAR mapping covers 9,086/9,524 event order IDs. Matched subset has one history row/part per order, but SHOP_ORDER_HISTORY is not globally unique by ORDER_NO. Do not assume all event IDs are present in current order history or that MPS/IFS is a full historical source."
+      "interpretation": "Exact TO_CHAR mapping covers 9,086/9,524 event order IDs. Matched subset has one history row/part per order, but SHOP_ORDER_HISTORY is not globally unique by ORDER_NO. Do not assume all event IDs are present in current order history or that MPS/MES material-data is a full historical source."
     }
   ],
   "view_relationship_analysis": "schema_view_relationship_analysis_2026-10-03.json",

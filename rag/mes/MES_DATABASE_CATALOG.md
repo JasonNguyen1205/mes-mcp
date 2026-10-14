@@ -76,7 +76,7 @@ Verified mappings (2026-10-03):
 - `TRACE.WORKER_SKILL.SKILL_NO2` → `TRACE.SKILL.SKILL_NO2`: all 6,632 worker-skill rows and all 92 distinct values map to the unique skill master key.
 - `TRACE.GSID_PATTERN_DETAIL.PATTERN_ID` → `TRACE.GSID_PATTERN.PATTERN_ID`: 5,439/5,480 detail rows map to the unique parent key; 41 rows across 7 distinct IDs are unmatched. `GSID_COMMON_PKG` directly joins these tables.
 - `TRACE.MENU_PERMISSION.MENU_ID` → `TRACE.MENU_OF_APPLICATION.MENU_ID`: 4,544/4,555 permission rows map to the unique menu key; 11 rows across 6 IDs are unmatched. `TRS_MENU_PERMISSION_PKG` directly joins these tables.
-- `TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL` → `TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL` and `TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL`: all 1,520 IFS rows with AUFNR match both targets and agree on ORDER_NO+PART_NO.
+- `TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL` → `TRACE.SAP_OPERATION_LIST.AUFNR+AUFPL` and `TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL`: all 1,520 MES-loaded material data rows with AUFNR match both targets and agree on ORDER_NO+PART_NO.
 - `PRODUCTION_PLAN_IFS.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 1,537/1,537 rows map to the unique work-center master.
 - `MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 594/594 rows map to the unique work-center master.
 - `PRODUCTION_PLAN_DWH_HISTORY.WORK_CENTER_NO` → `SAP_WORK_CENTER.WORK_CENTER_NO`: 71,734/71,760 rows map; 26 rows are unmatched in the current master snapshot. TRACE routing procedures use this join.

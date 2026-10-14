@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mes_mcp.connectors.oracle_mes import _schema, _table
+from mes_mcp.connectors.oracle_mes import OraclePoolConfig, _schema, _table
 
 
 class OracleMesScopeTests(unittest.TestCase):
@@ -33,6 +33,44 @@ class OracleMesScopeTests(unittest.TestCase):
     def test_rejects_identifier_injection(self) -> None:
         with self.assertRaises(ValueError):
             _table("SAPSR3", "AUFK@S4 WHERE 1=1")
+
+
+    def test_pool_config_validates_bounds_and_hides_password_from_repr(self) -> None:
+        values = {
+            "DB_USER": "mes_ro",
+            "DB_PASSWORD": "super-secret",
+            "DB_HOST": "oracle.example",
+            "DB_PORT": "1521",
+            "DB_SERVICE": "MES",
+            "ORACLE_POOL_MIN": "2",
+            "ORACLE_POOL_MAX": "8",
+            "ORACLE_POOL_WAIT_TIMEOUT_MS": "7000",
+        }
+        from unittest.mock import patch
+
+        with patch.dict("os.environ", values, clear=True):
+            config = OraclePoolConfig.from_environment()
+
+        self.assertEqual(config.dsn, "oracle.example:1521/MES")
+        self.assertEqual(config.min_connections, 2)
+        self.assertEqual(config.max_connections, 8)
+        self.assertEqual(config.wait_timeout_ms, 7000)
+        self.assertNotIn("super-secret", repr(config))
+
+    def test_pool_config_rejects_inverted_pool_bounds(self) -> None:
+        from unittest.mock import patch
+
+        values = {
+            "DB_USER": "mes_ro",
+            "DB_PASSWORD": "secret",
+            "DB_HOST": "oracle.example",
+            "DB_SERVICE": "MES",
+            "ORACLE_POOL_MIN": "9",
+            "ORACLE_POOL_MAX": "8",
+        }
+        with patch.dict("os.environ", values, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "ORACLE_POOL_MIN"):
+                OraclePoolConfig.from_environment()
 
 
 if __name__ == "__main__":

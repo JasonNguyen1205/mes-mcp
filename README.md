@@ -1,21 +1,21 @@
 # MES MCP
 
-MCP services for MES traceability and SAP S/4 evidence workflows.
+A unified MCP application for MES traceability, production intelligence, and read-only SAP S/4 evidence workflows.
 
 ## Architecture
 
 ```text
-MES MCP (src/mes_mcp)
-  ├─ Oracle MES / TRACE / LINECONTROL
-  ├─ MES RAG and traceability workflows
-  ├─ production reporting
-  └─ agent/workspace support
+MES MCP (src/mes_mcp) — one server and one tool registry
+  ├─ MES domain: Oracle TRACE / LINECONTROL, traceability, routing, station/test evidence
+  ├─ SAP domain: allowlisted SAP S/4 metadata and procurement/material evidence via DB link S4
+  ├─ RAG: MES and SAP domain knowledge, retrieved before analysis
+  ├─ Evidence-gated intelligence, timelines, and reporting
+  └─ Agent/runtime/workspace support
 
-SAP MCP (src/sap_mcp)
-  └─ read-only SAP S/4 evidence via Oracle DB link S4
+Remote Desktop Commander → Local Cline MCP → Cline CLI → unified MES MCP
 ```
 
-MES and SAP are separate MCP packages.
+MES and SAP remain distinct domain boundaries, but SAP tools are registered inside the MES MCP application. There is no separately deployed SAP MCP server.
 
 ## Run
 
@@ -25,36 +25,31 @@ uv run python -m unittest discover -s tests -v
 uv run python -m mes_mcp
 ```
 
-SAP MCP can be started independently:
-
-```bash
-uv run python -m sap_mcp
-```
-
 ## Configuration
 
 All application settings use the `MES_MCP_*` namespace. Oracle credentials use `DB_*` variables and the stable pseudonym key uses `MES_MCP_PSEUDONYM_KEY`. Keep `.env` private.
 
 ## MES capabilities
 
-- Oracle schema/object discovery
-- MES routing and station analysis
-- order research and timeline
-- material transfer evidence
-- ICT/HV/FT/rework/FPY evidence
-- serial genealogy and traceability
-- MES RAG search
-- daily production reporting
+- Oracle schema/object discovery across TRACE and LINECONTROL
+- MES routing, station analysis, SO genealogy, and production timelines
+- ICT/HV/FT/rework/FPY and finished-goods/packing evidence
+- MES RAG search and evidence validation
+- Read-only production reporting
 
-## SAP capabilities
+## SAP domain capabilities (inside MES MCP)
 
-- SAP S/4 metadata/evidence access through the fixed Oracle DB link `S4`
-- read-only object and knowledge workflows
-- no SAP writes are exposed
+- SAP S/4 connection and allowlisted object metadata through Oracle DB link `S4`
+- Curated SAP/MES knowledge search
+- Local MES-loaded material requirements and PO projection evidence
+- Material readiness evidence with explicit uncertainty boundaries
+- MES line-staging readiness, distinct from SAP ATP or plant-wide stock readiness
+
+SAP tool responses must not imply order allocation, current stock, GR/IQC completion, or a READY state unless those semantics are supported by validated live evidence. All database access is read-only; RAG is contextual knowledge, not proof of current operational facts.
 
 ## Cline MCP
 
-Cline should launch the MES server through the project wrapper:
+Cline should launch the unified MES server through the project wrapper:
 
 ```json
 {
@@ -63,4 +58,6 @@ Cline should launch the MES server through the project wrapper:
 }
 ```
 
-The SAP server is configured separately when SAP tools are required.
+## Material-data terminology
+
+Use the canonical definitions in [`rag/mes/MATERIAL_DATA_TERMINOLOGY.md`](rag/mes/MATERIAL_DATA_TERMINOLOGY.md): SAP is the ERP; the user-facing material section is “Thông tin nguyên vật liệu đã được load xuống MES”. Legacy database identifiers are preserved but do not define the ERP system.

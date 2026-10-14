@@ -21,10 +21,15 @@ dependencies = [
 
 [project.scripts]
 mes_mcp = "mes_mcp.__main__:main"
-sap_mcp = "sap_mcp.server:main"
+
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3,<9",
+]

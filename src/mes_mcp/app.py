@@ -12,7 +12,7 @@ def _build_instructions(settings: AppSettings, library) -> str:
     tool_names = ", ".join(tool.name for tool in library.tools)
     return (
         f"{settings.library_description} "
-        "This server is optimized as a stdio MCP tool library for Industrial. "
+        "This server is optimized as a stdio MCP tool library for MES. "
         "Use it in agent mode the same way a coding agent would use a tool "
         "library: inspect the manifest first, then discover tools, then read "
         "or search the workspace as needed. "

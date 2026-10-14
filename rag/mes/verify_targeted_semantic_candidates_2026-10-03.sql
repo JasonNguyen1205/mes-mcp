@@ -69,7 +69,7 @@ SELECT (SELECT COUNT(*) FROM trace.menu_of_application) AS menu_rows,
        (SELECT COUNT(*) FROM trace.menu_permission p WHERE EXISTS (SELECT 1 FROM trace.menu_of_application m WHERE m.menu_id=p.menu_id)) AS permission_rows_matched
 FROM dual;
 
--- SAP order identity in the IFS planning projection; preserve operation/order/part context.
+-- SAP order identity in the MES planning projection; preserve operation/order/part context.
 SELECT COUNT(*) AS source_rows,
        COUNT(CASE WHEN EXISTS (SELECT 1 FROM trace.sap_operation_list s WHERE s.aufnr=i.aufnr AND s.aufpl=i.aufpl) THEN 1 END) AS aufnr_aufpl_matches,
        COUNT(CASE WHEN EXISTS (SELECT 1 FROM trace.sap_operation_list s WHERE s.aufnr=i.aufnr AND s.aufpl=i.aufpl AND s.order_no=i.order_no AND s.part_no=i.part_no) THEN 1 END) AS context_matches,

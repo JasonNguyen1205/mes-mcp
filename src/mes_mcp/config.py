@@ -33,8 +33,27 @@ class AppSettings:
     model_prefer_cheapest_remote: bool = True
     model_default_token_budget: int = 20_000
     model_default_remote_call_budget: int = 3
-    local_model_enabled: bool = True
-    local_model_name: str = "local-model"
+    model_default_provider: str = "litellm"
+    model_default_name: str = "agent"
+    model_default_base_url: str = "http://127.0.0.1:4000/v1"
+    model_default_api_key_env: str = "LITELLM_API_KEY"
+    model_default_context_window: int = 262_144
+    model_default_max_output_tokens: int = 16_384
+    model_default_temperature: float = 0.1
+    model_default_top_p: float = 0.9
+    model_default_thinking: str = "high"
+    model_gateway_timeout_seconds: int = 600
+    litellm_enabled: bool = True
+    litellm_model_name: str = "agent"
+    litellm_base_url: str = "http://127.0.0.1:4000/v1"
+    litellm_api_key_env: str = "LITELLM_API_KEY"
+    litellm_context_window: int = 262_144
+    litellm_max_output_tokens: int = 16_384
+    litellm_temperature: float = 0.1
+    litellm_top_p: float = 0.9
+    litellm_timeout_seconds: int = 600
+    local_model_enabled: bool = False
+    local_model_name: str = "qwen3.6:35b-255k"
     local_model_base_url: str = "http://127.0.0.1:11434/v1"
     local_model_api_key_env: str = ""
     openai_model_enabled: bool = False
@@ -67,6 +86,16 @@ def _read_int(mapping: Mapping[str, str], key: str, default: int) -> int:
         return default
     try:
         return int(raw)
+    except ValueError:
+        return default
+
+
+def _read_float(mapping: Mapping[str, str], key: str, default: float) -> float:
+    raw = mapping.get(key, "").strip()
+    if not raw:
+        return default
+    try:
+        return float(raw)
     except ValueError:
         return default
 
@@ -104,8 +133,27 @@ def load_settings(values: Mapping[str, str] | None = None) -> AppSettings:
         model_prefer_cheapest_remote=_read_bool(source, "MES_MCP_MODEL_PREFER_CHEAPEST_REMOTE", True),
         model_default_token_budget=_read_int(source, "MES_MCP_MODEL_DEFAULT_TOKEN_BUDGET", 20_000),
         model_default_remote_call_budget=_read_int(source, "MES_MCP_MODEL_DEFAULT_REMOTE_CALL_BUDGET", 3),
-        local_model_enabled=_read_bool(source, "MES_MCP_LOCAL_MODEL_ENABLED", True),
-        local_model_name=value("MES_MCP_LOCAL_MODEL_NAME", "local-model"),
+        model_default_provider=value("MES_MCP_MODEL_DEFAULT_PROVIDER", "litellm"),
+        model_default_name=value("MES_MCP_MODEL_DEFAULT_NAME", "agent"),
+        model_default_base_url=value("MES_MCP_MODEL_DEFAULT_BASE_URL", "http://127.0.0.1:4000/v1"),
+        model_default_api_key_env=value("MES_MCP_MODEL_DEFAULT_API_KEY_ENV", "LITELLM_API_KEY"),
+        model_default_context_window=_read_int(source, "MES_MCP_MODEL_DEFAULT_CONTEXT_WINDOW", 262_144),
+        model_default_max_output_tokens=_read_int(source, "MES_MCP_MODEL_DEFAULT_MAX_OUTPUT_TOKENS", 16_384),
+        model_default_temperature=_read_float(source, "MES_MCP_MODEL_DEFAULT_TEMPERATURE", 0.1),
+        model_default_top_p=_read_float(source, "MES_MCP_MODEL_DEFAULT_TOP_P", 0.9),
+        model_default_thinking=value("MES_MCP_MODEL_DEFAULT_THINKING", "high"),
+        model_gateway_timeout_seconds=_read_int(source, "MES_MCP_MODEL_GATEWAY_TIMEOUT_SECONDS", 600),
+        litellm_enabled=_read_bool(source, "MES_MCP_LITELLM_ENABLED", True),
+        litellm_model_name=value("MES_MCP_LITELLM_MODEL_NAME", "agent"),
+        litellm_base_url=value("MES_MCP_LITELLM_BASE_URL", "http://127.0.0.1:4000/v1"),
+        litellm_api_key_env=value("MES_MCP_LITELLM_API_KEY_ENV", "LITELLM_API_KEY"),
+        litellm_context_window=_read_int(source, "MES_MCP_LITELLM_CONTEXT_WINDOW", 262_144),
+        litellm_max_output_tokens=_read_int(source, "MES_MCP_LITELLM_MAX_OUTPUT_TOKENS", 16_384),
+        litellm_temperature=_read_float(source, "MES_MCP_LITELLM_TEMPERATURE", 0.1),
+        litellm_top_p=_read_float(source, "MES_MCP_LITELLM_TOP_P", 0.9),
+        litellm_timeout_seconds=_read_int(source, "MES_MCP_LITELLM_TIMEOUT_SECONDS", 600),
+        local_model_enabled=_read_bool(source, "MES_MCP_LOCAL_MODEL_ENABLED", False),
+        local_model_name=value("MES_MCP_LOCAL_MODEL_NAME", "qwen3.6:35b-255k"),
         local_model_base_url=value("MES_MCP_LOCAL_MODEL_BASE_URL", "http://127.0.0.1:11434/v1"),
         local_model_api_key_env=value("MES_MCP_LOCAL_MODEL_API_KEY_ENV", ""),
         openai_model_enabled=_read_bool(source, "MES_MCP_OPENAI_MODEL_ENABLED", False),

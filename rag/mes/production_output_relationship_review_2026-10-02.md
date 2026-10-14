@@ -16,7 +16,7 @@ prior full-table check), REJECTED (proven not a logical key), CAVEAT.
 | `V_SMD_LINE_OUTPUT` = `SEMI_GOOD_SMD ⋈ LINE ⋈ PLANNING` on `ORDER_NO` | DDL-confirmed inner join to `PLANNING` | VERIFIED (DDL, CAVEAT below) |
 
 Prior (2026-10-03) full/large-scope checks remain valid: `PRODUCTION_PLAN_LINES.LINE_ID → LINE.LINE_ID`
-(21/22), `PRODUCTION_PLAN_SMT/IFS` order-part, `SAP_OPERATION_LIST`/`SAP_SHOP_ORDERS` ORDER_NO, and the
+(21/22), `PRODUCTION_PLAN_SMT/MES-loaded material data` order-part, `SAP_OPERATION_LIST`/`SAP_SHOP_ORDERS` ORDER_NO, and the
 part-master `PART_NO` mappings. See `trace_verified_relationships_2026-10-03.json` and
 `schema_view_relationship_analysis_2026-10-03.md`.
 

@@ -1,9 +1,12 @@
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import email.parser
 import importlib.util
 import json
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, AsyncIterator
 from urllib import error, request
 from uuid import uuid4
 
@@ -11,12 +14,14 @@ from ..config import AppSettings
 from ..runtime.workspace_memory import memory_store
 from ..models.providers import (
     ModelComplexity,
+    ModelInvocationChunk,
     ModelInvocationResult,
     ModelProviderProfile,
     ModelRouteRecommendation,
     ModelSession,
     ModelSessionPolicy,
     ModelTaskKind,
+    StreamingMode,
 )
 
 
@@ -30,10 +35,16 @@ def _routing_mode_value(settings: AppSettings) -> str:
     return "balanced"
 
 
-def _json_post(url: str, headers: dict[str, str], payload: dict[str, Any]) -> dict[str, Any]:
+def _json_post(
+    url: str,
+    headers: dict[str, str],
+    payload: dict[str, Any],
+    *,
+    timeout_seconds: int = 120,
+) -> dict[str, Any]:
     body = json.dumps(payload).encode("utf-8")
     req = request.Request(url, data=body, headers=headers, method="POST")
-    with request.urlopen(req, timeout=120) as response:
+    with request.urlopen(req, timeout=timeout_seconds) as response:
         raw = response.read().decode("utf-8")
     return json.loads(raw)
 
@@ -62,7 +73,7 @@ def _json_safe(value: Any) -> Any:
 
 
 def _extract_text(payload: dict[str, Any], provider_kind: str) -> str:
-    if provider_kind in {"local", "openai"}:
+    if provider_kind in {"local", "litellm", "openai"}:
         choices = payload.get("choices") or []
         if choices:
             message = choices[0].get("message") or {}
@@ -98,29 +109,39 @@ def _call_openai_compatible(
     *,
     system_prompt: str | None,
     prompt: str,
+    max_output_tokens: int,
 ) -> tuple[str, dict[str, Any]]:
     base_url = (provider.base_url or "https://api.openai.com/v1").rstrip("/")
     api_key = None
     if provider.provider_kind == "local":
         api_key = "ollama"
-    elif provider.provider_kind == "openai":
+    elif provider.provider_kind in {"litellm", "openai"}:
         from os import environ
 
-        api_key = environ.get(provider.api_key_env or "OPENAI_API_KEY")
+        default_env = "LITELLM_API_KEY" if provider.provider_kind == "litellm" else "OPENAI_API_KEY"
+        api_key = environ.get(provider.api_key_env or default_env)
         if not api_key:
-            raise RuntimeError(f"Missing API key env var: {provider.api_key_env or 'OPENAI_API_KEY'}")
+            raise RuntimeError(f"Missing API key env var: {provider.api_key_env or default_env}")
 
     payload = {
         "model": provider.model,
         "messages": _messages_for_provider(system_prompt, prompt),
+        "max_tokens": min(max_output_tokens, provider.max_output_tokens)
+        if provider.max_output_tokens is not None
+        else max_output_tokens,
     }
+    if provider.temperature is not None:
+        payload["temperature"] = provider.temperature
+    if provider.top_p is not None:
+        payload["top_p"] = provider.top_p
     headers = {"Content-Type": "application/json"}
-    if provider.provider_kind == "openai":
+    if provider.provider_kind in {"litellm", "openai"}:
         headers["Authorization"] = f"Bearer {api_key}"
     response = _json_post(
         f"{base_url}/chat/completions",
         headers,
         payload,
+        timeout_seconds=provider.request_timeout_seconds,
     )
     return _extract_text(response, provider.provider_kind), response
 
@@ -303,11 +324,12 @@ def invoke_model(
     )
     raw_metadata: dict[str, Any]
     if selected is None:
-        if provider.provider_kind == "local" or provider.provider_kind == "openai":
+        if provider.provider_kind in {"local", "litellm", "openai"}:
             response_text, raw_metadata = _call_openai_compatible(
                 provider,
                 system_prompt=system_prompt,
                 prompt=prompt,
+                max_output_tokens=max_output_tokens,
             )
         elif provider.provider_kind == "anthropic":
             response_text, raw_metadata = _call_anthropic(

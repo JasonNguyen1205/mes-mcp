@@ -1,6 +1,6 @@
 {
   "generated_on": "2026-10-03",
-  "method": "Read-only full-table distinct-key intersections and EXISTS row coverage. No raw values returned. Reproducible SQL: verify_targeted_semantic_candidates_2026-10-03.sql. Additional checks include code-confirmed GSID pattern header/detail and menu permission/menu joins, plus full IFS-to-SAP AUFNR/AUFPL context.",
+  "method": "Read-only full-table distinct-key intersections and EXISTS row coverage. No raw values returned. Reproducible SQL: verify_targeted_semantic_candidates_2026-10-03.sql. Additional checks include code-confirmed GSID pattern header/detail and menu permission/menu joins, plus full MES-planning-to-SAP AUFNR/AUFPL context.",
   "checks": [
     {
       "relationship": "TRACE.SKILL.SKILL_NO2 -> TRACE.WORKER_SKILL.SKILL_NO2",
@@ -59,7 +59,7 @@
       "distinct_pair_overlap": 155,
       "source_rows_matched": 573,
       "status": "HIGH_OVERLAP_CANDIDATE",
-      "interpretation": "155/161 distinct MV pairs overlap; 573/594 MV rows match IFS. MV likely summarizes plan context, but view definition and row grain should govern."
+      "interpretation": "155/161 distinct MV pairs overlap; 573/594 MV rows match the material data loaded into MES. MV likely summarizes plan context, but view definition and row grain should govern."
     },
     {
       "relationship": "TRACE.SI_PPH.PART_NO <-> TRACE.TEMP_PPH.PART_NO",
@@ -102,7 +102,7 @@
       "source_rows_pair_matched": 1520,
       "source_rows_order_part_context_matched": 1520,
       "status": "FULL_DATA_MAPPING_VERIFIED",
-      "interpretation": "All IFS planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+      "interpretation": "all MES planning rows with AUFNR match the SAP operation projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
     },
     {
       "relationship": "TRACE.PRODUCTION_PLAN_IFS.AUFNR+AUFPL -> TRACE.SAP_SHOP_ORDERS.AUFNR+AUFPL",
@@ -112,7 +112,7 @@
       "source_rows_pair_matched": 1520,
       "source_rows_order_part_context_matched": 1520,
       "status": "FULL_DATA_MAPPING_VERIFIED",
-      "interpretation": "All IFS planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
+      "interpretation": "all MES planning rows with AUFNR match the SAP shop-order projection on AUFNR+AUFPL and agree on ORDER_NO+PART_NO."
     },
     {
       "relationship": "TRACE.PRODUCTION_PLAN_IFS.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
@@ -121,7 +121,7 @@
       "matched_rows": 1537,
       "target_key": "SAP_WORK_CENTER.WORK_CENTER_NO unique primary key",
       "status": "FULL_DATA_MAPPING_CODE_CONFIRMED",
-      "interpretation": "All current IFS planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
+      "interpretation": "All current MES planning rows map to the unique work-center master; multiple TRACE routines join/filter through this key."
     },
     {
       "relationship": "TRACE.MV_PROD_ORDER_MASTER_VIEW.WORK_CENTER_NO -> TRACE.SAP_WORK_CENTER.WORK_CENTER_NO",
