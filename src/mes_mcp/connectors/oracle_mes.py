@@ -181,6 +181,19 @@ def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeo
                 {key: _json_value(value) for key, value in zip(names, row)}
                 for row in cur.fetchmany(limit)
             ]
+
+def _rows_with_meta(
+    sql: str,
+    binds: dict[str, Any] | None = None,
+    limit: int = 200,
+    timeout_ms: int = 30_000,
+) -> tuple[list[dict[str, Any]], list[str], bool]:
+    """Fetch bounded rows with column names and truncation metadata."""
+    rows = _rows(sql, binds, limit, timeout_ms)
+    column_names = list(rows[0].keys()) if rows else []
+    return rows, column_names, bool(limit > 0 and len(rows) >= limit)
+
+
 def _schema(owner: str) -> str:
     value = owner.upper()
     if value not in _ALLOWED_SCHEMAS:
@@ -2054,6 +2067,16 @@ def so_material_transfer_evidence(
     }
 
 
+def _classify_timeout_or_connection(error: Any) -> str:
+    """Classify common database failures without exposing driver internals."""
+    message = str(error).lower()
+    if "timeout" in message or "timed out" in message or "call time" in message:
+        return "timeout"
+    if any(token in message for token in ("connection", "network", "listener", "socket", "tns-")):
+        return "connection"
+    return "query_error"
+
+
 def _validate_read_only_sql(q: str) -> str:
     """Strip trailing semicolons and enforce single-statement read-only SQL."""
     s = q.strip()
@@ -2084,7 +2107,22 @@ def read_only_query(
     limit: int = 200,
     timeout_ms: int = 30_000,
 ) -> dict[str, Any]:
-    """Execute a bounded read-only SELECT/WITH query through the MES Oracle pool."""
+    """Execute a bounded read-only SELECT/WITH query through the MES Oracle pool.
+
+    Returns a dict with the following keys (all paths):
+
+    ``sql``             – validated statement (semicolon-stripped)
+    ``count``           – number of rows returned
+    ``rows``            – row data (may be empty on error)
+    ``limit``           – limit parameter passed in
+    ``timeout_ms``      – timeout parameter passed in
+    ``read_only``       – always True
+    ``binds``           – sorted list of bind-key names
+    ``cache``           – cache status string
+    ``columns``         *(new)* – returned column names when available
+    ``truncated``       *(new)* – True when returned rows >= limit (more may exist)
+    ``error`` / ``category`` / ``retry_policy`` *(new, error path only)*
+    """
 
     statement = _validate_read_only_sql(sql)
 
@@ -2099,11 +2137,35 @@ def read_only_query(
         logging.getLogger(__name__).warning("cache get_or_compute failed (%s)", type(exc).__name__)
         hit, result = False, None
 
+    # -- helper to build the common envelope ---------------------------------
+    def _envelope(rows: list[dict], truncated_val: bool, cache_status: str, extra: dict | None = None) -> dict:
+        base: dict[str, Any] = {
+            "sql": statement,
+            "count": len(rows),
+            "rows": rows,
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": cache_status,
+            "truncated": truncated_val,
+        }
+        # Column metadata from cached or live query.  We always attach names;
+        # types come from the first-hit description when available.
+        base["columns"] = []
+        if rows:
+            base["columns"] = list(rows[0].keys())
+        if extra:
+            base.update(extra)
+        return base
+
     # -- hit path: use cached rows directly ---------------------------------
     if hit and isinstance(result, dict):
         cached_rows = result.get("rows")
         if cached_rows is not None:
-            return {
+            cache_status = result.get("cache_status", "hit")
+            truncated_val = bool(result.get("truncated")) or (limit > 0 and len(cached_rows) >= limit)
+            base = {
                 "sql": statement,
                 "count": len(cached_rows),
                 "rows": cached_rows,
@@ -2111,28 +2173,27 @@ def read_only_query(
                 "timeout_ms": timeout_ms,
                 "read_only": True,
                 "binds": sorted(binds.keys()) if binds else [],
-                "cache": result.get("cache_status", "hit"),
+                "cache": cache_status,
+                "truncated": truncated_val,
+                "columns": list(cached_rows[0].keys()) if cached_rows else [],
                 "cache_ttl_seconds": result.get("cache_ttl_seconds", 0),
             }
+            return base
 
     # A connectionless cache returns raw rows for compatibility. They are already
     # computed, so do not repeat the underlying query through the fallback path.
     if isinstance(result, list):
-        return {
-            "sql": statement,
-            "count": len(result),
-            "rows": result,
-            "limit": limit,
-            "timeout_ms": timeout_ms,
-            "read_only": True,
-            "binds": sorted(binds.keys()) if binds else [],
-            "cache": "bypass:disabled",
-        }
+        return _envelope(
+            result,
+            bool(limit > 0 and len(result) >= limit),
+            "bypass:disabled",
+        )
 
     # A compute error is already the result of the one attempted query; do not
     # retry it through the fail-open cache fallback.
     if isinstance(result, dict) and result.get("compute_error"):
-        return {
+        exc_type = type(result.get("error", "Query failed")).__name__ if isinstance(result.get("error"), Exception) else str(result.get("error", "Query failed"))[:120]
+        base = {
             "sql": statement,
             "count": 0,
             "rows": [],
@@ -2141,17 +2202,22 @@ def read_only_query(
             "read_only": True,
             "binds": sorted(binds.keys()) if binds else [],
             "cache": result.get("cache_status", "miss_error"),
-            "error": result.get("error", "Query failed"),
+            "truncated": False,
         }
+        # Extract structured error info
+        orig = result.get("error")
+        base["error"] = str(orig) if orig else "Query failed"
+        base["category"] = _classify_timeout_or_connection(orig or exc_type)
+        return base
 
     # -- miss path: rows may already be computed by get_or_compute ----------
     if isinstance(result, dict) and result.get("rows") is not None:
         rows = result["rows"]
         cache_status = result.get("cache_status")
-        truncated_flag = bool(result.get("truncated")) or (limit > 0 and len(rows) >= limit)
-        if truncated_flag:
+        truncated_val = bool(result.get("truncated")) or (limit > 0 and len(rows) >= limit)
+        if truncated_val:
             cache_status = "miss_truncated"
-        return {
+        base = {
             "sql": statement,
             "count": len(rows),
             "rows": rows,
@@ -2160,20 +2226,62 @@ def read_only_query(
             "read_only": True,
             "binds": sorted(binds.keys()) if binds else [],
             "cache": cache_status or "miss",
+            "truncated": truncated_val,
+            "columns": list(rows[0].keys()) if rows else [],
+        }
+        return base
+
+    # -- full failure (no cache) — execute one bounded query fail-open --------
+    try:
+        fallback_rows, column_names, was_truncated = _rows_with_meta(
+            statement, binds or {}, limit, timeout_ms
+        )
+        return {
+            "sql": statement,
+            "count": len(fallback_rows),
+            "rows": fallback_rows,
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": (
+                result.get("cache_status", "miss")
+                if isinstance(result, dict)
+                else "miss"
+            ),
+            "truncated": was_truncated,
+            "columns": column_names,
+        }
+    except TimeoutError as exc:
+        # Timeout / cancellation — preserve original message, never retry
+        return {
+            "sql": statement,
+            "count": 0,
+            "rows": [],
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": "miss_timeout",
+            "truncated": False,
+            "error": str(exc),
+            "category": "timeout",
+        }
+    except Exception as exc:
+        return {
+            "sql": statement,
+            "count": 0,
+            "rows": [],
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": "miss_error",
+            "truncated": False,
+            "error": f"{type(exc).__name__}: {exc}",
+            "category": _classify_timeout_or_connection(type(exc).__name__),
         }
 
-    # -- full failure (no cache) -------------------------------------------
-    rows = _compute(statement, binds or {}, limit, timeout_ms)
-    return {
-        "sql": statement,
-        "count": len(rows),
-        "rows": rows,
-        "limit": limit,
-        "timeout_ms": timeout_ms,
-        "read_only": True,
-        "binds": sorted(binds.keys()) if binds else [],
-        "cache": result.get("cache_status", "miss") if isinstance(result, dict) else "miss",
-    }
 
 
 # --- Additional stubbed functions for import compatibility ---

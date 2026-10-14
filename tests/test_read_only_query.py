@@ -106,3 +106,32 @@ def test_read_only_query_uses_bounded_rows(monkeypatch, tmp_path, capsys) -> Non
         "limit": 10,
         "timeout_ms": 5_000,
     }
+
+
+def test_read_only_query_cache_failure_fallback_keeps_row_mapping(monkeypatch) -> None:
+    """Cache failures use bounded rows and preserve column-keyed results."""
+    def broken_cache():
+        raise RuntimeError("cache unavailable")
+
+    def fake_rows(sql, binds=None, limit=200, timeout_ms=30_000):
+        assert sql == "SELECT ID, NAME FROM ITEMS"
+        assert binds == {"part_no": "123"}
+        assert limit == 2
+        assert timeout_ms == 1500
+        return [{"ID": 1, "NAME": "sample"}, {"ID": 2, "NAME": "sample-2"}]
+
+    monkeypatch.setattr("mes_mcp.connectors.oracle_mes._get_cache", broken_cache)
+    monkeypatch.setattr("mes_mcp.connectors.oracle_mes._rows", fake_rows)
+
+    result = _read_only_query(
+        "SELECT ID, NAME FROM ITEMS",
+        binds={"part_no": "123"},
+        limit=2,
+        timeout_ms=1500,
+    )
+
+    assert result["rows"] == [{"ID": 1, "NAME": "sample"}, {"ID": 2, "NAME": "sample-2"}]
+    assert result["columns"] == ["ID", "NAME"]
+    assert result["truncated"] is True
+    assert result["cache"] == "miss"
+    assert result["read_only"] is True
