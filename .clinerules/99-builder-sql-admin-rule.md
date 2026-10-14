@@ -1,8 +1,8 @@
 # 99-builder-sql-admin-rule.md — Builder-SQL Admin Rule
 
-**Version:** 1.0  
-**Installed:** `.clinerules/99-builder-sql-admin-rule.md`  
-**Status:** Highest-priority Admin Rule (within platform/system safety bounds).  
+**Version:** 1.0\
+**Installed:** `.clinerules/99-builder-sql-admin-rule.md`\
+**Status:** Highest-priority Admin Rule (within platform/system safety bounds).\
 **Supersedes:** Any conflicting repository-level or task-level instructions regarding SQL access.
 
 ## The Rule

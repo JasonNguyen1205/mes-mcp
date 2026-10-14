@@ -1,7 +1,7 @@
 # 00-core.md — Core Agent Operating Rules (Admin Rules)
 
-**Version:** 1.0  
-**Installed:** `.clinerules/00-core.md`  
+**Version:** 1.0\
+**Installed:** `.clinerules/00-core.md`\
 **Source:** Restored from AGENTS.md and global Cline Admin Rules.
 
 ## Core Principles
