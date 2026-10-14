@@ -28,4 +28,8 @@ node_modules/
 .mes_mcp/
 
 # Local Cline task state
-.cline/
+.cline/*
+!.cline/skills/
+.cline/skills/*
+!.cline/skills/mes-mcp/
+!.cline/skills/material-readiness/
