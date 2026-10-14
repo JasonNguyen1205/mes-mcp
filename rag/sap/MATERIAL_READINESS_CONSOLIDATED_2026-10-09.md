@@ -1,6 +1,6 @@
 # Material Readiness — Consolidated Learning Note
-**Knowledge date:** 2026-10-09 (ICT)  
-**Purpose:** Explain how to determine which materials a Sales/Production Order is missing, whether procurement exists, and when supply may arrive.  
+**Knowledge date:** 2026-10-09 (ICT)
+**Purpose:** Explain how to determine which materials a Sales/Production Order is missing, whether procurement exists, and when supply may arrive.
 **Scope note:** The live sample below is SO/Production Order `1029957`, plant `6730`. This is a dated evidence snapshot, not current state for future queries.
 
 ## Evidence classification
