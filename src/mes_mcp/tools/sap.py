@@ -6,7 +6,7 @@ import re
 from ..bundles import ToolBundle
 from ..models.library import ToolDescriptor
 from ..connectors.sap_oracle import (
-    connection_status, object_columns, object_inventory, SAP_OBJECTS,
+    connection_status, sap_link_health, object_columns, object_inventory, SAP_OBJECTS,
     order_component_requirements, material_procurement_evidence,
     material_readiness_evidence, order_material_staging_readiness,
     custom_po_source_metadata,
@@ -38,13 +38,15 @@ def _sap_knowledge_search(query: str, limit: int = 8) -> dict:
 
 
 def build_sap_bundle() -> ToolBundle:
-    names = ["sap_knowledge_search", "sap_connection_status", "sap_object_inventory", "sap_object_columns",
+    names = ["sap_knowledge_search", "sap_link_health", "sap_connection_status", "sap_object_inventory", "sap_object_columns",
         "sap_custom_po_source_metadata", "sap_allowed_objects", "sap_order_component_requirements",
         "sap_material_procurement_evidence", "sap_material_readiness_evidence", "sap_order_material_staging_readiness"]
     descriptors = tuple(ToolDescriptor(name=n, namespace="sap", description=f"Unified read-only SAP/MES evidence tool: {n}.", tags=["sap", "oracle", "read_only", "mes"]) for n in names)
     def register(server, settings, library) -> None:
         @server.tool(name="sap_knowledge_search", description="Search curated SAP/MES knowledge; context only, verify current facts live.")
         def sap_knowledge_search(query: str, limit: int = 8) -> dict: return _sap_knowledge_search(query, limit)
+        @server.tool(name="sap_link_health", description="Check SAP Oracle DB link S4 with SELECT * FROM DUAL@\"S4\"; read-only health probe.")
+        def sap_link_health_tool() -> dict: return sap_link_health()
         @server.tool(name="sap_connection_status", description="Check read-only SAPSR3 connectivity through Oracle DB link S4.")
         def sap_connection_status_tool() -> dict: return connection_status()
         @server.tool(name="sap_object_inventory", description="Inspect up to 10 allowlisted SAPSR3 objects through S4; missing is inconclusive.")
@@ -55,7 +57,7 @@ def build_sap_bundle() -> ToolBundle:
         def sap_custom_po_source_metadata_tool(timeout_ms: int = 1800000) -> dict: return custom_po_source_metadata(timeout_ms)
         @server.tool(name="sap_allowed_objects", description="List approved SAP metadata objects.")
         def sap_allowed_objects_tool() -> dict: return {"owner": "SAPSR3", "database_link": "S4", "objects": sorted(SAP_OBJECTS)}
-        @server.tool(name="sap_order_component_requirements", description="Read local IFS component requirements by IFS ORDER_NO, not SAP AUFNR.")
+        @server.tool(name="sap_order_component_requirements", description="Read material requirements already loaded into MES; ORDER_NO is the dataset key, not SAP AUFNR unless a bridge is verified. The legacy physical table name is retained internally.")
         def sap_order_component_requirements_tool(order_no: str, limit: int = 200) -> dict: return order_component_requirements(order_no, limit)
         @server.tool(name="sap_material_procurement_evidence", description="Read local PO projection; does not prove order allocation or ETD/ETA.")
         def sap_material_procurement_evidence_tool(material_no: str, plant: str = "6730", limit: int = 100) -> dict: return material_procurement_evidence(material_no, plant, limit)

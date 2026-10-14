@@ -43,5 +43,5 @@ def sap_knowledge_search(query: str, limit: int = 8) -> dict:
         "count": min(limit, len(hits)),
         "results": hits[:limit],
         "retrieval": "lexical_keyword",
-        "note": "SAP knowledge is interpretation context; verify current facts through SAP MCP live read-only tools.",
+        "note": "SAP knowledge is interpretation context; verify current facts through read-only SAP-domain tools registered in MES MCP.",
     }

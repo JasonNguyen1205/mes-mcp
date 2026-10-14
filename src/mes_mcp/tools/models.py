@@ -127,6 +127,10 @@ def _provider_profile(
     supports_tools: bool = True,
     supports_streaming: bool = True,
     supports_json_mode: bool = True,
+    max_output_tokens: int | None = None,
+    temperature: float | None = None,
+    top_p: float | None = None,
+    request_timeout_seconds: int = 120,
     notes: list[str] | None = None,
 ) -> ModelProviderProfile:
     api_key_available = _env_present(api_key_env)
@@ -152,12 +156,39 @@ def _provider_profile(
         supports_tools=supports_tools,
         supports_streaming=supports_streaming,
         supports_json_mode=supports_json_mode,
+        max_output_tokens=max_output_tokens,
+        temperature=temperature,
+        top_p=top_p,
+        request_timeout_seconds=request_timeout_seconds,
         notes=profile_notes,
     )
 
 
 def _build_model_providers(settings: AppSettings) -> list[ModelProviderProfile]:
     providers = [
+        _provider_profile(
+            provider_id="litellm",
+            provider_kind="litellm",
+            model=settings.litellm_model_name,
+            enabled=settings.litellm_enabled,
+            base_url=settings.litellm_base_url,
+            api_key_env=settings.litellm_api_key_env,
+            cost_tier="low",
+            latency_tier="medium",
+            context_window=settings.litellm_context_window,
+            supports_tools=True,
+            supports_streaming=True,
+            supports_json_mode=True,
+            max_output_tokens=settings.litellm_max_output_tokens,
+            temperature=settings.litellm_temperature,
+            top_p=settings.litellm_top_p,
+            request_timeout_seconds=settings.litellm_timeout_seconds,
+            notes=[
+                "Primary local gateway for MES Intelligence.",
+                "Routes through LiteLLM :4000 to Ollama :11434.",
+                "Default backend is Qwen3.6 35B A3B Q4_K_M with 256K context.",
+            ],
+        ),
         _provider_profile(
             provider_id="local",
             provider_kind="local",

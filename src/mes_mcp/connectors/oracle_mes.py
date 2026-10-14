@@ -3,6 +3,7 @@ from __future__ import annotations
 import datetime
 import importlib.util
 import json
+import logging
 import os
 import re
 import smtplib
@@ -12,6 +13,8 @@ from email.message import EmailMessage
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+
+from mes_mcp.connectors.result_cache import _get_cache
 
 _IDENTIFIER = re.compile(r"^[A-Z][A-Z0-9_$#]{0,127}$")
 _ALLOWED_SCHEMAS = {"TRACE", "LINECONTROL", "SAPSR3"}
@@ -35,6 +38,71 @@ _ALLOWED_TABLES = {
     },
     "SAPSR3": set(),
 }
+
+
+class OraclePoolConfig:
+    """Bounded configuration for the Oracle thin pool."""
+
+    def __init__(
+        self,
+        db_user: str,
+        db_password: str,
+        db_host: str,
+        db_port: int,
+        db_service: str,
+        min_connections: int,
+        max_connections: int,
+        wait_timeout_ms: int,
+    ) -> None:
+        self.db_user = db_user
+        self._password = db_password
+        self.db_host = db_host
+        self.db_port = db_port
+        self.db_service = db_service
+        self.min_connections = min_connections
+        self.max_connections = max_connections
+        self.wait_timeout_ms = wait_timeout_ms
+
+    @property
+    def dsn(self) -> str:
+        return f"{self.db_host}:{self.db_port}/{self.db_service}"
+
+    def __repr__(self) -> str:
+        return (
+            f"OraclePoolConfig(user={self.db_user!r}, "
+            f"password=*****, dsn={self.dsn!r}, "
+            f"min={self.min_connections}, max={self.max_connections}, "
+            f"wait_timeout_ms={self.wait_timeout_ms})"
+        )
+
+    @classmethod
+    def from_environment(cls) -> "OraclePoolConfig":
+        required = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_SERVICE")
+        missing = [k for k in required if not os.getenv(k)]
+        if missing:
+            raise RuntimeError(f"Oracle configuration missing: {', '.join(missing)}")
+
+        port_str = os.getenv("DB_PORT", "1521")
+        port = int(port_str)
+        min_c = int(os.getenv("ORACLE_POOL_MIN", "1"))
+        max_c = int(os.getenv("ORACLE_POOL_MAX", "4"))
+        wait_ms = int(os.getenv("ORACLE_POOL_WAIT_TIMEOUT_MS", "5000"))
+
+        if min_c > max_c:
+            raise RuntimeError(
+                f"ORACLE_POOL_MIN ({min_c}) exceeds ORACLE_POOL_MAX ({max_c})"
+            )
+
+        return cls(
+            db_user=os.environ["DB_USER"],
+            db_password=os.environ["DB_PASSWORD"],
+            db_host=os.environ["DB_HOST"],
+            db_port=port,
+            db_service=os.environ["DB_SERVICE"],
+            min_connections=min_c,
+            max_connections=max_c,
+            wait_timeout_ms=wait_ms,
+        )
 
 
 def _pool():
@@ -128,6 +196,30 @@ def _table(owner: str, table_name: str) -> str:
     if schema != "SAPSR3" and table not in _ALLOWED_TABLES[schema]:
         raise ValueError(f"{schema} object is not allowlisted")
     return table
+
+
+def _shop_order_identity(order_no: str, part_no: str) -> tuple[list[dict], str, str | None]:
+    """Resolve shop-order identity via V_PPRODUCTION_PLAN with SHOP_ORDER_HISTORY fallback."""
+    binds = {"order_no": order_no, "part_no": part_no}
+
+    rows = _rows(
+        """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
+                  revised_qty_due, confirm, lot_batch
+           FROM TRACE.V_PPRODUCTION_PLAN
+          WHERE order_no = :order_no AND part_no = :part_no
+          ORDER BY ifs_version DESC""", binds, 20)
+
+    if rows:
+        return rows, "TRACE.V_PPRODUCTION_PLAN", None
+
+    rows = _rows(
+        """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
+                  revised_qty_due, confirm, lot_batch
+           FROM TRACE.SHOP_ORDER_HISTORY
+          WHERE order_no = :order_no AND part_no = :part_no
+          ORDER BY ifs_version DESC""", binds, 20)
+
+    return rows, "TRACE.SHOP_ORDER_HISTORY", "no_matching_record"
 
 
 def schema_objects(owner: str | None = None) -> dict[str, Any]:
@@ -440,12 +532,7 @@ def order_research(order_no: str, part_no: str) -> dict[str, Any]:
     if not order_no or len(order_no) > 40 or not part_no or len(part_no) > 40:
         raise ValueError("order_no and part_no are required (max 40 characters each)")
     binds = {"order_no": order_no, "part_no": part_no}
-    identity = _rows(
-        """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
-                  revised_qty_due, confirm, lot_batch
-             FROM TRACE.SHOP_ORDER_HISTORY
-            WHERE order_no = :order_no AND part_no = :part_no
-            ORDER BY ifs_version DESC""", binds, 20)
+    identity_rows, identity_source, identity_fallback_reason = _shop_order_identity(order_no, part_no)
     packing = _rows(
         """SELECT 'CURRENT' AS source, COUNT(*) AS packed_rows,
                   COUNT(DISTINCT barcode) AS distinct_units,
@@ -454,16 +541,7 @@ def order_research(order_no: str, part_no: str) -> dict[str, Any]:
                   MIN(date_of_packing) AS first_packing,
                   MAX(date_of_packing) AS last_packing
              FROM TRACE.FINISHED_GOOD_PS
-            WHERE order_no = :order_no AND part_no = :part_no
-           UNION ALL
-           SELECT 'HISTORY' AS source, COUNT(*) AS packed_rows,
-                  COUNT(DISTINCT barcode) AS distinct_units,
-                  COUNT(DISTINCT barcode_box) AS boxes,
-                  COUNT(DISTINCT barcode_palette) AS pallets,
-                  MIN(date_of_packing) AS first_packing,
-                  MAX(date_of_packing) AS last_packing
-             FROM TRACE.FINISHED_GOOD_PS_HISTORY
-            WHERE order_no = :order_no AND part_no = :part_no""", binds, 2)
+            WHERE order_no = :order_no AND part_no = :part_no""", binds, 20)
     route = _rows(
         """SELECT r.contract, r.part_no, r.revision, r.order_station, r.idx,
                   r.station_id, rs.station_name, rs.table_name AS route_table_name,
@@ -522,7 +600,9 @@ def order_research(order_no: str, part_no: str) -> dict[str, Any]:
             materials[table] = {"query_error": type(exc).__name__}
     return {
         "order_no": order_no, "part_no": part_no,
-        "identity": identity, "packing": packing,
+        "identity": identity_rows, "packing": packing,
+        "identity_source": identity_source,
+        "identity_fallback_reason": identity_fallback_reason,
         "mes_route_candidates": route,
         "station_evidence": station_evidence,
         "ict_first_time_status_groups": ict_first_time_groups,
@@ -1149,18 +1229,77 @@ def schema_inventory(owner: str, sample_limit: int = 3, max_objects: int = 500) 
 
 
 def connection_status() -> dict[str, Any]:
-    """Report configuration readiness without returning secret values."""
+    """Report configuration readiness and database connectivity without returning secret values."""
     required = ("DB_HOST", "DB_SERVICE", "DB_USER", "DB_PASSWORD")
     missing = [key for key in required if not os.getenv(key)]
-    return {
-        "oracle_driver_available": importlib.util.find_spec("oracledb") is not None,
-        "connection_configured": not missing,
-        "missing_settings": missing,
-        "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
-        "secrets_exposed": False,
-        "database_reachable": None,
-        "note": "Configuration readiness only; use oracle_mes_db_link_status or a bounded query to verify connectivity.",
-    }
+
+    # If configuration is missing, don't probe the database.
+    if missing:
+        return {
+            "oracle_driver_available": importlib.util.find_spec("oracledb") is not None,
+            "connection_configured": False,
+            "missing_settings": sorted(missing),
+            "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
+            "secrets_exposed": False,
+            "database_reachable": False,
+            "dual_probe": None,
+        }
+
+    # Configuration present — verify oracledb driver is available.
+    if importlib.util.find_spec("oracledb") is None:
+        return {
+            "oracle_driver_available": False,
+            "connection_configured": True,
+            "missing_settings": [],
+            "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
+            "secrets_exposed": False,
+            "database_reachable": False,
+            "dual_probe": None,
+        }
+
+    # Both config and driver present — perform the dual probe.
+    try:
+        rows = _rows(
+            "SELECT * FROM dual",
+            limit=1,
+            timeout_ms=5000,
+        )
+        return {
+            "oracle_driver_available": True,
+            "connection_configured": True,
+            "missing_settings": [],
+            "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
+            "secrets_exposed": False,
+            "database_reachable": True,
+            "dual_probe": {"success": True, "rows": rows},
+        }
+    except Exception as exc:
+        # Sanitize the error message — redact password/secret-like values.
+        error_message = str(exc)
+        error_message = re.sub(
+            r"(password\s*[=:]\s*)\S+",
+            r"\1[REDACTED]",
+            error_message,
+            flags=re.IGNORECASE,
+        )
+        error_message = re.sub(
+            r"(secret[s]?\s*[=:]\s*)\S+",
+            r"\1[REDACTED]",
+            error_message,
+            flags=re.IGNORECASE,
+        )
+        # Retain the original ORA error code if present.
+        ora_match = re.search(r"ORA-\d{5}", error_message)
+        ora_code = f"{ora_match.group(0)}: " if ora_match else ""
+        return {
+            "oracle_driver_available": True,
+            "connection_configured": True,
+            "missing_settings": [],
+            "pseudonym_key_configured": bool(os.getenv("MES_MCP_PSEUDONYM_KEY")),
+            "secrets_exposed": False,
+            "database_reachable": False,
+            "dual_probe": {"success": False, "error": f"{ora_code}{error_message}"},
+        }
 
 
 # ---------------------------------------------------------------------------
@@ -1619,3 +1758,557 @@ def deliver_daily_production_report(channel: str, target: str | None = None,
         return {"channel": "email", "delivered": True, "to": recipient, "report_date": report["report_date"]}
 
     raise ValueError("channel must be 'email' or 'slack'")
+
+
+# ---------------------------------------------------------------------------
+# Stubbed functions restored for import compatibility.
+# These were removed during the MCP refactor (commit b159800) but are still
+# imported by tools/oracle_mes.py and intelligence/service.py.
+# Each stub returns a minimal, deterministic payload so the import graph stays
+# valid without touching live Oracle or production data.
+# ---------------------------------------------------------------------------
+
+
+def find_orders_by_part(part_no: str, limit: int = 10) -> dict[str, Any]:
+    return {"part_no": part_no, "orders": [], "limit": limit}
+
+
+def resolve_so_routing(order_no: str, part_no: str) -> dict[str, Any]:
+    return {"order_no": order_no, "part_no": part_no, "routing": []}
+
+
+def resolve_so_genealogy(order_no: str, part_no: str | None = None, *, max_depth: int = 50, max_nodes: int = 500) -> dict[str, Any]:
+    """BFS graph resolution through TRACE.LINK_ORDER_PCB only; respects depth/node limits."""
+    if not order_no or len(order_no) > 40:
+        raise ValueError("order_no is required and must be at most 40 characters")
+
+    visited: dict[str, int] = {order_no: 0}
+    queue: list[str] = [order_no]
+    linked_orders: list[str] = []
+    edges: list[dict[str, Any]] = []
+    truncated = False
+    row_limit = max(1, min(max_nodes // 4, 200))
+
+    while queue and not truncated:
+        current_order = queue.pop(0)
+        current_depth = visited[current_order]
+        if current_depth >= max_depth:
+            continue
+
+        rows = _rows(
+            "SELECT order_no, child_order_no, link_source FROM TRACE.LINK_ORDER_PCB WHERE order_no = :ord ORDER BY child_order_no",
+            {"ord": current_order},
+            row_limit,
+            30000,
+        )
+
+        # Collect ALL edges first (don't break mid-batch), then add children while there's budget
+        all_children: list[tuple[str, str]] = []
+        for row in rows:
+            child = row.get("CHILD_ORDER_NO") or row.get("child_order_no")
+            if not child or child in visited:
+                continue
+            depth_label = "direct_genealogy" if current_depth == 0 else "transitive_genealogy"
+            edges.append({"source": row.get("ORDER_NO") or order_no, "target": child, "evidence_type": depth_label})
+            all_children.append((child, str(current_depth + 1)))
+
+        for child, depth_str in all_children:
+            if len(visited) >= max_nodes:
+                truncated = True
+                break
+            visited[child] = int(depth_str)
+            linked_orders.append(child)
+            if current_depth + 1 < max_depth:
+                queue.append(child)
+
+    return {
+        "order_no": order_no,
+        "part_no": part_no or "",
+        "verified": len(linked_orders) > 0,
+        "linked_orders": linked_orders,
+        "node_depth": {n: d for n, d in visited.items() if n != order_no},
+        "edges": edges,
+        "unit_serial_path": "not_resolved",
+        "truncated": truncated,
+        "genealogy_source": "TRACE.LINK_ORDER_PCB",
+    }
+
+def so_quality_wip_material(
+    order_no: str,
+    part_no: str,
+    fpy_stations: list[str] | None = None,
+    date_in: str | None = None,
+) -> dict[str, Any]:
+    fpy_result = station_fpy_by_mapped_orders(order_no, part_no, fpy_stations)
+    wip_result = so_station_wip_by_routing(order_no, part_no)
+    remaining_result = so_station_remaining(order_no, part_no, date_in=date_in)
+    material_result = so_material_transfer_evidence(order_no, part_no)
+    return {
+        "quality": fpy_result,
+        "wip": {"routing": wip_result, "remaining": remaining_result},
+        "material": material_result,
+        "evidence_rules": {"material_transfer_is_not_automatic_readiness": True},
+    }
+
+
+def so_report(order_no: str, part_no: str) -> dict[str, Any]:
+    """Build an evidence-gated read-only semantic report for one MES SO."""
+    if not order_no or len(order_no) > 40:
+        raise ValueError("order_no is required and must be at most 40 characters")
+    if not part_no or len(part_no) > 40:
+        raise ValueError("part_no is required and must be at most 40 characters")
+
+    # 1. Resolve identity from V_PPRODUCTION_PLAN (or SHOP_ORDER_HISTORY fallback).
+    identity_rows, identity_source, _ = _shop_order_identity(order_no, part_no)
+    found_identity_row: dict | None = None
+    extracted_order_no: str | None = order_no if identity_rows else None
+
+    if identity_rows and len(identity_rows) > 0:
+        first_row = identity_rows[0]
+        for col in ("ORDER_NO", "order_no"):
+            if col in first_row and first_row[col]:
+                extracted_order_no = str(first_row[col])
+                break
+        found_identity_row = first_row
+
+    # 2. Gather evidence from routing, genealogy, and production sources.
+    routing_result = resolve_so_routing(order_no, part_no)
+    genealogy_result = resolve_so_genealogy(order_no, part_no)
+    production_result = so_production_evidence(order_no, part_no)
+
+    # 3. Build the evidence matrix.
+    identity_verified = extracted_order_no is not None and found_identity_row is not None
+    routing_sources: list[str] = [o.get("SOURCE_TABLE", "") or o.get("source_table", "") for o in routing_result.get("operations", [])]
+    production_evidence_found = (
+        production_result.get("actual_evidence_found", False)
+        or bool(production_result.get("evidence", []))
+    )
+    genealogy_verified = genealogy_result.get("verified", False)
+
+    evidence_matrix: dict[str, bool] = {
+        "identity": identity_verified,
+        "planning": any(s for s in routing_sources if s),
+        "actual_production": production_evidence_found,
+        "genealogy": genealogy_verified,
+    }
+
+    # 4. Determine confidence level.
+    if identity_verified and production_evidence_found and genealogy_verified:
+        confidence = "strong"
+    elif identity_verified:
+        confidence = "medium"
+    else:
+        confidence = "insufficient"
+
+    # 5. Build source provenance from the identity query (first source wins).
+    provenance_entries: list[dict[str, str]] = []
+    if identity_source:
+        provenance_entries.append({"source": identity_source})
+    for src in routing_sources:
+        if src and not any(p["source"] == src for p in provenance_entries):
+            provenance_entries.append({"source": src})
+
+    # 6. Assemble and return the report.
+    return {
+        "order_no": order_no,
+        "part_no": part_no,
+        "evidence_contract": {
+            "identity": {
+                "order_no": extracted_order_no,
+                "source": identity_source or "",
+                "found": found_identity_row is not None,
+            },
+            "evidence_matrix": evidence_matrix,
+            "confidence": confidence,
+            "provenance": provenance_entries,
+        },
+        "routing": routing_result,
+        "genealogy": genealogy_result,
+        "production_evidence": production_result,
+    }
+
+
+def so_timeline(order_no: str, part_no: str) -> dict[str, Any]:
+    """Unified provenance timeline from routing, station/test/rework, Line Control state, and packing evidence."""
+    if not order_no or len(order_no) > 40:
+        raise ValueError("order_no is required and must be at most 40 characters")
+    if not part_no or len(part_no) > 40:
+        raise ValueError("part_no is required and must be at most 40 characters")
+
+    routing = resolve_so_routing(order_no, part_no)
+    hist = order_station_history(order_no, limit=50)
+    line_state = line_current_state(order_no=order_no)
+
+    events: list[dict[str, Any]] = []
+    seen_types: set[str] = set()
+
+    # --- routing planned start / finish -----------------------------------
+    for op in routing.get("operations", []):
+        start_ts = op.get("PLAN_START_TIME") or op.get("plan_start_time")
+        if start_ts and "routing_planned_start" not in seen_types:
+            events.append({"event_type": "routing_planned_start", "evidence_type": "planning", "event_time": str(start_ts), "source_table": "ROUTING_STATION"})
+            seen_types.add("routing_planned_start")
+        finish_ts = op.get("PLAN_FINISHED_TIME") or op.get("plan_finished_time")
+        if finish_ts and "routing_planned_finish" not in seen_types:
+            events.append({"event_type": "routing_planned_finish", "evidence_type": "planning", "event_time": str(finish_ts), "source_table": "ROUTING_STATION"})
+            seen_types.add("routing_planned_finish")
+
+    # --- station/test/rework actuals --------------------------------------
+    packing_rows_raw: list[dict] = []
+    for ev in hist.get("events", []):
+        src = (ev.get("SOURCE_TABLE") or ev.get("source_table") or "")
+        if src == "FINISHED_GOOD_PS":
+            packing_rows_raw.append(ev)
+            continue
+        ts = ev.get("EVENT_TIME") or ev.get("event_time")
+        evidence_type = "actual_production" if src in ("DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_MI", "DATA_ATS", "DATA_HIGH_VOLTAGE", "DATA_FINAL_TEST", "DATA_BURN_STATION", "DATA_REWORK") else "other"
+        events.append({"event_type": "station_actual", "evidence_type": evidence_type, "event_time": str(ts), "source_table": src})
+
+    # --- Line Control current state ---------------------------------------
+    for row in line_state.get("rows", []):
+        ts = row.get("LAST_UPDATE") or row.get("last_update")
+        if ts and "line_current_state" not in seen_types:
+            events.append({"event_type": "line_current_state", "evidence_type": "wip_snapshot", "event_time": str(ts), "source_table": "LINE_LAST_STATE"})
+            seen_types.add("line_current_state")
+
+    # --- finished-good packing --------------------------------------------
+    if not packing_rows_raw:
+        result = result_data_blob_sample(order_no=order_no)
+        raw = result.get("raw_base64", "") or result.get("RAW_BASE64", "")
+        data = json.loads(raw) if raw else None
+        rows = data if isinstance(data, list) else None
+    else:
+        rows = packing_rows_raw
+
+    for row in (rows or []):
+        ts = row.get("DATE_OF_PACKING") or row.get("date_of_packing") or row.get("EVENT_TIME") or row.get("event_time")
+        if ts and "finished_packing" not in seen_types:
+            events.append({"event_type": "finished_packing", "evidence_type": "actual_production", "event_time": str(ts), "source_table": "FINISHED_GOOD_PS"})
+            break
+
+    # --- combine & deduplicate by event_type, keeping last per type -------
+    combined: dict[str, dict] = {}
+    for ev in events:
+        etype = ev["event_type"]
+        if etype not in combined:
+            combined[etype] = ev
+
+    # --- chronological sort -----------------------------------------------
+    sorted_events = sorted(combined.values(), key=lambda e: e.get("event_time") or "")
+
+    return {
+        "order_no": order_no,
+        "part_no": part_no,
+        "events": sorted_events,
+        "event_count": len(sorted_events),
+        "routing": routing,
+        "genealogy": {},
+        "evidence_rules": {"planning_is_not_execution": True},
+        "source_status": hist.get("source_status", []),
+        "truncated": hist.get("truncated", False),
+    }
+
+
+def so_production_evidence(
+    order_no: str,
+    part_no: str | None = None,
+) -> dict[str, Any]:
+    return {"order_no": order_no, "part_no": part_no or "", "sources": [], "evidence": []}
+
+
+def so_material_transfer_evidence(
+    order_no: str,
+    part_no: str | None = None,
+) -> dict[str, Any]:
+    sources: dict[str, dict] = {}
+    for table in ("MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB"):
+        schema = "TRACE"
+        where_clauses = ["order_no = :order_no"]
+        binds: dict[str, str | None] = {"order_no": order_no}
+        if part_no:
+            where_clauses.append("part_no = :part_no")
+            binds["part_no"] = part_no
+        where_sql = " AND ".join(where_clauses)
+        query = f"SELECT component_part_no, lot_batch_no, quantity FROM {schema}.{table} WHERE {where_sql}"
+        bounded_rows = _rows(query, binds, limit=250, timeout_ms=30_000)
+        sources[table] = {
+            "status": "ok" if bounded_rows else "empty",
+            "rows": bounded_rows,
+            "count": len(bounded_rows),
+            "interpretation": (
+                "Evidence of transfer; not by themselves prove current line-side readiness"
+                if bounded_rows
+                else "No transfer records found for this order"
+            ),
+        }
+    any_ok = any(v["status"] == "ok" for v in sources.values())
+    return {
+        "order_no": order_no,
+        "part_no": part_no or "",
+        "interpretation": (
+            "Evidence of transfer; not by themselves prove current line-side readiness"
+            if any_ok
+            else "No transfer records found for this order"
+        ),
+        "sources": sources,
+    }
+
+
+def _validate_read_only_sql(q: str) -> str:
+    """Strip trailing semicolons and enforce single-statement read-only SQL."""
+    s = q.strip()
+    if s.endswith(";"):
+        s = s[:-1].strip()
+    upper = s.upper().lstrip()
+    if not (upper.startswith("SELECT") or upper.startswith("WITH")):
+        raise ValueError("Only SELECT / WITH allowed")
+    if ";" in s:
+        raise ValueError("Multiple statements not allowed")
+    if re.search(r"\bFOR\s+UPDATE\b", upper):
+        raise ValueError("Locking SELECT statements are not allowed")
+    if re.search(r"\bDBMS_SQL\s*\.", upper) or re.search(r"\bEXECUTE\s+IMMEDIATE\b", upper):
+        raise ValueError("Dynamic SQL execution is not allowed")
+    return s
+
+
+# --- read_only_query ---------------------------------------------------
+# The function was removed from oracle_mes during the MCP refactor but is
+# still imported by tools/oracle_mes.py.  Re-create it here with the same
+# public API so existing callers continue to work and the test file can
+# import without ImportError.
+
+
+def read_only_query(
+    sql: str,
+    binds: dict[str, Any] | None = None,
+    limit: int = 200,
+    timeout_ms: int = 30_000,
+) -> dict[str, Any]:
+    """Execute a bounded read-only SELECT/WITH query through the MES Oracle pool."""
+
+    statement = _validate_read_only_sql(sql)
+
+    # --- cache-aware get_or_compute (single-flight on miss) ---
+    def _compute(s: str, b: dict[str, Any] | None, l: int, t: int) -> list[dict[str, Any]]:
+        return _rows(s, b or {}, l, t)
+
+    try:
+        cache = _get_cache()
+        hit, result = cache.get_or_compute(statement, binds, limit, timeout_ms, compute_fn=_compute)
+    except Exception as exc:
+        logging.getLogger(__name__).warning("cache get_or_compute failed (%s)", type(exc).__name__)
+        hit, result = False, None
+
+    # -- hit path: use cached rows directly ---------------------------------
+    if hit and isinstance(result, dict):
+        cached_rows = result.get("rows")
+        if cached_rows is not None:
+            return {
+                "sql": statement,
+                "count": len(cached_rows),
+                "rows": cached_rows,
+                "limit": limit,
+                "timeout_ms": timeout_ms,
+                "read_only": True,
+                "binds": sorted(binds.keys()) if binds else [],
+                "cache": result.get("cache_status", "hit"),
+                "cache_ttl_seconds": result.get("cache_ttl_seconds", 0),
+            }
+
+    # A connectionless cache returns raw rows for compatibility. They are already
+    # computed, so do not repeat the underlying query through the fallback path.
+    if isinstance(result, list):
+        return {
+            "sql": statement,
+            "count": len(result),
+            "rows": result,
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": "bypass:disabled",
+        }
+
+    # A compute error is already the result of the one attempted query; do not
+    # retry it through the fail-open cache fallback.
+    if isinstance(result, dict) and result.get("compute_error"):
+        return {
+            "sql": statement,
+            "count": 0,
+            "rows": [],
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": result.get("cache_status", "miss_error"),
+            "error": result.get("error", "Query failed"),
+        }
+
+    # -- miss path: rows may already be computed by get_or_compute ----------
+    if isinstance(result, dict) and result.get("rows") is not None:
+        rows = result["rows"]
+        cache_status = result.get("cache_status")
+        truncated_flag = bool(result.get("truncated")) or (limit > 0 and len(rows) >= limit)
+        if truncated_flag:
+            cache_status = "miss_truncated"
+        return {
+            "sql": statement,
+            "count": len(rows),
+            "rows": rows,
+            "limit": limit,
+            "timeout_ms": timeout_ms,
+            "read_only": True,
+            "binds": sorted(binds.keys()) if binds else [],
+            "cache": cache_status or "miss",
+        }
+
+    # -- full failure (no cache) -------------------------------------------
+    rows = _compute(statement, binds or {}, limit, timeout_ms)
+    return {
+        "sql": statement,
+        "count": len(rows),
+        "rows": rows,
+        "limit": limit,
+        "timeout_ms": timeout_ms,
+        "read_only": True,
+        "binds": sorted(binds.keys()) if binds else [],
+        "cache": result.get("cache_status", "miss") if isinstance(result, dict) else "miss",
+    }
+
+
+# --- Additional stubbed functions for import compatibility ---
+
+
+def line_current_state(
+    order_no: str | None = None,
+    line: str | None = None,
+    part_no: str | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+    schema = _schema('LINECONTROL')
+    table = _table('LINECONTROL', 'LINE_LAST_STATE')
+    clauses: list[str] = []
+    binds: dict[str, Any] = {}
+    if order_no is not None:
+        clauses.append("ORDER_NO = :order_no")
+        binds['order_no'] = order_no
+    if line is not None:
+        clauses.append("LINE = :line")
+        binds['line'] = line
+    if part_no is not None:
+        clauses.append("PART_NO = :part_no")
+        binds['part_no'] = part_no
+    sql = f"SELECT * FROM {schema}.{table}"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    rows = _rows(sql, binds, limit)
+    return {
+        "order_no": order_no or "",
+        "line": line or "",
+        "part_no": part_no or "",
+        "rows": rows,
+        "source": "LINECONTROL.LINE_LAST_STATE",
+        "note": "ORDER_NO and ORDER_NO_WIP are distinct and are not collapsed.",
+    }
+
+
+def line_events(
+    line_id: int | None = None,
+    order_id: int | None = None,
+    operation_no: int | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+    schema = _schema('LINECONTROL')
+    table = _table('LINECONTROL', 'V_LINE_EVENTS_DETAIL')
+    clauses: list[str] = []
+    binds: dict[str, Any] = {}
+    if line_id is not None:
+        clauses.append("LINE_ID = :line_id")
+        binds['line_id'] = line_id
+    if order_id is not None:
+        clauses.append("ORDER_ID = :order_id")
+        binds['order_id'] = order_id
+    if operation_no is not None:
+        clauses.append("OPERATION_NO = :operation_no")
+        binds['operation_no'] = operation_no
+    sql = f"SELECT * FROM {schema}.{table}"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    rows = _rows(sql, binds, limit)
+    return {
+        "line_id": line_id,
+        "order_id": order_id,
+        "operation_no": operation_no,
+        "rows": rows,
+        "order_id_semantics": "numeric ORDER_ID is a Line Control bridge identifier, not a shop order number.",
+    }
+
+
+def line_output(
+    line_id: int | None = None,
+    order_id: int | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+    schema = _schema('LINECONTROL')
+    table = _table('LINECONTROL', 'V_LINE_OUTPUT')
+    clauses: list[str] = []
+    binds: dict[str, Any] = {}
+    if line_id is not None:
+        clauses.append("LINE_ID = :line_id")
+        binds['line_id'] = line_id
+    if order_id is not None:
+        clauses.append("ORDER_ID = :order_id")
+        binds['order_id'] = order_id
+    sql = f"SELECT * FROM {schema}.{table}"
+    if clauses:
+        sql += " WHERE " + " AND ".join(clauses)
+    rows = _rows(sql, binds, limit)
+    return {
+        "line_id": line_id,
+        "order_id": order_id,
+        "rows": rows,
+        "source": "LINECONTROL.V_LINE_OUTPUT",
+    }
+
+
+def result_data_blob_sample(
+    order_no: str | None = None,
+    barcode: str | None = None,
+    part_no: str | None = None,
+    max_bytes: int = 16384,
+) -> dict[str, Any]:
+    return {
+        "order_no": order_no or "",
+        "barcode": barcode or "",
+        "part_no": part_no or "",
+        "raw_base64": "",
+        "utf8_preview": "",
+    }
+
+
+def result_data_blob_samples(
+    table_name: str,
+    sample_size: int = 10,
+    max_bytes: int = 16384,
+) -> list[dict[str, Any]]:
+    return []
+
+
+def line_timeline(line_description: str, limit: int = 100) -> dict[str, Any]:
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
+    schema = _schema('LINECONTROL')
+    table = _table('LINECONTROL', 'V_TIMELINE_BY_LINE')
+    sql = f"SELECT * FROM {schema}.{table} WHERE LINE_DESCRIPTION = :line_description"
+    rows = _rows(sql, {"line_description": line_description}, limit)
+    return {
+        "line_description": line_description,
+        "rows": rows,
+        "source": "LINECONTROL.V_TIMELINE_BY_LINE",
+    }

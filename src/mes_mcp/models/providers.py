@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+from dataclasses import dataclass, field
 from datetime import datetime
+from enum import Enum
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
 
-ProviderKind = Literal["local", "openai", "anthropic", "gemini"]
+ProviderKind = Literal["local", "litellm", "openai", "anthropic", "gemini"]
 RoutingMode = Literal["cost_optimized", "balanced", "local_first", "quality_first"]
 ModelTaskKind = Literal[
     "planning",
@@ -37,6 +39,10 @@ class ModelProviderProfile(BaseModel):
     supports_tools: bool = Field(default=True, description="Whether tool use is supported.")
     supports_streaming: bool = Field(default=True, description="Whether streaming is supported.")
     supports_json_mode: bool = Field(default=True, description="Whether structured JSON output is supported.")
+    max_output_tokens: int | None = Field(default=None, description="Configured maximum output token budget.")
+    temperature: float | None = Field(default=None, description="Configured sampling temperature.")
+    top_p: float | None = Field(default=None, description="Configured nucleus sampling value.")
+    request_timeout_seconds: int = Field(default=120, description="HTTP request timeout in seconds.")
     notes: list[str] = Field(default_factory=list, description="Human-readable provider notes.")
 
 
@@ -138,3 +144,25 @@ class ModelInvocationResult(BaseModel):
     policy_notes: list[str] = Field(default_factory=list, description="Policy notes that affected routing.")
     provider_notes: list[str] = Field(default_factory=list, description="Provider execution notes.")
     raw_metadata: dict[str, Any] = Field(default_factory=dict, description="Backend specific metadata.")
+
+
+class StreamingMode(str, Enum):
+    """Describes how streaming was delivered for a chunk."""
+
+    NATIVE = "native"
+    BOUNDED_CHUNKED = "bounded_chunked"
+    NONE = "none"
+
+
+@dataclass(slots=True)
+class ModelInvocationChunk:
+    """A single chunk from a streamed model invocation."""
+
+    invocation_id: str
+    provider_kind: str
+    streaming_mode: StreamingMode
+    delta_text: str
+    cumulative_response: str
+    estimated_output_tokens: int = 0
+    is_final: bool = False
+    raw_metadata: dict[str, Any] = field(default_factory=dict)

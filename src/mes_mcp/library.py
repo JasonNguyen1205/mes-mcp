@@ -13,9 +13,11 @@ from .models.library import (
 )
 from .tools.agent import build_agent_bundle
 from .tools.health import build_health_bundle
+from .tools.intelligence import build_intelligence_bundle
 from .tools.library import build_library_bundle
 from .tools.models import build_model_bundle
 from .tools.oracle_mes import build_oracle_mes_bundle
+from .tools.sap import build_sap_bundle
 from .tools.traceability import build_traceability_bundle
 
 
@@ -89,7 +91,9 @@ def build_default_library(settings: AppSettings) -> ToolLibrary:
             build_model_bundle(),
             build_library_bundle(),
             build_health_bundle(),
+            build_intelligence_bundle(),
             build_traceability_bundle(),
             build_oracle_mes_bundle(),
+            build_sap_bundle(),
         ),
     )

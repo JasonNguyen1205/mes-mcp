@@ -3,7 +3,7 @@
 ## Scope and evidence
 
 - Base-object inventory: 231 tables/materialized views (TRACE 218, LINECONTROL 13). Logical data-object scope: **312 distinct names** (332 dictionary rows because 20 MVs also appear as TABLE rows). Full non-APEX `ALL_OBJECTS` scope: **1,421 dictionary rows / 1,290 distinct owner-name identities** (131 additional object-type rows), with **2,740 dependency edges** (1,135 cross-owner). See `schema_full_object_dependency_inventory_2026-10-03.json`.
-- Metadata candidates: 39,090; **26 verified database mappings** (order, barcode master, SAP operations, DATA_MI station overlap, part master, line master and SMT/IFS order-part); candidate edges remain unverified unless explicitly promoted below.
+- Metadata candidates: 39,090; **26 verified database mappings** (order, barcode master, SAP operations, DATA_MI station overlap, part master, line master and SMT/MES order-part); candidate edges remain unverified unless explicitly promoted below.
 - Candidate metadata (names/types/index/constraint flags) is only a discovery signal. Promote a relationship only when full-table or appropriately scoped evidence supports it; see the verified sections below.
 - Inventory samples are small and generally unordered; pseudonymized sample overlap cannot establish full-table cardinality. Live indexed probes are required.
 - No FK assumptions; business-confirmed meanings remain distinct from database-verified mappings. APEX objects excluded.
@@ -386,7 +386,7 @@ Detailed aggregate counts are in `trace_verified_relationships_2026-10-03.json`.
 - `DATA_MI.BARCODE` → `DATA_ATS.BARCODE`: 172/362 source rows matched; all 172 also matched on `ORDER_NO` and `PART_NO`. This is a verified partial overlap, not a universal station dependency.
 - Reproducible SQL: `verify_data_mi_ict_ats_barcode_2026-10-03.sql`; aggregate evidence is in `trace_verified_relationships_2026-10-03.json`.
 
-### Part master, line master and SMT/IFS mappings
+### Part master, line master and SMT/MES-loaded material data mappings
 
 - `MODEL_PROPERTIES.PART_NO` is an enabled unique primary key. Full distinct-value checks show complete source coverage: `MV_FINISHED_GOOD_PS` 738/738, `TARGET_FPY` 472/472, `PACKING_MASTER_LIST` 166/166, `CUSTOMER_VERSION_MASTER_DATA` 171/171, and `SAFETY_QUANTITY_SMD` 18/18.
 - `PRODUCTION_PLAN_LINES.LINE_ID` → `LINE.LINE_ID`: 21/22 distinct plan-line IDs match the unique line master; one unmatched ID remains.
@@ -435,7 +435,7 @@ All 20 MVs were inspected; all DDL extractions succeeded. Every MV reports deman
 - `SKILL.SKILL_NO2` → `WORKER_SKILL.SKILL_NO2`: 92/92 distinct worker-skill values map to the unique skill master; all 6,632 worker-skill rows match. Promoted as a verified data mapping.
 - `LEAD_BARCODE.BARCODE` ↔ `LEAD_BARCODE_PRINTING.BARCODE`: 80 distinct values overlap; 99/115 lead rows and 80/175 printing rows match. Direction/lifecycle remains unproven.
 - `SI_PROGRAMS_ASM.PART_NO` ↔ `SI_PROGRAMS_AVAILABLE.PART_NO`: 182/211 ASM part values overlap; 739/806 ASM rows and 197/492 available rows match. Different row grains mean part-only joins may multiply records; test SIDE/LINE/SETUP_NAME.
-- `MASTER_PRODUCTION_SCHEDULE.ORDER_NO+PART_NO` ↔ `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 402 distinct pairs overlap; 898/8,082 MPS rows and 1,383/1,537 IFS rows match. MPS retains multiple schedule/lifecycle rows per pair.
+- `MASTER_PRODUCTION_SCHEDULE.ORDER_NO+PART_NO` ↔ `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 402 distinct pairs overlap; 898/8,082 MPS rows and 1,383/1,537 MES-loaded material data rows match. MPS retains multiple schedule/lifecycle rows per pair.
 - `MV_PROD_ORDER_MASTER_VIEW.ORDER_NO+PART_NO` ↔ `PRODUCTION_PLAN_IFS.ORDER_NO+PART_NO`: 155/161 distinct MV pairs overlap; 573/594 MV rows match. Treat as high-overlap candidate, not a declared FK.
 - `TEMP_PPH.PART_NO` → `SI_PPH.PART_NO`: 860/864 TEMP_PPH parts map; no searched source-code path establishes staging/refresh semantics.
 - Reproducible SQL and aggregate results: `verify_targeted_semantic_candidates_2026-10-03.sql` and `trace_targeted_semantic_candidate_validation_2026-10-03.json`.

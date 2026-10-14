@@ -69,14 +69,31 @@ class SmokeTests(unittest.TestCase):
         self.assertIn("edit_workspace_file", getattr(server, "_tool_manager")._tools)
         self.assertIn("apply_patch_workspace", getattr(server, "_tool_manager")._tools)
         self.assertIn("list_audit_events", getattr(server, "_tool_manager")._tools)
+        registered_tools = getattr(server, "_tool_manager")._tools
         for tool_name in (
             "oracle_mes_connection_status",
             "oracle_mes_semantic_objects",
             "oracle_mes_semantic_sample",
             "oracle_mes_semantic_overlap",
             "oracle_mes_semantic_column_candidates",
+            "sap_knowledge_search",
+            "sap_link_health",
+            "sap_connection_status",
+            "sap_object_inventory",
+            "sap_object_columns",
+            "sap_custom_po_source_metadata",
+            "sap_allowed_objects",
+            "sap_order_component_requirements",
+            "sap_material_procurement_evidence",
+            "sap_material_readiness_evidence",
+            "sap_order_material_staging_readiness",
         ):
-            self.assertIn(tool_name, getattr(server, "_tool_manager")._tools)
+            self.assertIn(tool_name, registered_tools)
+
+        # SAP domain tools are hosted by MES MCP; the raw query bundle is not registered.
+        self.assertNotIn("sap_query", registered_tools)
+        self.assertNotIn("sap_query_metadata", registered_tools)
+        self.assertNotIn("sap_query_allowed_objects", registered_tools)
 
     def test_library_manifest_includes_mes_catalog(self) -> None:
         settings = AppSettings(
@@ -209,7 +226,7 @@ class SmokeTests(unittest.TestCase):
                 self.assertEqual(contract.model_strategy.routing_mode, "balanced")
                 self.assertEqual(contract.entrypoints[0].command, ["uv", "run", "python", "-m", "mes_mcp"])
                 self.assertGreaterEqual(len(strategy.providers), 1)
-                self.assertEqual(strategy.recommended_routes[0].selected_provider_id, "local")
+                self.assertEqual(strategy.recommended_routes[0].selected_provider_id, "litellm")
             finally:
                 os.chdir(previous_cwd)
 

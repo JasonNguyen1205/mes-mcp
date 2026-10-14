@@ -12,3 +12,37 @@
 - `TRACE.TRS_COMMON_PKG.GET_ALL_FULFILL_BY_SO_PRC` returns order/part/order quantity, count from `FINISHED_GOOD_PS`, and overall percentage. It is not evidence of station-by-station status.
 - `TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC` contains station-specific branches and is a stronger candidate for Production → SO Status station fulfillment. Confirm UI call path and branch semantics from live source before asserting.
 - Other live source hits include `TRACE.P_GET_PROD_PLAN_ORDER_STATUS`, `TRACE.P_GET_PRODUCTION_STATE`, `TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC`, and `TRACE.TRS_COMMON_PKG.CHECK_ORDER_NO_STATUS_PRC`; names/hits alone do not prove which page invokes them.
+
+
+## Mandatory large-context streaming and pagination rule (administrator instruction, 2026-10-09)
+
+- When input, retrieved RAG, tool output, logs, or accumulated agent context is large, NEVER silently truncate it or place the entire dataset into one oversized prompt/tool response. Stream/process incrementally in bounded chunks and preserve a cursor or checkpoint.
+- Prefer streaming transport for model output and long-running tool output when the provider/client supports it. Do not wait for the entire generated response before forwarding chunks when the caller supports streaming. If the current adapter/transport cannot stream, disclose the limitation and use bounded chunked calls/results; do not claim streaming is active.
+- For large source data, keep work server-side where possible: filter and order at source, then stream/page results to the consumer. Use stable keyset pagination (preferred) or unique deterministic ORDER BY with offset pagination; continue until the defined scope is complete or a documented stop condition is met.
+- Preserve continuity across chunks: include task/scope, source, verified sort keys, cursor/key range, page number, rows/tokens processed, completion status and unresolved gaps. Avoid duplicates, skipped ranges, and cross-page joins on incomplete data.
+- Summarize each completed chunk into compact, evidence-linked notes; carry forward only relevant facts plus provenance and unresolved questions. Do not let a summary replace required source rows or evidence.
+- If a response/context budget is approached, pause at a safe checkpoint, report progress and continue from the cursor/checkpoint. Never label partial work complete.
+- For model calls, estimate prompt/context size and provider context budget before invocation. Use streaming for long generations where supported; use retrieval/chunking/map-reduce for oversized inputs. Keep sensitive values out of logs and summaries.
+- This rule applies to all MES MCP domains and tool chains, including SAP evidence, Oracle MES queries, RAG retrieval, agent plans, logs and report generation. It is mandatory, not an optional optimization.
+
+## Mandatory row-limit, recency and pagination rule (administrator instruction, 2026-10-09)
+- Do not apply an arbitrary row limit to a query intended to find the latest records. First use the same verified scope/filter and a verified timestamp or deterministic business key to order newest-first, then limit; state the sort key and scope in the evidence note.
+- Keep related datasets at their correct grain. When comparing header/item/schedule/confirmation/history records, do not apply independent limits that silently break record-set correspondence or hide newer child rows.
+- If the expected result is small, retrieve the complete bounded scope and report the returned row count. Use a limit only when the query/result is genuinely too large to process safely; for large results use stable keyset pagination (preferred) or deterministic offset pagination and continue until the scope is complete or a documented stop condition is met.
+- Distinguish total count from page size. If a complete count is required, run a count with exactly the same predicates or derive it from all completed pages; never describe a page's row count as the total.
+- Pass and verify the intended `timeout_ms` explicitly on long-running read-only MCP queries. Record the timeout actually returned by the tool. A timeout, cancellation, SQL error, or incomplete page is GAP/TIMEOUT/ERROR—not evidence that matching rows do not exist.
+
+
+## Local Cline dispatch diagnostics — verified 2026-10-12
+
+Classify a blocked workflow by layer before changing code or credentials:
+
+1. **Caller shell environment:** a `KeyError: 'CLINE_MCP_TOKEN'` from `os.environ[...]` means the invoking shell does not export that variable. It does not, by itself, prove the daemon's credential is missing or invalid. On FVN-ML-001, the Local Cline repository `.env` had a token configured with valid length, and the running `local-cline-mcp` process environment matched that file. The value was not printed.
+2. **Daemon/authentication:** a read-only `runner_status` request through `MCPClient`, loading the token from the existing repository `.env`, returned `status=ok`, `readiness=true`, and `auth_enabled=true`. The unauthenticated health endpoint returned HTTP 200 at the configured bind address `http://10.100.10.156:8765/health`. A probe to `127.0.0.1:8765` failed because the configured listener binds to `10.100.10.156`; that loopback failure is not proof that the daemon is down.
+3. **Tool registration:** the same authenticated read-only diagnostic found 24 Local Cline MCP tools, including the expected runner/task tools. This proves tool discovery, not that a new task was dispatched or completed.
+4. **Caller/platform policy block:** when a host safety layer rejects an attempted tool invocation before it reaches RDC/MCP, classify it as a caller-side policy block. Do not call it HTTP 401, do not infer a daemon failure, and do not route around it. Record the exact block and stop that path.
+5. **Task execution:** runner readiness and tool discovery are not task completion evidence. Verify task state only through an allowed authenticated task-status/log call; if the host blocks that call, report task state as unverified.
+
+For safe connection preflight use `/home/jason_nguyen/local-cline-mcp/tools/diagnose_connection.py`. It loads the token from the process environment or existing repository `.env`, reports only source/presence/length validity, calls `runner_status` and `list_tools`, and never creates tasks or prints credentials. Use the configured host address. Do not change secrets, service configuration, or restart the daemon merely to fix a caller script that failed to load its token.
+
+**MES/SAP boundary:** live MES→SAP evidence still must be queried through the unified MES MCP `oracle_mes_read_only_query` using verified columns and read-only `SELECT/WITH`. This diagnostic cycle did not execute a business-data query. No new SAP state or readiness conclusion is implied.
