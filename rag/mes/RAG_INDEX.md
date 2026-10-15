@@ -155,12 +155,18 @@ Agent retrieval: `mes_rag_search` allowlist must include these operational docum
 ## SAP knowledge boundary (canonical content moved)
 SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence now live in `../sap/`. Use the unified MES MCP's SAP-domain tool `sap_knowledge_search` for SAP questions. MES documents may reference SAP evidence, but MES RAG is not the canonical SAP knowledge store.
 
+## Mandatory scoped-query completeness rule (2026-10-15)
+- `ORACLE_LIVE_SOURCE_POLICY.md` now clarifies that defined research scopes must be exhausted with deterministic pagination and checkpoints; page size is not a total ceiling, and premature row limits before joins are prohibited when they can omit matches. Query errors or empty/partial scopes remain UNKNOWN only for the affected scope.
+
 ## Mandatory large-context rule (2026-10-09)
 - `ORACLE_LIVE_SOURCE_POLICY.md` defines mandatory streaming/chunking, deterministic pagination, checkpointing and no-silent-truncation behavior for all MES MCP workflows. If native streaming is unsupported by the active adapter/client, disclose that and use bounded incremental processing; do not claim native streaming is active without verification.
 
 - [ORACLE_LIVE_SOURCE_POLICY.md](ORACLE_LIVE_SOURCE_POLICY.md): mandatory live-read policy plus large-context streaming, newest-first row-limit, complete-scope counts, stable pagination, and explicit timeout/error classification rules for every MES MCP tool chain.
 
 - [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Thông tin nguyên vật liệu đã được load xuống MES”; preserves legacy physical identifiers without treating them as the ERP source.
+
+## Post-production component consumption verification
+- [COMPONENT_USED_TABLE.md](COMPONENT_USED_TABLE.md): TRACE.COMPONENT_USED table (192,359 rows) stores post-production component usage per PCB barcode with JSON ARRAY of {Type, LotBatch, PartNumber, Id} objects. **Exclusion (Admin Rule):** not valid for Material Readiness — never bridges BOM/load to actual consumption for readiness or READY/SHORTAGE conclusions. May remain documented for genealogy/traceability outside Material Readiness only.
 
 ## Cross-domain Material Readiness learning
 - [../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific lesson that zero issue quantities and an empty local PO projection do not establish overall readiness.

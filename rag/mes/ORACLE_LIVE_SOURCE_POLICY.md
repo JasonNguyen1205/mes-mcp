@@ -33,6 +33,16 @@
 - Pass and verify the intended `timeout_ms` explicitly on long-running read-only MCP queries. Record the timeout actually returned by the tool. A timeout, cancellation, SQL error, or incomplete page is GAP/TIMEOUT/ERROR—not evidence that matching rows do not exist.
 
 
+## Mandatory scoped-query completeness rule (administrator instruction, 2026-10-15)
+
+- For a clearly defined research scope, do not impose arbitrary GLOBAL/TOTAL row ceilings that stop discovery before the scope is exhausted. Complete the scope through stable, deterministic pagination and durable checkpoints until the end of the eligible key range is reached, or a concrete stop condition is recorded.
+- Every individual query and page must remain bounded, authorized, read-only, resource-limited, and protected by an explicit timeout. A bounded page size is not a total-result ceiling. Record the scope predicate, verified sort/key columns, page/cursor, first and last keys, row count, duplicate/skip checks, and whether any eligible keys remain.
+- Prefer keyset pagination on verified stable keys. Offset pagination is acceptable only with a deterministic ORDER BY ending in a unique tie-breaker and checkpointed offsets. Reconcile count and page boundaries; reaching exactly the page size does not prove completion.
+- Do not apply LIMIT, ROWNUM, FETCH FIRST, or equivalent row caps before JOINs if doing so can exclude matching child/bridge rows or alter join cardinality. Apply row bounds only at a stage where the research scope and required join semantics are preserved; inspect intermediate cardinalities and exact join keys before interpreting empty results.
+- Preserve the required business grain and complete identity keys. For order evidence, preserve CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO internally when available. Keep source, timestamp/freshness, units, revision and provenance attached to each page/result.
+- Empty results, timeout, denial, cancellation, schema errors, partial pages, and transport failures mean UNKNOWN only for the exact queried scope; they are not evidence of global absence. Resume only from the last durable verified checkpoint after the cause is understood.
+- Production queries must use authenticated Local Cline MCP → unified MES MCP oracle_mes_read_only_query with SELECT/WITH and verified schema/columns. Never bypass with direct Oracle clients, SQL*Plus, SAP clients, database shells, or sap_query wrappers. Avoid overlapping heavy MATDOC queries.
+
 ## Local Cline dispatch diagnostics — verified 2026-10-12
 
 Classify a blocked workflow by layer before changing code or credentials:

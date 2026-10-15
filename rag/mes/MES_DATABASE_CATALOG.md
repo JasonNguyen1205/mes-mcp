@@ -102,3 +102,57 @@ Remaining work: continue validating metadata candidates not yet covered, especia
   - Canceling a pallet deletes the pallet-column value.
 - Therefore current tables represent current state, while history is required to reconstruct prior state. Missing current data does not prove a link never existed.
 - These are administrator-confirmed business semantics. Some physical objects and code paths are now dictionary/code verified; complete event-code, retention, and all-path cardinality validation remains open. Never label a semantic edge as a declared FK without constraint evidence.
+
+
+## Materialized View Status Tracking — 2026-10-15 (Live Verified)
+
+### Overview
+All 19 MATERIALIZED VIEW objects in TRACE schema were queried for STATUS and LAST_DDL_TIME:
+
+| MV Name | Status | Last DDL Time | Implication |
+|---------|--------|---------------|-------------|
+| MV_PRODUCTION_STATE | **INVALID** | 2026-10-14T14:53:36 | Needs compile — data untrusted |
+| MV_PROD_ORDER_MASTER_VIEW | **INVALID** | 2026-10-14T14:09:26 | Needs compile — data untrusted |
+| MV_PCB_LEVEL | **INVALID** | 2026-02-07T02:59:24 | Long-standing INVALID; needs compile |
+| MV_MASTER_PRICE | VALID | 2026-10-14T15:56:02 | Current |
+| MV_HUSQVARNA_PCB_LV | VALID | 2026-10-14T14:09:26 | Current |
+| MV_PP_ORDER | VALID | 2026-10-06T08:33:44 | Current |
+| MV_PRODUCTION_SCHEDULE_LINK | VALID | 2026-06-15T16:58:47 | Current |
+| MV_PP_STATUS_HISTORY | VALID | 2026-06-15T10:04:52 | Current |
+| MV_PP_ORDER_MIN | VALID | 2026-06-08T15:29:49 | Current |
+| MV_MATERIAL_ISSUE | VALID | 2026-05-26T14:24:54 | Current |
+| MV_MATERIAL_GROUP | VALID | 2026-03-15T13:48:55 | Current |
+| MV_MATERIAL_ISSUE_SMT | VALID | 2026-02-07T04:40:35 | Current |
+| MV_MASTER_ROUTING_SAP | VALID | 2025-09-11T13:14:34 | Stale valid — no DDL changes since 2025 |
+| MV_PRICE_TO_GER | VALID | 2025-08-28T15:14:52 | Stale valid |
+| MV_MASTER_PCB_LEVEL | VALID | 2025-02-18T13:13:49 | Stale valid |
+| MV_PURCHASE_ORDERS | VALID | 2024-11-28T16:51:11 | DDL stale >2 years; data freshness unverified |
+| MV_PRICE_TO_CUSTOMER | VALID | 2024-10-17T10:57:37 | Stale valid |
+| MV_8D_DOCUMENT | VALID | 2023-11-02T11:13:20 | Very stale DDL; status unverified |
+| MV_MATERIAL_IN_OUT_SAP | VALID | 2023-10-12T08:53:57 | Very stale DDL; status unverified |
+
+### INVALID MV Impact on Material Readiness
+
+The three INVALID MVs affect the material readiness evidence chain as follows:
+
+1. **MV_PRODUCTION_STATE** — Tracks production state per order/part. INVALID means current production progress data is unreliable.
+2. **MV_PROD_ORDER_MASTER_VIEW** — Order enrichment data cannot be trusted.
+3. **MV_PCB_LEVEL** — PCB↔order genealogy links derived from this MV are broken.
+
+### MV_PRODUCTION_STATE Dual-Status Finding
+
+`MV_PRODUCTION_STATE` exists as both a MATERIALIZED VIEW (INVALID since 2026-10-14T14:53:36) and a base TABLE (VALID since 2026-06-09T14:19:08). The MV was recompiled ~2026-06-09 but went INVALID again. The backing table remains valid — structure intact, data/sync stale.
+
+### Stale DDL Monitoring Notes
+
+Several VALID MVs have DDL >1 year old: MV_PURCHASE_ORDERS (2024-11), MV_PRICE_TO_CUSTOMER (2024-10), MV_8D_DOCUMENT (2023-11), MV_MATERIAL_IN_OUT_SAP (2023-10). **VALID ≠ fresh data.** DEMAND-refreshed MVs may have stale data while remaining VALID.
+
+### Query Pattern for MV Status Monitoring
+
+```sql
+SELECT OWNER, OBJECT_NAME, STATUS, LAST_DDL_TIME 
+FROM ALL_OBJECTS 
+WHERE OWNER = 'TRACE' AND OBJECT_TYPE = 'MATERIALIZED VIEW' 
+ORDER BY STATUS, LAST_DDL_TIME DESC;
+```
+

@@ -30,3 +30,44 @@ Status: preliminary; static shell and Oracle metadata inspected 2026-10-02.
 
 ## Not yet investigated
 Authenticated UI routes, line/order relationship keys, state dictionary values, event lifecycle, refresh jobs, and exact PPH/FPY formulas.
+
+
+## MV_PRD_LAYOUT_STATUS — Production Test Layout Status (2026-10-15 Live Verified)
+
+### Schema (verified via ALL_TAB_COLUMNS)
+| Column | Data Type | Length | Description |
+|--------|-----------|--------|-------------|
+| ORDER_NO | VARCHAR2 | 40 | Shop order number |
+| PART_NO | VARCHAR2 | 100 | Part number |
+| LINE | VARCHAR2 | 50 | Assembly line name (e.g., "Assembly 3", "2A") |
+| REVISED_QTY_DUE | NUMBER | — | Revised production target quantity |
+| PRODUCED_QTY | NUMBER | — | Produced quantity at this station |
+| POSITION | VARCHAR2 | 1000 | Position/layout coordinates |
+| STATION_NAME | VARCHAR2 | 1000 | Station/work-center name |
+| HAS_TOOLING | NUMBER | — | Tooling presence flag |
+| TOOL_TYPE_ID | VARCHAR2 | 2000 | Tool type identifier |
+| EQUIPMENT_ID | NVARCHAR2 | 40 | Equipment identifier |
+
+### Row Count Drift Pattern
+| Date | Count | Source |
+|------|-------|--------|
+| Prior estimate (pre-2026-10) | ~169 | RAG memory |
+| 2026-10-14 | 71 | oracle_mes_read_only_query |
+| **2026-10-15** | **187** | **oracle_mes_read_only_query (this cycle)** |
+
+### Significance for Material Readiness
+`MV_PRD_LAYOUT_STATUS` tracks which orders are on which assembly lines and stations with production targets. Count drift indicates population changes — fewer rows may mean less line data captured; more rows may indicate new order placements or layout assignments. **Always query COUNT(*) fresh for scope determination.** This view complements IFS_SHOP_MATERIAL_ALLOC (BOM/component load) by providing the production execution context where components are consumed.
+
+### Sample Data (this cycle, 2026-10-15)
+All sampled rows showed `PRODUCED_QTY=0` across all stations — orders exist in layout but have not begun production. Typical line/station assignments:
+- Line "Assembly 3": Visual inspection → Insert DC lead → Final Visual → Packing steps
+- Line "2A": Insert Components 1–8 → Wave soldering → ICT test
+- Line "1A": Capacitor adjustment → Insert Components → Soldering → ICT test
+
+### Query Pattern
+
+```sql
+SELECT COUNT(*) FROM LINECONTROL.MV_PRD_LAYOUT_STATUS;
+-- Refresh every investigation cycle for scope determination.
+```
+

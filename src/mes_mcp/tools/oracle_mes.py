@@ -212,8 +212,8 @@ def build_oracle_mes_bundle() -> ToolBundle:
                        description="Two FPY scopes: mode=mapped_so returns separate FPY per directly linked SO using LINK_ORDER_PCB; mode=serial_scope calculates only for supplied verified linked unit serials. ICT uses FIRST_TIME=1. Does not pool SOs in mapped_so mode.",
                        tags=["oracle", "mes", "fpy", "serial", "genealogy", "quality"]),
         ToolDescriptor(name="oracle_mes_order_timeline", namespace="oracle_mes",
-                       description="Build an event timeline for an order across verified TRACE station data tables.",
-                       tags=["oracle", "mes", "traceability", "timeline"]),
+                       description="Build a complete order-scoped timeline using bounded keyset pages with per-source checkpoints. Optional part_no narrows the scope; source query errors make the result incomplete rather than empty.",
+                       tags=["oracle", "mes", "traceability", "timeline", "pagination"]),
         ToolDescriptor(name="oracle_mes_so_timeline", namespace="oracle_mes",
                        description="Build a unified provenance-backed SO timeline combining MES routing, verified SO genealogy, station/test/rework events, Line Control current state and finished/packing evidence.",
                        tags=["oracle", "mes", "so", "timeline", "evidence", "intelligence"]),
@@ -521,15 +521,22 @@ def build_oracle_mes_bundle() -> ToolBundle:
         ) -> dict:
             return line_output(line_id=line_id, order_id=order_id, limit=limit)
 
-        @server.tool(name="oracle_mes_order_timeline", description="Build a bounded MES order timeline across station/test/rework sources plus finished-good packing. Empty sources are reported separately from query errors.")
-        def oracle_mes_order_timeline(order_no: str, limit: int = 200) -> dict:
-            timeline = order_station_history(order_no, limit)
+        @server.tool(name="oracle_mes_order_timeline", description="Build a complete order-scoped MES timeline. Each source is fetched through bounded deterministic keyset pages with checkpoints; query errors are distinct from empty results and make the timeline incomplete. Optional part_no narrows the scope.")
+        def oracle_mes_order_timeline(
+            order_no: str,
+            limit: int = 200,
+            part_no: str | None = None,
+        ) -> dict:
+            timeline = order_station_history(order_no, limit, part_no)
             return {
                 "order_no": order_no,
+                "part_no": part_no,
                 "count": len(timeline["events"]),
                 "events": timeline["events"],
                 "source_status": timeline["source_status"],
                 "event_count_fetched": timeline["event_count_fetched"],
+                "page_size": timeline["page_size"],
+                "complete": timeline["complete"],
                 "truncated": timeline["truncated"],
             }
 

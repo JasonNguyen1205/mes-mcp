@@ -40,6 +40,18 @@ This Admin Rule applies to:
 - All SAP evidence via DB link S4 routes through the same tool with verified object names in allowlisted set.
 - The `sap_object_columns` and `sap_allowed_objects` tools define which SAP objects are accessible.
 
+### Identifier Normalization for SO/AUFNR and HU (Admin Rule)
+
+When correlating MES shop orders with SAP production orders, or comparing Handling Unit (HU) identifiers, normalize leading zeroes consistently before comparing identifiers. Oracle syntax is `LTRIM(identifier, '0')` (the second argument is a character set, not a count).
+
+- **MES SO / `ORDER_NO` ↔ SAP `AUFNR`:** use `LTRIM(TO_CHAR(ORDER_NO), '0') = LTRIM(TO_CHAR(AUFNR), '0')` when the stored formats may differ. If the MES value is already verified to be unpadded, comparing it to `LTRIM(TO_CHAR(AUFNR), '0')` is equivalent.
+- **HU ↔ HU:** apply the same normalization to both HU values, e.g. `LTRIM(TO_CHAR(HU_A), '0') = LTRIM(TO_CHAR(HU_B), '0')`, substituting the actual schema-verified column names.
+- Verify the actual columns and data types through MES MCP schema tools before executing live SQL. Do not assume every field named `HU` or `ORDER_NO` has the same representation across sources.
+- Preserve original identifiers in results and evidence; use normalized values for matching only. Do not rewrite stored production data.
+- Oracle treats an empty string as `NULL`; an all-zero identifier such as `'0000'` therefore normalizes to `NULL`. Handle nulls explicitly where needed and do not let null/empty identifiers match accidentally.
+- Avoid wrapping indexed columns in functions on large production tables when a verified, equivalent predicate on the input/bind value is sufficient. Confirm semantics first; never trade correctness for index usage.
+- This normalization is only a formatting rule. It does not establish order genealogy, HU ownership, contract/release/sequence identity, or a relationship between orders by itself.
+
 ### Testing Requirements
 - Tests in `tests/test_read_only_query.py` validate bounded SELECT/WITH, bind variables, timeout, pagination.
 - New evidence paths or query scopes require new regression tests before knowledge promotion.
@@ -52,6 +64,27 @@ When verified material readiness knowledge changes:
 4. If sync fails, record pending state and continue monitoring — do not claim synced.
 
 This rule documents the invariant; it does NOT claim that full synchronization is currently implemented.
+
+### TRACE.COMPONENT_USED Exclusion from Material Readiness (Admin Rule)
+
+**`TRACE.COMPONENT_USED` is excluded as a source, input, denominator, corroborating evidence, readiness signal, or basis for any Material Readiness calculation, status, inference, recommendation, or READY/SHORTAGE conclusion.**
+
+- Do not use it to fill missing SAP BOM/component requirements, production-order requirements, procurement, stock/GR/IQC, MES staging, or material-issue evidence.
+- Its existing traceability/post-production consumption role may remain documented for genealogy/traceability use outside Material Readiness; do not erase historical research. Mark any Material Readiness document passages that promote it as a readiness evidence link as explicitly excluded/deprecated for that purpose.
+- The exclusion is an Admin Rule until the user changes it. No exception based on row count, JSON fields, or apparent completeness.
+- Material Readiness must rely on the approved evidence chain and current evidence gates; missing evidence remains UNVERIFIED.
+
+### MV_MATERIAL_ISSUED Sourcing Mandate (Admin Rule)
+
+**All Material Readiness calculations that require actual-issue quantities MUST source those values from `TRACE.MV_MATERIAL_ISSUED` (and `TRACE.MV_MATERIAL_ISSUE_SMT` for SMT scope only).** This is mandatory and non-negotiable.
+
+- **Scope:** Material-issued / actual-issue quantity per order + component.
+- **Does NOT prove:** BOM requirements, production-order requirements, procurement allocation, plant stock/GR/IQC eligibility, staging completion, or readiness status. Missing independent gates remain UNVERIFIED.
+- **Genealogy/traceability:** Uses of `TRACE.COMPONENT_USED` outside Material Readiness are unchanged; the sourcing mandate applies to Material Readiness only.
+
+
+
+---
 
 ### Blocking Conditions
 

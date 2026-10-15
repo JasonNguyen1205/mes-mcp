@@ -23,7 +23,7 @@ _ALLOWED_TABLES = {
         "DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_BURN_STATION",
         "MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB", "SHOP_ORDER_HISTORY",
         "LINKED_ORDER_NO", "LINK_ORDER_PCB", "GSID_SERIAL_ID", "HUID_SERIAL",
-        "MV_PP_ORDER", "ROUTING_STATION", "SI_STATION", "STATION",
+        "MV_PP_ORDER", "ROUTING_STATION", "SI_STATION", "STATION", "DATA_REWORK",
     },
     "LINECONTROL": {
         "LINE_COMMENTS", "LINE_EVENTS", "LINE_LAST_STATE", "LINE_STATE",
@@ -181,6 +181,7 @@ def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeo
                 {key: _json_value(value) for key, value in zip(names, row)}
                 for row in cur.fetchmany(limit)
             ]
+
 def _schema(owner: str) -> str:
     value = owner.upper()
     if value not in _ALLOWED_SCHEMAS:
@@ -616,82 +617,242 @@ def order_research(order_no: str, part_no: str) -> dict[str, Any]:
     }
 
 
-def order_station_history(order_no: str, limit: int = 200) -> dict[str, Any]:
-    """Build a bounded order timeline across the known MES station/event sources.
+def order_station_history(
+    order_no: str,
+    limit: int = 200,
+    part_no: str | None = None,
+) -> dict[str, Any]:
+    """Return the complete order-scoped event history using bounded keyset pages.
 
-    A source with no rows is reported as empty; a source query failure is retained
-    separately so an empty timeline is never misread as proof that no activity exists.
+    ``limit`` is the maximum rows fetched by each individual SQL page, not a
+    global event cap. Every source has its own stable cursor and page checkpoints.
+    A failed source remains incomplete and makes the aggregate timeline truncated.
     """
     if not order_no or len(order_no) > 40:
         raise ValueError("order_no is required and must be at most 40 characters")
     if not 1 <= limit <= 250:
         raise ValueError("limit must be between 1 and 250")
+    if part_no is not None and (not part_no or len(part_no) > 40):
+        raise ValueError("part_no must be non-empty and at most 40 characters when supplied")
 
-    events: list[dict[str, Any]] = []
-    source_status: list[dict[str, Any]] = []
     station_tables = (
         "DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_MI", "DATA_ATS",
         "DATA_HIGH_VOLTAGE", "DATA_FINAL_TEST", "DATA_BURN_STATION", "DATA_REWORK",
     )
-    per_source_limit = max(1, min(limit, 250))
-    for table in station_tables:
-        try:
-            rows = _rows(
-                f"""SELECT :station AS source_table, order_no, barcode, part_no,
-                           input_date AS event_time, machine_id, status
-                    FROM TRACE.{table}
-                    WHERE order_no = :order_no
-                    ORDER BY input_date""",
-                {"station": table, "order_no": order_no}, per_source_limit,
+    events: list[dict[str, Any]] = []
+    source_status: list[dict[str, Any]] = []
+
+    def _as_datetime(value: Any) -> datetime.datetime | None:
+        if value is None:
+            return None
+        if isinstance(value, datetime.datetime):
+            return value
+        if isinstance(value, datetime.date):
+            return datetime.datetime.combine(value, datetime.time.min)
+        if isinstance(value, str):
+            normalized = value.replace("Z", "+00:00")
+            try:
+                return datetime.datetime.fromisoformat(normalized)
+            except ValueError:
+                return None
+        return None
+
+    def _cursor_advances(
+        old_date: datetime.datetime | None,
+        old_key: Any,
+        new_date: datetime.datetime | None,
+        new_key: Any,
+    ) -> bool:
+        if old_date is None:
+            return new_date is None and new_key > old_key
+        if new_date is None:
+            return True  # NULL dates are ordered last
+        return new_date > old_date or (new_date == old_date and new_key > old_key)
+
+    def _fetch_source(
+        table: str,
+        date_column: str,
+        key_column: str,
+        extra_columns: str,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], str | None, str | None]:
+        source_events: list[dict[str, Any]] = []
+        checkpoints: list[dict[str, Any]] = []
+        cursor_date: datetime.datetime | None = None
+        cursor_key: Any = None
+        has_cursor = False
+        page_number = 0
+        error_type: str | None = None
+        error_detail: str | None = None
+
+        while True:
+            predicates = ["order_no = :order_no"]
+            binds: dict[str, Any] = {"order_no": order_no, "source_table": table}
+            if part_no is not None:
+                predicates.append("part_no = :part_no")
+                binds["part_no"] = part_no
+            if has_cursor:
+                if cursor_date is None:
+                    predicates.append(f"{date_column} IS NULL AND {key_column} > :last_key")
+                    binds["last_key"] = cursor_key
+                else:
+                    predicates.append(
+                        f"({date_column} > :last_date OR "
+                        f"({date_column} = :last_date AND {key_column} > :last_key) OR "
+                        f"{date_column} IS NULL)"
+                    )
+                    binds["last_date"] = cursor_date
+                    binds["last_key"] = cursor_key
+
+            sql = (
+                f"SELECT :source_table AS source_table, order_no, barcode, part_no, "
+                f"{date_column} AS event_time, {extra_columns}, "
+                f"{key_column} AS pagination_key FROM TRACE.{table} "
+                f"WHERE {' AND '.join(predicates)} "
+                f"ORDER BY {date_column} NULLS LAST, {key_column} "
+                f"FETCH NEXT {limit} ROWS ONLY"
             )
-            events.extend(rows)
-            source_status.append({
-                "source_table": table,
-                "status": "ok" if rows else "empty",
-                "event_count": len(rows),
-            })
-        except Exception as exc:
-            source_status.append({
-                "source_table": table,
-                "status": "query_error",
-                "error": type(exc).__name__,
-            })
+            try:
+                page_rows = _rows(sql, binds, limit, timeout_ms=15_000)
+            except Exception as exc:
+                error_type = type(exc).__name__
+                detail = next((line.strip() for line in str(exc).splitlines() if "ORA-" in line), "")
+                error_detail = (detail or error_type)[:240]
+                checkpoints.append({
+                    "page": page_number + 1,
+                    "events_in_page": 0,
+                    "last_event_time": cursor_date.isoformat() if cursor_date else None,
+                    "last_key": str(cursor_key) if cursor_key is not None else None,
+                    "key_column": key_column,
+                    "complete": False,
+                    "error": error_type,
+                    "error_detail": error_detail,
+                })
+                break
 
-    try:
-        packing_rows = _rows(
-            """SELECT 'FINISHED_GOOD_PS' AS source_table, order_no, barcode, part_no,
-                       date_of_packing AS event_time, barcode_box, barcode_palette
-                FROM TRACE.FINISHED_GOOD_PS
-                WHERE order_no = :order_no
-                ORDER BY date_of_packing""",
-            {"order_no": order_no}, per_source_limit,
+            page_number += 1
+            if not page_rows:
+                checkpoints.append({
+                    "page": page_number,
+                    "events_in_page": 0,
+                    "last_event_time": cursor_date.isoformat() if cursor_date else None,
+                    "last_key": str(cursor_key) if cursor_key is not None else None,
+                    "key_column": key_column,
+                    "complete": True,
+                    "terminal_page": True,
+                })
+                break
+
+            last_row = page_rows[-1]
+            new_date = _as_datetime(last_row.get("EVENT_TIME") or last_row.get("event_time"))
+            new_key = last_row.get("PAGINATION_KEY")
+            if new_key is None:
+                new_key = last_row.get("pagination_key")
+            if new_key is None or (has_cursor and not _cursor_advances(cursor_date, cursor_key, new_date, new_key)):
+                error_type = "PaginationCursorError"
+                error_detail = "Pagination cursor did not advance; source marked incomplete"
+                checkpoints.append({
+                    "page": page_number,
+                    "events_in_page": len(page_rows),
+                    "last_event_time": new_date.isoformat() if new_date else None,
+                    "last_key": str(new_key) if new_key is not None else None,
+                    "key_column": key_column,
+                    "complete": False,
+                    "error": error_type,
+                    "error_detail": error_detail,
+                })
+                break
+
+            source_events.extend(page_rows)
+            page_is_full = len(page_rows) == limit
+            checkpoints.append({
+                "page": page_number,
+                "events_in_page": len(page_rows),
+                "last_event_time": new_date.isoformat() if new_date else None,
+                "last_key": str(new_key),
+                "key_column": key_column,
+                "more_available": page_is_full,
+                "complete": not page_is_full,
+            })
+            cursor_date = new_date
+            cursor_key = new_key
+            has_cursor = True
+            if not page_is_full:
+                break
+
+        return source_events, checkpoints, error_type, error_detail
+
+    for table in station_tables:
+        if table == "DATA_REWORK":
+            extra = (
+                "CAST(NULL AS VARCHAR2(50)) AS machine_id, "
+                "CAST(NULL AS VARCHAR2(50)) AS status, area, ng_code, block_status"
+            )
+        else:
+            extra = "machine_id, status"
+        rows, checkpoints, error_type, error_detail = _fetch_source(
+            table, "input_date", "idx", extra
         )
-        events.extend(packing_rows)
+        events.extend(rows)
+        failed = error_type is not None
         source_status.append({
-            "source_table": "FINISHED_GOOD_PS",
-            "status": "ok" if packing_rows else "empty",
-            "event_count": len(packing_rows),
-        })
-    except Exception as exc:
-        source_status.append({
-            "source_table": "FINISHED_GOOD_PS",
-            "status": "query_error",
-            "error": type(exc).__name__,
+            "source_table": table,
+            "status": "partial_query_error" if failed and rows else "query_error" if failed else "ok" if rows else "empty",
+            "event_count": len(rows),
+            "pages_fetched": len(checkpoints),
+            "checkpoints": checkpoints,
+            "complete": not failed,
+            "truncated": failed,
+            **({"error": error_type, "error_detail": error_detail} if failed else {}),
         })
 
-    events.sort(key=lambda item: item.get("EVENT_TIME") or item.get("event_time") or "")
-    truncated = len(events) > limit
-    if truncated:
-        head_count = max(1, limit // 2)
-        tail_count = limit - head_count
-        selected_events = events[:head_count] + events[-tail_count:]
-    else:
-        selected_events = events
+    # FINISHED_GOOD_PS has no IDX; BARCODE is its verified primary key.
+    packing_extra = (
+        "CAST(NULL AS VARCHAR2(50)) AS machine_id, "
+        "CAST(NULL AS VARCHAR2(50)) AS status, line_id, shift_id"
+    )
+    packing_rows, packing_checkpoints, packing_error, packing_detail = _fetch_source(
+        "FINISHED_GOOD_PS", "date_of_packing", "barcode", packing_extra
+    )
+    events.extend(packing_rows)
+    packing_failed = packing_error is not None
+    source_status.append({
+        "source_table": "FINISHED_GOOD_PS",
+        "status": "partial_query_error" if packing_failed and packing_rows else "query_error" if packing_failed else "ok" if packing_rows else "empty",
+        "event_count": len(packing_rows),
+        "pages_fetched": len(packing_checkpoints),
+        "checkpoints": packing_checkpoints,
+        "complete": not packing_failed,
+        "truncated": packing_failed,
+        **({"error": packing_error, "error_detail": packing_detail} if packing_failed else {}),
+    })
+
+    def _event_sort_key(item: dict[str, Any]) -> tuple[str, str, tuple[int, Any]]:
+        timestamp = item.get("EVENT_TIME") or item.get("event_time")
+        timestamp_text = timestamp.isoformat() if isinstance(timestamp, (datetime.date, datetime.datetime)) else str(timestamp or "9999-12-31")
+        source = str(item.get("SOURCE_TABLE") or item.get("source_table") or "")
+        key = item.get("PAGINATION_KEY")
+        if key is None:
+            key = item.get("pagination_key")
+        try:
+            key_sort: tuple[int, Any] = (0, int(key))
+        except (TypeError, ValueError):
+            key_sort = (1, str(key or ""))
+        return timestamp_text, source, key_sort
+
+    events.sort(key=_event_sort_key)
+    for event in events:
+        event.pop("PAGINATION_KEY", None)
+        event.pop("pagination_key", None)
+
+    truncated = any(item.get("truncated") or not item.get("complete") for item in source_status)
     return {
-        "events": selected_events,
+        "events": events,
         "source_status": source_status,
         "event_count_fetched": len(events),
         "truncated": truncated,
+        "complete": not truncated,
+        "page_size": limit,
+        "part_no": part_no,
     }
 
 
@@ -1936,7 +2097,7 @@ def so_timeline(order_no: str, part_no: str) -> dict[str, Any]:
         raise ValueError("part_no is required and must be at most 40 characters")
 
     routing = resolve_so_routing(order_no, part_no)
-    hist = order_station_history(order_no, limit=50)
+    hist = order_station_history(order_no, limit=50, part_no=part_no)
     line_state = line_current_state(order_no=order_no)
 
     events: list[dict[str, Any]] = []
