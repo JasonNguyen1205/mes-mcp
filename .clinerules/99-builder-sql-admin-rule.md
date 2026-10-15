@@ -82,7 +82,11 @@ This rule documents the invariant; it does NOT claim that full synchronization i
 - **Does NOT prove:** BOM requirements, production-order requirements, procurement allocation, plant stock/GR/IQC eligibility, staging completion, or readiness status. Missing independent gates remain UNVERIFIED.
 - **Genealogy/traceability:** Uses of `TRACE.COMPONENT_USED` outside Material Readiness are unchanged; the sourcing mandate applies to Material Readiness only.
 
+### IFS-Named Object Exclusion (Admin Rule — Supersedes Prior IFS Allowances)
 
+**Referenced: `.clinerules/99-ifs-exclusion.md`. All tables/views whose identifier contains `IFS` (case-insensitive) are fully excluded from evidence, query plans, SQL Builder allowlists, RAG guidance, and Material Readiness calculation.** See that file for full matching criteria, blocking conditions, and enforcement.
+
+No agent may discover, query, join, sample, use as evidence, or base a business mapping on any IFS-named table/view within this project's context.
 
 ---
 

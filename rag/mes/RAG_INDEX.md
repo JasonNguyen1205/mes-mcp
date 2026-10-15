@@ -165,8 +165,5 @@ SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence
 
 - [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Thông tin nguyên vật liệu đã được load xuống MES”; preserves legacy physical identifiers without treating them as the ERP source.
 
-## Post-production component consumption verification
-- [COMPONENT_USED_TABLE.md](COMPONENT_USED_TABLE.md): TRACE.COMPONENT_USED table (192,359 rows) stores post-production component usage per PCB barcode with JSON ARRAY of {Type, LotBatch, PartNumber, Id} objects. **Exclusion (Admin Rule):** not valid for Material Readiness — never bridges BOM/load to actual consumption for readiness or READY/SHORTAGE conclusions. May remain documented for genealogy/traceability outside Material Readiness only.
-
 ## Cross-domain Material Readiness learning
 - [../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific lesson that zero issue quantities and an empty local PO projection do not establish overall readiness.

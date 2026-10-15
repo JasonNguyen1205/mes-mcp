@@ -271,3 +271,8 @@ Access gaps via S4 link remain: MKPF@S4 returns 0 rows (inaccessible), MSEG@S4 r
 
 ### Verdict for this lot
 **UNVERIFIED** — material was GR'd (BWART=109) and linked to SLoc 673D but no current stock exists; QM usage decision pending on inspection lot 170000117766. Cannot produce READY/SHORTAGE without current stock data or UD release.
+
+## Material Readiness Admin Rule — evidence boundaries
+
+- **Actual material-issued quantities must use `TRACE.MV_MATERIAL_ISSUE`.** For SMT scope, use `TRACE.MV_MATERIAL_ISSUE_SMT` only where that scope applies.
+- Material-issued evidence alone does not establish BOM/component requirements, procurement allocation, plant stock, goods receipt, IQC eligibility, staging completion, MI completion, or overall readiness. Missing or unverified independent gates remain `UNVERIFIED`; do not infer `READY` or `SHORTAGE` from missing evidence or a zero-row result alone.

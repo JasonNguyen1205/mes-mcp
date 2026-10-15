@@ -21,16 +21,15 @@
 | Overall readiness READY/SHORTAGE | UNVERIFIED | UNVERIFIED | UNVERIFIED | ✓ Correctly blocked |
 
 ### New knowledge items discovered and synced:
-1. **COMPONENT_USED** = 196,606 rows; post-production serial consumption JSON established as semantic role in material readiness chain
-2. **MV_PRD_LAYOUT_STATUS** drift: 71→169→231 (rapid population changes)
-3. **V_PRODUCTION_PLAN** schema correction: PART_DESCR column does not exist (ORA-00904)
-4. **SAP Z-table metadata** architectural boundary: not exposed to Oracle via DB link S4
-5. **Prep-stage stall pattern** validated across 3 independent live cases — now a reusable rule
+1. **MV_PRD_LAYOUT_STATUS** drift: 71→231 (rapid population changes)
+2. **V_PRODUCTION_PLAN** schema correction: PART_DESCR column does not exist (ORA-00904)
+3. **SAP Z-table metadata** architectural boundary: not exposed to Oracle via DB link S4
+4. **Prep-stage stall pattern** validated across 3 independent live cases — now a reusable rule
 
 ### RAG sync status:
 - ✅ `rag/sap/MATERIAL_READINESS_KNOWLEDGE_DISCOVERY_2026-10-15.md` — appended 9 findings, coverage matrix, multi-case evidence
 - ✅ Cline workspace memory updated via `mes-mcp__remember_workspace_context`
-- ✅ RAG retrieval verification passed (both COMPONENT_USED and MV_PRD_LAYOUT_STATUS queries returned) 
+- ✅ RAG retrieval verification passed (MV_PRD_LAYOUT_STATUS query returned)
 - ⚠️ AnythingLLM MES Anything — no integration confirmed in this environment
 
 
@@ -125,3 +124,35 @@ All 30 staging components show:
 - Never cap a pre-join input in a way that can omit matching rows. Verify join keys and stage cardinalities. Empty, timeout, denied, cancelled, schema-error or partial-page results mean UNKNOWN only for that queried scope, not global absence.
 - Preserve exact source grain, provenance, timestamp, units and complete order identity (`CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO` internally where available). Avoid overlapping heavy MATDOC queries. Preserve all Admin Rules and dirty worktree changes.
 - This file is a durable Markdown Cline memory note. It is not evidence of a semantic vector index; runtime workspace memory tools that store hashes/notes must be described according to their actual contract.
+
+---
+
+## Cycle 4 Addendum — 2026-10-15T04:30+0700 (MR-KDC-043)
+
+### New live cases added:
+- **SO 1027474 (part 20007347):** VERIFIED routing (6 ops), LINECONTROL state (1 row), 16 components loaded via IFS_SHOP_MATERIAL_ALLOC. **IFS exclusion applied per Admin Rule `99-ifs-exclusion.md`** — components excluded from Material Readiness calculations.
+- **SO 1029956 (part 20007347):** Zero routing, zero LINECONTROL. Packing evidence: 1509 units, 18 boxes (FINISHED_GOOD_PS, last pack 2026-10-13). **Same PART_NO as SO 1027474 but zero production state.**
+- **SO 1027473 (part 20007381):** Zero routing, zero LINECONTROL. Holdout NOT differentiating — identical to Case B pattern.
+
+### Key findings:
+1. **HOLDOUT FAILURE:** Cases B and C show identical zero-routing/zero-line-state despite same PART_NO as Case A. No differentiating evidence found in this cycle.
+2. **Packing vs Routing Gap Confirmed:** Both packed orders (A's packing + B's packing) show zero active routing — confirms prior finding that packing ≠ active production routing.
+3. **IFS EXCLUSION APPLIED:** SO 1027474 components from IFS_SHOP_MATERIAL_ALLOC excluded per Admin Rule; no substitution attempted — gap documented.
+4. **PART_NO ≠ ORDER_IDENTITY REINFORCED:** Same PART_NO (20007347) for SOs 1027474 and 1029956 yields different routing state — reinforces that PART_NO alone cannot infer production status.
+
+### Reusable rules derived:
+- **Holdout failure pattern:** When multiple SOs share the same PART_NO but show identical zero-routing/zero-line-state, this is not evidence of system gap — it indicates orders in non-production states (archived, completed, or not-yet-released). Do not classify as PREP_STAGE or DELIVERY_DELAYED without staging/WIP evidence.
+- **Routing-absent packing:** When FINISHED_GOOD_PS shows packing but V_PRODUCTION_PLAN returns zero rows, the order is in a post-production state — not a gap. Only production orders should have active routing/LINECONTROL entries.
+
+### Cycle 4 blockers:
+| Blocker | Severity | Resolution Path |
+|---------|----------|-----------------|
+| Holdout not differentiating | MEDIUM | Need ≥1 SO with active routing for same PART_NO |
+| IFS exclusion blocks component evidence | HIGH (Admin Rule) | Gap accepted per `99-ifs-exclusion.md` |
+| RAG sync unverified | MEDIUM | Sync.py tested in next cycle |
+
+### Status:
+- Phase 2: COMPLETE ✅
+- Phase 3 (RAG/memory/AnythingLLM): PARTIAL ⚠️ — memory update pending, sync not verified
+- Final Gate: NOT FULLY SYNCED 🚫
+

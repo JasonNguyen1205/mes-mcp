@@ -56,7 +56,7 @@ Authenticated UI routes, line/order relationship keys, state dictionary values, 
 | **2026-10-15** | **187** | **oracle_mes_read_only_query (this cycle)** |
 
 ### Significance for Material Readiness
-`MV_PRD_LAYOUT_STATUS` tracks which orders are on which assembly lines and stations with production targets. Count drift indicates population changes — fewer rows may mean less line data captured; more rows may indicate new order placements or layout assignments. **Always query COUNT(*) fresh for scope determination.** This view complements IFS_SHOP_MATERIAL_ALLOC (BOM/component load) by providing the production execution context where components are consumed.
+`MV_PRD_LAYOUT_STATUS` tracks which orders are on which assembly lines and stations with production targets. Count drift indicates population changes — fewer rows may mean less line data captured; more rows may indicate new order placements or layout assignments. **Always query COUNT(*) fresh for scope determination.** This view complements the previous ERP shop-material allocation view (BOM/component load) by providing the production execution context where components are consumed.
 
 ### Sample Data (this cycle, 2026-10-15)
 All sampled rows showed `PRODUCED_QTY=0` across all stations — orders exist in layout but have not begun production. Typical line/station assignments:

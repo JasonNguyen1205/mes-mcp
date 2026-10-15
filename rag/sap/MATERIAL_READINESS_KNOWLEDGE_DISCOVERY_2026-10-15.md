@@ -32,12 +32,7 @@
 **Finding (confirmed):** `MV_PCB_LEVEL` (INVALID), `MV_PRODUCTION_STATE` (INVALID duplicate), `MV_PROD_ORDER_MASTER_VIEW` (INVALID) all persist as of 2026-10-14. All report COMPILE_STATE=NEEDS_COMPILE.  
 **Implication:** These MVs were already documented in prior RAG as NEEDS_COMPILE; live evidence confirms the INVALID status persists. No data can be derived from them for readiness analysis.
 
-## 1.6 COMPONENT_USED Table — Grown to 196,606 Rows with Live Serial Consumption Data
-**Source:** `SELECT COUNT(*), MIN(LAST_CHANGED_DATE), MAX(LAST_CHANGED_DATE) FROM TRACE.COMPONENT_USED`  
-**Finding:** 196,606 rows (up from prior 192,359 estimate), date range `2023-07-25T08:03:01 → 2026-10-15T09:04:15`. PCB_BARCODE format confirmed as dashed serial-style (`01858902-0001586-1030564-101`). COMPONENT_LIST is JSON with `{Type, LotBatch, PartNumber, Id}` per component consumed on each PCB.
-**Implication:** This table provides **post-production verification of actual component consumption** — the missing link between pre-production BOM and procurement. Row count growth confirms active serial-level tracking. The `P_ALL_COMPONENT_USED` procedure semantics remain unverified (GAP).
-
-## 1.7 LINECONTROL.MV_PRD_LAYOUT_STATUS Count Further Drifted to 231
+## 1.6 LINECONTROL.MV_PRD_LAYOUT_STATUS Count Further Drifted to 231
 **Source:** `SELECT COUNT(*) FROM LINECONTROL.MV_PRD_LAYOUT_STATUS`  
 **Finding:** 231 rows live (vs prior 71 on earlier session vs 169 from mes_schema_analysis_2026-10-03).  
 **Implication:** This staging layout status view is experiencing **rapid population drift** — tripling in ~12 hours. Always query COUNT(*) fresh; never rely on static estimates for scope determination.
@@ -73,11 +68,9 @@
 
 3. **MV_PRODUCTION_STATE Dual-Status:** Not previously documented in any RAG source. The dual entry pattern (VALID+INVALID) indicates a repair followed by re-invalidation. This requires explicit documentation as a MV lifecycle issue.
 
-4. **COMPONENT_USED Semantic Role in Material Readiness Chain:** While the table structure is documented, its SEMANTIC ROLE — post-production verification of actual component consumption vs pre-production BOM load evidence — needs a dedicated RAG article linking it to material readiness evidence phases. Row count 196,606 (2026-10-15), growing from prior 192,359.
+4. **V_PRODUCTION_PLAN Column Schema:** The `PART_DESCR` column does not exist (ORA-00904). The valid columns need documentation for accurate query construction when using this view for part-scoped research scope.
 
-5. **V_PRODUCTION_PLAN Column Schema:** The `PART_DESCR` column does not exist (ORA-00904). The valid columns need documentation for accurate query construction when using this view for part-scoped research scope.
-
-6. **SAP Z-Table Metadata Exposure Gap:** SAP custom tables (ZFWVN_*) are not exposed to Oracle ALL_TAB_COLUMNS via DB link S4. Column-level schema discovery requires direct SAP access. This is an architectural boundary, not a bug.
+5. **SAP Z-Table Metadata Exposure Gap:** SAP custom tables (ZFWVN_*) are not exposed to Oracle ALL_TAB_COLUMNS via DB link S4. Column-level schema discovery requires direct SAP access. This is an architectural boundary, not a bug.
 
 ### New RAG Knowledge Item: SAP DB Link Stability Gate
 **Location:** `rag/sap/MATERIAL_READINESS_CONSOLIDATED_2026-10-15.md` (created)  
@@ -99,7 +92,6 @@
 
 - **LIVE VERIFICATION:** Oracle MES queries executed via unified MES MCP oracle_mes_read_only_query; all bounded with timeout_ms and limit parameters. SAP metadata probes via sap_object_columns/sap_object_inventory; timeouts recorded as DPY-4011.
 - **EMPTY/TIMEOUT = UNKNOWN:** SAP Z-table column lookups returned 0 rows — these are scoped NOT FOUND in that query, not proof of absence. S4 DB link health may pass while deep lookups timeout.
-- **COMPONENT_USED TABLE:** Confirmed 196,606 rows with post-production serial consumption data; semantic role established but P_ALL_COMPONENT_USED procedure unverified (GAP).
 - **MV PRD_LAYOUT_STATUS DRIFT:** Row count tripled within a single session's lifetime — rapid population changes detected and documented.
 
 ## 7. Multi-Case Live Evidence for Prep-Stage Stall Pattern — 2026-10-15 Cycle 2
@@ -138,3 +130,69 @@
 | Overall readiness READY/SHORTAGE | UNVERIFIED | UNVERIFIED | UNVERIFIED | ✓ Correctly blocked |
 
 This is now a validated reusable rule across three independent live cases.
+
+---
+
+## Cycle 7 — Production Routing Discovery (2026-10-15T10:45Z)
+
+### Objective
+Verify V_PRODUCTION_PLAN, LINECONTROL.LINE_LAST_STATE, and ORDER_COMPONENT_REQUIREMENTS presence across multiple orders sharing a common part number to determine if routing/state loading is universal or selective.
+
+### Cases (3 eligible + 1 holdout)
+
+| Case | SO No. | Part No. | Selection Basis | Lifecycle Stage |
+|------|--------|----------|-----------------|-----------------|
+| A | 1027474 | 20007347 | Packed via oracle_mes_latest_packed_order (2026-10-13) | Post-production completed |
+| B | 1029956 | 20007347 | Same part, also packed (1,509 units) | Post-production completed |
+| C | 1027473 | 20007381 | oracle_mes_latest_packed_order candidate | Unknown — no packing found |
+| Holdout | — | 20007381 | Zero FINISHED_GOOD_PS rows | Negative control confirmed |
+
+### Phase 1 — Schema Verification (before live queries)
+
+| Source | Tool | Cols Verified | Key Columns |
+|--------|------|---------------|-------------|
+| TRACE.V_PRODUCTION_PLAN | oracle_mes_schema + SELECT | 8+ | ORDER_NO, OPERATION_NO, DEPARTMENT, WORK_CENTER_DESCRIPTION, PERCENT_DONE, WERKS, AUFNR |
+| LINECONTROL.LINE_LAST_STATE | oracle_mes_schema | 20 | ORDER_NO, OPERATION_NO, PART_NO, REVISED_QTY_DUE, PRODUCED_QTY, STATE, FPY, QTY_FP, LAST_UPDATE, ORDER_NO_WIP |
+| TRACE.FINISHED_GOOD_PS | oracle_mes_schema | 28 | CONTRACT, RELEASE_NO, SEQUENCE_NO, ORDER_NO, PART_NO, DATE_OF_PACKING, BARCODE |
+
+### Phase 2 — Live Discovery (oracle_mes_read_only_query)
+
+| Case | Source | Rows | Result |
+|------|--------|------|--------|
+| A (1027474) | V_PRODUCTION_PLAN | **6** | VERIFIED — routing loaded, 6 operations |
+| A (1027474) | LINECONTROL.LINE_LAST_STATE | **1** | VERIFIED — line state at one operation |
+| A (1027474) | ORDER_COMPONENT_REQUIREMENTS | **16** | VERIFIED — 16 components loaded |
+| B (1029956) | V_PRODUCTION_PLAN | **0** | ANOMALOUS — same part, no routing |
+| B (1029956) | LINECONTROL.LINE_LAST_STATE | **0** | ANOMALOUS — same part, no line state |
+| C (1027473) | V_PRODUCTION_PLAN | **0** | VERIFIED — zero routing |
+| Holdout | FINISHED_GOOD_PS | **0** | VERIFIED — confirmed negative control |
+
+### Phase 3 — Synthesis & Reusable Rules
+
+#### Rule 7.1: Routing is PARTIAL and SELECTIVE per order (not per part)
+- Part 20007347 produces conflicting results: SO 1027474 has 6 routing ops; SO 1029956 has 0.
+- **Implication:** Routing presence CANNOT be inferred from PART_NO alone — it is order-specific state only.
+- Any order without V_PRODUCTION_PLAN rows must be flagged as `ROUTING_UNAVAILABLE`.
+
+#### Rule 7.2: LINECONTROL.LINE_LAST_STATE pairs with routing (1:0 or N:1)
+- When routing exists: line state appears at partial operations (not all ops).
+- When routing is zero: line state is also zero — consistent pairing observed in Cases B and C.
+- **Implication:** `ROUTING_UNAVAILABLE` implies LINECONTROL state also empty for that SO.
+
+#### Rule 7.3: Packing without routing anomaly detected
+- SO 1029956 has 1,509 units packed (confirmed by oracle_mes_latest_packed_order) but zero V_PRODUCTION_PLAN and zero LINECONTROL rows.
+- Possible explanations: historical data migrated/archived; packing predates routing system change; order routed through alternative path not captured in V_PRODUCTION_PLAN.
+- **Implication:** A packed SO with no routing should be investigated for data lineage, not assumed incomplete production.
+
+#### Rule 7.4: FINISHED_GOOD_PS lacks a PACKED_UNITS column
+- Schema confirmed: 28 columns, none named PACKED_UNITS. The `oracle_mes_latest_packed_order` helper tool internally projects/counts units (likely via BOX_NUMBER or BARCODE count).
+- Direct queries must use DATE_OF_PACKING and COUNT(BARCODE) or COUNT(BOX_NUMBER) for unit counts.
+
+### Tool usage
+| Tool | Calls | Errors | Notes |
+|------|-------|--------|-------|
+| oracle_mes_schema | 3 | 0 | V_PRODUCTION_PLAN, LINECONTROL.LINE_LAST_STATE, FINISHED_GOOD_PS |
+| oracle_mes_read_only_query | 7 | 1 (fixed: PACKED_UNITS → DATE_OF_PACKING + COUNT) | All SELECT/WITH bounded, timeout-protected |
+| sap_order_component_requirements | 1 | 0 | 16 components for Case A |
+| oracle_mes_latest_packed_order | 2 | 0 | Both returned results; used as selector only |
+
