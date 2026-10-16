@@ -25,6 +25,11 @@ Treat user-authored recurring instructions as ADMIN RULES. They outrank reposito
 - `src/mes_mcp/` — unified MES MCP application (one server, one tool registry)
   - MES domain: Oracle TRACE / LINECONTROL, traceability, routing, station evidence
   - SAP domain: allowlisted S/4 metadata and procurement evidence via DB link S4
+  - Intelligence: intent classification, evidence graph, production timeline engine
+  - Learning cycle: live-data candidates, evidence validation, RAG promotion gates
+  - Safety: guardrails (`guardrails.py`), error classification (`error_classification.py`), result cache (`result_cache.py`)
+  - Tools registry: `tools/intelligence.py`, `tools/oracle_mes.py`, `tools/sap.py`, `tools/sql_builder.py`, `tools/traceability.py`
+  - Config: `config.py` — all settings via `MES_MCP_*`, `DB_*`, `LITELLM_*` namespaces
   - RAG: `rag/mes/` and `rag/sap/` — retrieved before analysis; contextual knowledge only
 - `tests/` — unit/integration tests for MES MCP tools
 - `docs/`, `outputs/` — learning artifacts, reports, diagrams
@@ -34,6 +39,13 @@ Treat user-authored recurring instructions as ADMIN RULES. They outrank reposito
 | Path | Purpose |
 |------|---------|
 | `src/mes_mcp/` | Application entry point, tool definitions, Oracle queries |
+| `src/mes_mcp/intelligence/` | Intelligence orchestration: intent classification, evidence graph, contradiction detection |
+| `src/mes_mcp/learning/` | Learning cycle primitives: LearningRun, LearningCandidate, LearningQuestion |
+| `src/mes_mcp/connectors/result_cache.py` | SQLite WAL result cache for read-only Oracle queries |
+| `src/mes_mcp/guardrails.py` | Guardrail enforcement: forbidden tools, allowed schemas, read-only SQL validation |
+| `src/mes_mcp/error_classification.py` | Typed error categories and retry policies for MCP tool calls |
+| `src/mes_mcp/config.py` | AppSettings dataclass with all `MES_MCP_*`, `DB_*`, `LITELLM_*` config keys |
+| `src/mes_mcp/tools/` | Tool implementations: intelligence, oracle_mes, sap, sql_builder, traceability |
 | `rag/mes/` | MES domain RAG: schema, terminology, routing, evidence policies |
 | `rag/sap/` | SAP domain RAG: UOM semantics, material readiness, PO evidence |
 | `tests/test_mes_rag_search.py` | RAG retrieval verification tests |
