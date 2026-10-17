@@ -14,7 +14,6 @@ from mes_mcp.connectors.sap_oracle import (
     material_procurement_evidence, material_readiness_evidence,
     order_material_staging_readiness, _sap_matnr_lookup, _sap_rows, _rows, sample_sap_row,
 )
-from sap_mcp import oracle as legacy_sap_oracle
 from mes_mcp.tools.sap import _sap_knowledge_search
 
 class SapLinkHealthTests(unittest.TestCase):
@@ -218,12 +217,6 @@ class SapMcpAllowlistTests(unittest.TestCase):
             result = order_component_requirements("MES-1")
         sap_rows.assert_not_called()
         self.assertEqual(result["evidence_status"], "UNVERIFIED_SOURCE_EXCLUDED")
-
-    def test_legacy_sap_module_does_not_query_resb_without_unique_bridge(self):
-        with patch("sap_mcp.oracle._rows", return_value=[]), patch("sap_mcp.oracle._rows") as rows:
-            result = legacy_sap_oracle.order_component_requirements("MES-1")
-        self.assertEqual(result["evidence_status"], "UNVERIFIED_SOURCE_EXCLUDED")
-        self.assertEqual(result["rows"], [])
 
     def test_procurement_does_not_claim_eta_or_allocation(self):
         with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]):

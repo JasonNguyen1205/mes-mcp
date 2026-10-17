@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from sap_mcp.knowledge import sap_knowledge_search
+from mes_mcp.tools.sap import _sap_knowledge_search as sap_knowledge_search
 
 
 class SapKnowledgeSearchTests(unittest.TestCase):
