@@ -56,3 +56,12 @@ Classify a blocked workflow by layer before changing code or credentials:
 For safe connection preflight use `/home/jason_nguyen/local-cline-mcp/tools/diagnose_connection.py`. It loads the token from the process environment or existing repository `.env`, reports only source/presence/length validity, calls `runner_status` and `list_tools`, and never creates tasks or prints credentials. Use the configured host address. Do not change secrets, service configuration, or restart the daemon merely to fix a caller script that failed to load its token.
 
 **MES/SAP boundary:** live MES→SAP evidence still must be queried through the unified MES MCP `oracle_mes_read_only_query` using verified columns and read-only `SELECT/WITH`. This diagnostic cycle did not execute a business-data query. No new SAP state or readiness conclusion is implied.
+
+### OEE Database Order-Key Exclusion (Admin Rule — 2026-10-17)
+
+**Do not use `RELEASE_NO` or `SEQUENCE_NO` values sourced from the OEE database.** This exclusion overrides any general instruction to preserve composite order identity when those values originate in OEE.
+
+- Do not select, filter, join, group, rank, correlate, or infer order identity/readiness using OEE-sourced `RELEASE_NO` or `SEQUENCE_NO`. Do not use them as fallback keys when another source is missing or ambiguous.
+- Build and verify order identity only from approved, schema-verified MES/SAP sources and their validated relationships. Do not silently substitute OEE values for missing keys.
+- If the order cannot be uniquely resolved without OEE-sourced release/sequence values, report the identity/linkage as `UNVERIFIED` and state the evidence gap.
+- This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.

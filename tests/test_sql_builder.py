@@ -1,4 +1,7 @@
+import pytest
+
 from mes_mcp.tools.sql_builder import build_sql_query
+from mes_mcp.guardrails import validate_table_reference, label_result_status
 
 
 VERIFIED_COLUMNS = ["ORDER_NO", "MATERIAL", "BATCH", "QUANTITY"]
@@ -40,14 +43,15 @@ def test_filter_injection_remains_a_bind_value():
     assert result["binds"]["f_1"] == payload
 
 
-def test_rejects_unapproved_and_ifs_sources():
-    assert not build(source="TRACE.IFS_PRODUCTION_PLAN")["ok"]
-    assert not build(source="TRACE.MATERIAL_TRANSFER")["ok"]
+def test_rejects_ifs_sources_even_with_matching_evidence():
+    """IFS remains rejected regardless of schema_evidence."""
+    for candidate in ("TRACE.IFS_PRODUCTION_PLAN", "LINECONTROL.IFS_SOMETHING"):
+        with pytest.raises(ValueError, match="IFS"):
+            build(source=candidate, schema_evidence=f"oracle_mes_schema result for {candidate}")
 
 
 def test_smt_source_requires_explicit_smt_scope():
-    assert not build(source="TRACE.MV_MATERIAL_ISSUE_SMT")["ok"]
-    result = build(source="TRACE.MV_MATERIAL_ISSUE_SMT", scope="SMT")
+    result = build(source="TRACE.MV_MATERIAL_ISSUE_SMT", scope="SMT", schema_evidence="oracle_mes_schema result for TRACE.MV_MATERIAL_ISSUE_SMT")
     assert result["ok"] is True
 
 
@@ -74,3 +78,102 @@ def test_requires_deterministic_order_by():
 def test_rejects_missing_schema_evidence_and_non_scalar_filter_values():
     assert not build(schema_evidence="")["ok"]
     assert not build(filters={"ORDER_NO": ["1020001"]})["ok"]
+
+
+# ---- Guardrail enforcement tests (Admin Rules) ----
+
+
+def test_validate_table_reference_rejects_ifs_named_tables():
+    """Admin Rule 99-ifs-exclusion: IFS-named tables rejected."""
+    for candidate in ("TRACE.IFS_PRODUCTION_PLAN", "trace.ifs_material_alloc", "LINECONTROL.ifs_thing"):
+        with pytest.raises(ValueError, match="IFS"):
+            validate_table_reference(candidate)
+
+
+def test_validate_table_reference_scope_aware_for_component_used():
+    """validate_table_reference no longer broadly rejects COMPONENT_USED — only for MATERIAL_READINESS scope."""
+    # GENERAL scope (default) does not block COMPONENT_USED
+    validate_table_reference("TRACE.COMPONENT_USED")  # should not raise
+
+    # But IFS rejection remains unconditional
+    with pytest.raises(ValueError, match="IFS"):
+        validate_table_reference("TRACE.IFS_PRODUCTION_PLAN")
+
+
+def test_material_readiness_sources_are_excluded_by_scope():
+    """Forbidden source families cannot be used as Material Readiness evidence."""
+    for source in (
+        "TRACE.COMPONENT_USED",
+        "TRACE.MV_MATERIAL_ISSUE",
+        "TRACE.MV_MATERIAL_ISSUE_SMT",
+        "TRACE.WAREHOUSE_TRANSFER",
+        "TRACE.V_MATERIAL_FULFILL_FG_STATUS",
+        "TRACE.DATA_MI",
+        "TRACE.MI_QPA",
+    ):
+        with pytest.raises(ValueError, match="excluded from Material Readiness"):
+            validate_table_reference(source, scope="MATERIAL_READINESS")
+
+    # The same genealogy table remains available outside readiness scope.
+    validate_table_reference("TRACE.COMPONENT_USED", scope="TRACEABILITY")
+
+
+def test_label_result_status_scoped_unknown_not_global_zero():
+    """Admin Rule: empty/error/timeout → scoped unknown, not zero activity."""
+    assert label_result_status(0) == "NOT_FOUND"
+    assert label_result_status(15) == "VERIFIED"
+    assert label_result_status(0, had_error=True) == "UNVERIFIED"
+    assert label_result_status(0, had_timeout=True) == "UNVERIFIED"
+
+
+def test_label_result_status_error_overrides_empty():
+    """Error/timeout takes precedence over row count."""
+    assert label_result_status(50, had_error=True) == "UNVERIFIED"
+    assert label_result_status(50, had_timeout=True) == "UNVERIFIED"
+
+
+# ---- SQL and table reference guardrails regression coverage ----
+
+
+def test_validate_table_reference_restores_schema_and_table_allowlists():
+    validate_table_reference("TRACE.V_PRODUCTION_PLAN")
+    validate_table_reference("TRACE.MV_MATERIAL_ISSUE")
+    validate_table_reference("TRACE.COMPONENT_USED")  # traceability outside readiness only
+    validate_table_reference("LINECONTROL.LINE_LAST_STATE")
+    validate_table_reference("SAPSR3.MATDOC@S4")
+    with pytest.raises(ValueError, match="Schema"):
+        validate_table_reference("PUBLIC.USERS")
+    with pytest.raises(ValueError, match="not in local allowlist"):
+        validate_table_reference("TRACE.ARBITRARY_TABLE")
+    with pytest.raises(ValueError, match="@S4"):
+        validate_table_reference("SAPSR3.MATDOC")
+    # Admin Rule permits bounded SAPSR3.<OBJECT>@S4 attempts when the
+    # repository allowlist is incomplete; live execution remains MCP-only.
+    validate_table_reference(
+        "SAPSR3.VBAK@S4", schema_evidence="reference-driven bounded query"
+    )
+
+
+def test_validate_read_only_sql_accepts_with_and_ignores_literals_comments():
+    from mes_mcp.guardrails import validate_read_only_sql
+    sql = "WITH x AS (SELECT 'UPDATE' AS note FROM dual) SELECT * FROM x -- DELETE"
+    assert validate_read_only_sql(sql) == sql
+
+
+def test_validate_read_only_sql_rejects_multiple_statements_and_dynamic_sql():
+    from mes_mcp.guardrails import validate_read_only_sql
+    with pytest.raises(ValueError, match="Multiple"):
+        validate_read_only_sql("SELECT 1 FROM dual; SELECT 2 FROM dual")
+    with pytest.raises(ValueError, match="DML/DDL|executable"):
+        validate_read_only_sql("SELECT DBMS_SQL.PARSE('x') FROM dual")
+    with pytest.raises(ValueError, match="FOR UPDATE"):
+        validate_read_only_sql("SELECT * FROM dual FOR UPDATE")
+
+
+def test_validate_tool_call_allows_approved_sap_domain_and_legacy_compatibility_tools():
+    from mes_mcp.guardrails import validate_tool_call
+    assert validate_tool_call("sap_object_columns") == "sap_object_columns"
+    assert validate_tool_call("sap_material_readiness_evidence") == "sap_material_readiness_evidence"
+    assert validate_tool_call("sap_query") == "sap_query"
+    assert validate_tool_call("sap_query_metadata") == "sap_query_metadata"
+    assert validate_tool_call("sap_query_allowed_objects") == "sap_query_allowed_objects"

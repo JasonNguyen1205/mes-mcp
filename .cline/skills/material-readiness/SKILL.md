@@ -50,3 +50,12 @@ Never infer READY from a PO, confirmation, delivery, issue, GR, transfer, stagin
 
 ## Completion criteria
 A cycle is complete only when RAG-first lookup and live read-only evidence are documented or blocked domains named; every promoted rule is supported by at least two independent live-verified cases (target three plus holdout); contradictions stay explicit; supervisor approval precedes promotion; dated artifacts have checkpoints; and no production writes/config changes occur.
+
+### OEE Database Order-Key Exclusion (Admin Rule — 2026-10-17)
+
+**Do not use `RELEASE_NO` or `SEQUENCE_NO` values sourced from the OEE database.** This exclusion overrides any general instruction to preserve composite order identity when those values originate in OEE.
+
+- Do not select, filter, join, group, rank, correlate, or infer order identity/readiness using OEE-sourced `RELEASE_NO` or `SEQUENCE_NO`. Do not use them as fallback keys when another source is missing or ambiguous.
+- Build and verify order identity only from approved, schema-verified MES/SAP sources and their validated relationships. Do not silently substitute OEE values for missing keys.
+- If the order cannot be uniquely resolved without OEE-sourced release/sequence values, report the identity/linkage as `UNVERIFIED` and state the evidence gap.
+- This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.

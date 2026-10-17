@@ -1,92 +1,122 @@
 from __future__ import annotations
 
-import os
+import datetime
 import re
-from functools import lru_cache
 from typing import Any
 
 # Explicitly approved SAP objects only. Add objects after validating purpose and access.
+# Explicitly approved SAP business-query objects. This list controls row-level
+# SELECT access; only add after project-specific verification and approval.
 SAP_OBJECTS = frozenset({
     "AUFK", "AFKO", "AFPO", "RESB", "EBAN", "EKKO", "EKPO", "EKET", "EKES",
-    "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MKPF", "MSEG", "MATDOC",
+    "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC",
     "MARA", "MARC", "MARD", "MCHB", "MBEW", "MSKU", "MSLB",
     "ZFW_SO_REL_DATE", "ZFWVN_PO_SCHED", "ZFWVN_PO_CONF",
     "ZFWVN_PP_WT_PSA3", "ZFWVN_PP_WT_PSA4",
 })
 
+# Objects named by the supplied SAP S/4HANA table/field reference. They are
+# enabled for bounded metadata discovery only; their live existence, columns,
+# compatibility-view behavior and business-row access are not thereby verified.
+SAP_REFERENCE_OBJECTS = frozenset({
+    "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
+})
+# S/4 material-document predecessors are discoverable as metadata only; MATDOC
+# remains the preferred S/4 source until the live system proves otherwise.
+SAP_COMPATIBILITY_OBJECTS = frozenset({"MKPF", "MSEG"})
+SAP_METADATA_OBJECTS = SAP_OBJECTS | SAP_REFERENCE_OBJECTS | SAP_COMPATIBILITY_OBJECTS
+
 # Local OEE/TRACE projections whose lineage/columns were inspected in RAG evidence.
 # These are not direct SAP HANA tables and must be labeled as replicated/local data.
 LOCAL_EVIDENCE_OBJECTS = frozenset({
     "TRACE.MV_PURCHASE_ORDERS",
-    "TRACE.IFS_SHOP_MATERIAL_ALLOC",
 })
 
 def _identifier(value: str) -> str:
-    import re
-    value = value.upper()
-    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", value):
+    """Validate an identifier against the explicit helper/business allowlist."""
+    name = value.upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
         raise ValueError("Invalid SAP object identifier")
-    if value not in SAP_OBJECTS:
+    if name not in SAP_OBJECTS:
         raise ValueError("SAP object is not in the approved allowlist")
-    return value
+    return name
 
-@lru_cache(maxsize=1)
-def _pool():
-    import oracledb
-    required = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_SERVICE")
-    missing = [key for key in required if not os.getenv(key)]
-    if missing:
-        raise RuntimeError(f"Oracle configuration missing: {', '.join(missing)}")
-    dsn = f"{os.environ['DB_HOST']}:{int(os.getenv('DB_PORT', '1521'))}/{os.environ['DB_SERVICE']}"
-    return oracledb.create_pool(user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-        dsn=dsn, min=1, max=int(os.getenv("ORACLE_POOL_MAX", "2")), increment=1,
-        timeout=30, wait_timeout=5000)
 
-def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 100, timeout_ms: int = 15000) -> list[dict[str, Any]]:
-    if not 1 <= limit <= 500: raise ValueError("limit must be between 1 and 500")
-    with _pool().acquire() as conn:
-        conn.call_timeout = timeout_ms
-        with conn.cursor() as cur:
-            cur.arraysize = min(limit, 100)
-            cur.execute(sql, binds or {})
-            cols = [d[0] for d in (cur.description or [])]
-            return [dict(zip(cols, row)) for row in cur.fetchmany(limit)]
+def _query_identifier(value: str) -> str:
+    """Validate a reference-driven live-query candidate without allowlist gating."""
+    name = value.upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
+        raise ValueError("Invalid SAP object identifier")
+    if "IFS" in name:
+        raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
+    return name
+
+def _metadata_identifier(value: str) -> str:
+    """Validate a SAP object name for dictionary-only metadata discovery."""
+    name = value.upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
+        raise ValueError("Invalid SAP object identifier")
+    if name not in SAP_METADATA_OBJECTS:
+        raise ValueError("SAP object is not in the approved metadata-discovery set")
+    return name
+
+
+def _rows(
+    sql: str,
+    binds: dict[str, Any] | None = None,
+    limit: int = 100,
+    timeout_ms: int = 15000,
+) -> list[dict[str, Any]]:
+    """Execute local MES projection reads through the unified MES query path."""
+    if not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500")
+    effective_timeout_ms = min(max(int(timeout_ms), 5000), 60000)
+    from .oracle_mes import read_only_query
+
+    result = read_only_query(
+        sql=sql,
+        binds=binds or {},
+        limit=limit,
+        timeout_ms=effective_timeout_ms,
+    )
+    if result.get("error") or result.get("result_status") == "UNVERIFIED":
+        raise RuntimeError(str(result.get("error", "MES query returned UNVERIFIED status"))[:500])
+    rows = result.get("rows", [])
+    if not isinstance(rows, list):
+        raise RuntimeError("Unified MES query returned an invalid rows payload")
+    return rows
 
 
 # Query helpers ---------------------------------------------------------------
 
-@lru_cache(maxsize=1)
-def _sap_s4_pool():
-    """Separate connection pool scoped to the S4 DB link (no schema qualification)."""
-    import oracledb
-    required = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_SERVICE")
-    missing = [key for key in required if not os.getenv(key)]
-    if missing:
-        raise RuntimeError(f"Oracle configuration missing: {', '.join(missing)}")
-    dsn = f"{os.environ['DB_HOST']}:{int(os.getenv('DB_PORT', '1521'))}/{os.environ['DB_SERVICE']}"
-    return oracledb.create_pool(
-        user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-        dsn=dsn, min=1, max=int(os.getenv("SAP_POOL_MAX", "3")), increment=1,
-        timeout=30, wait_timeout=5000,
-    )
+def _sap_rows(
+    sql: str,
+    binds: dict[str, Any] | None = None,
+    limit: int = 100,
+    timeout_ms: int = 60000,
+) -> list[dict[str, Any]]:
+    """Execute SAP metadata/business SELECTs through the unified MES query path.
 
-
-def _sap_rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 100, timeout_ms: int = 15000) -> list[dict[str, Any]]:
-    """Execute a read-only SELECT through the S4 DB link via ``_sap_s4_pool``.
-
-    Mirrors ``_rows`` but scopes to the SAP pool; validates *limit* in
-    1..500 range and applies ``conn.call_timeout`` before fetching column-name
-    mapped dicts capped at *limit* rows.
+    Reuses ``oracle_mes.read_only_query`` and its shared Oracle pool, timeout
+    handling, cache, and read-only validation; no separate SAP pool is opened.
     """
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
-    with _sap_s4_pool().acquire() as conn:
-        conn.call_timeout = timeout_ms
-        with conn.cursor() as cur:
-            cur.arraysize = min(limit, 100)
-            cur.execute(sql, binds or {})
-            cols = [d[0] for d in (cur.description or [])]
-            return [dict(zip(cols, row)) for row in cur.fetchmany(limit)][:limit]
+    effective_timeout_ms = min(max(int(timeout_ms), 5000), 60000)
+    from .oracle_mes import read_only_query
+
+    result = read_only_query(
+        sql=sql,
+        binds=binds or {},
+        limit=limit,
+        timeout_ms=effective_timeout_ms,
+    )
+    if result.get("error") or result.get("result_status") == "UNVERIFIED":
+        raise RuntimeError(str(result.get("error", "SAP query returned UNVERIFIED status"))[:500])
+    rows = result.get("rows", [])
+    if not isinstance(rows, list):
+        raise RuntimeError("Unified MES query returned an invalid rows payload")
+    return rows
 
 
 def query_sap_link(
@@ -94,113 +124,287 @@ def query_sap_link(
     sql_select: str,
     limit: int = 200,
     timeout_ms: int = 60000,
+    binds: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Execute a read-only SELECT through the S4 DB link for one allowlisted SAP object.
+    """Execute a bounded read-only SELECT through the S4 DB link for a named SAP object.
 
-    * *object_name* must be in **SAP_OBJECTS**.
-    * *sql_select* must start with SELECT and contain no DDL/DML keywords.
-    * Results are capped at *limit* rows (1-500) per request.
+    The repository allowlist is advisory, not proof of live schema presence.
+    The query must still reference exactly SAPSR3.<object_name>@S4 and pass
+    shared read-only validation. Results are capped at 1-500 rows per request.
     """
-    name = _identifier(object_name)  # allowlist check + upper-casing
+    name = _query_identifier(object_name)  # syntax/safety check; live existence remains unverified
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
 
-    # Read-only enforcement (strips comments, case-insensitive keyword scan)
-    clean = re.sub(r"--.*", "", sql_select).strip().upper()
-    if not clean.startswith("SELECT"):
-        raise ValueError("Only SELECT queries are allowed through the SAPDB link.")
+    # Validate one read-only SELECT. Comments/literals are masked so a word such
+    # as 'UPDATE' in a text value does not trigger a false positive.
+    statement = sql_select.strip()
+    if statement.endswith(";"):
+        statement = statement[:-1].rstrip()
+    if not statement or not re.match(r"^SELECT\b", statement, re.IGNORECASE):
+        raise ValueError("Only SELECT queries are allowed through the SAP S4 link.")
+    inspected = re.sub(r"--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'", " ", statement, flags=re.DOTALL).upper()
+    if ";" in inspected:
+        raise ValueError("Multiple SQL statements are not allowed")
     blocked_keywords = {"INSERT", "UPDATE", "DELETE", "MERGE", "DROP", "ALTER",
-                        "CREATE", "TRUNCATE", "GRANT", "REVOKE", "EXECUTE", "COMMIT", "ROLLBACK"}
-    tokens = re.findall(r"[A-Z_]+", clean)
+                        "CREATE", "TRUNCATE", "GRANT", "REVOKE", "EXECUTE", "COMMIT", "ROLLBACK", "BEGIN", "CALL"}
+    tokens = re.findall(r"[A-Z_]+", inspected)
     for tok in tokens:
         if tok in blocked_keywords:
             raise ValueError(f"Blocked SQL keyword detected: {tok}")
+    if re.search(r"\bFOR\s+UPDATE\b|\bDBMS_SQL\s*\.|\bEXECUTE\s+IMMEDIATE\b", inspected):
+        raise ValueError("Locking or dynamic SQL constructs are not allowed")
+
+    # Only the requested allowlisted object or approved remote dictionary views
+    # may be referenced. This prevents object_name from being used as a misleading
+    # label for a query against a different remote object.
+    source_refs = re.findall(
+        r"\b(?:FROM|JOIN)\s+((?:[A-Z][A-Z0-9_$#]*\.)?[A-Z][A-Z0-9_$#]*)"
+        r"\s*@\s*\"?([A-Z][A-Z0-9_$#]*)\"?",
+        inspected,
+    )
+    if not source_refs:
+        raise ValueError("SAP query must reference an approved remote object through @S4")
+    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "ALL_OBJECTS"}
+    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
+    for source_ref, link_name in source_refs:
+        source_name = source_ref.split(".")[-1]
+        if link_name != "S4":
+            raise ValueError("SAP query sources must use the approved @S4 database link")
+        if source_name in sap_ddic_metadata_sources:
+            if source_ref != f"SAPSR3.{source_name}":
+                raise ValueError("SAP DDIC metadata sources must be schema-qualified as SAPSR3.<dictionary_table>")
+            if not re.search(r"\b(?:[A-Z][A-Z0-9_$#]*\.)?TABNAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
+                raise ValueError("SAP DDIC metadata queries require a bound TABNAME filter")
+        if source_name in metadata_sources or source_name in sap_ddic_metadata_sources:
+            continue
+        if source_ref != f"SAPSR3.{name}":
+            raise ValueError(
+                f"Query source '{source_ref}' does not match allowlisted object; "
+                f"must be schema-qualified as SAPSR3.{name}"
+            )
 
     timeout_ms = max(timeout_ms, 5000)
-    sql = f"{sql_select} WHERE ROWNUM <= :b_limit"
-    binds = {"b_limit": limit}
+    # Wrap the caller's SELECT instead of appending WHERE, which breaks queries
+    # that already contain a WHERE clause or ORDER BY.
+    sql = f"SELECT * FROM ({statement}) SAP_QUERY_PAGE WHERE ROWNUM <= :b_limit"
+    query_binds = dict(binds or {})
+    if "b_limit" in query_binds:
+        raise ValueError("The bind name 'b_limit' is reserved for the enforced result limit")
+    query_binds["b_limit"] = limit
 
-    with _sap_s4_pool().acquire() as conn:
-        conn.call_timeout = timeout_ms
-        with conn.cursor() as cur:
-            cur.arraysize = min(limit, 100)
-            try:
-                cur.execute(sql, binds)
-                cols = [d[0].lower() for d in (cur.description or [])]
-                rows = [dict(zip(cols, row)) for row in cur.fetchmany(limit)]
-                return {
-                    "object": name,
-                    "database_link": "S4",
-                    "schema": "SAPSR3",
-                    "query": sql_select.strip(),
-                    "limit": limit,
-                    "rows_returned": len(rows),
-                    "columns": cols,
-                    "mode": "read_only",
-                    "rows": rows,
-                }
-            except Exception as exc:
-                return {
-                    "object": name,
-                    "database_link": "S4",
-                    "schema": "SAPSR3",
-                    "query": sql_select.strip(),
-                    "limit": limit,
-                    "error_type": type(exc).__name__,
-                    "error_message": str(exc)[:500],
-                    "mode": "read_only",
-                }
+    try:
+        rows = _sap_rows(sql, query_binds, limit=limit, timeout_ms=timeout_ms)
+        cols = [key.lower() for key in rows[0].keys()] if rows else []
+        normalized_rows = [{str(key).lower(): value for key, value in row.items()} for row in rows]
+        return {
+            "object": name,
+            "database_link": "S4",
+            "schema": "SAPSR3",
+            "query": statement,
+            "limit": limit,
+            "rows_returned": len(normalized_rows),
+            "columns": cols,
+            "mode": "read_only",
+            "rows": normalized_rows,
+        }
+    except Exception as exc:
+        return {
+            "object": name,
+            "database_link": "S4",
+            "schema": "SAPSR3",
+            "query": statement,
+            "limit": limit,
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:500],
+            "mode": "read_only",
+        }
+
 
 
 def sap_link_health() -> dict[str, Any]:
     """Check SAP Oracle DB link S4 with the requested minimal read-only query."""
     import time
-    query = 'SELECT * FROM DUAL@"S4"'
+    checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    # A unique bind prevents a cached prior probe from being mistaken for live health.
+    probe_nonce = time.monotonic_ns()
+    query = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
     started = time.perf_counter()
     try:
-        rows = _sap_rows(query, limit=1, timeout_ms=30000)
-        return {"status": "healthy" if rows else "unhealthy", "reachable": bool(rows), "link": "S4", "query": query, "latency_ms": round((time.perf_counter() - started) * 1000, 2), "result": rows[0] if rows else None, "mode": "read_only"}
+        rows = _sap_rows(query, {"probe_nonce": probe_nonce}, limit=1, timeout_ms=30000)
+        return {
+            "status": "HEALTHY" if rows else "UNVERIFIED",
+            "reachable": bool(rows),
+            "link": "S4",
+            "query": query,
+            "checked_at": checked_at,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+            "result": rows[0] if rows else None,
+            "mode": "read_only",
+            "note": "Status applies only to this live probe; a failed/empty probe does not prove permanent outage.",
+        }
     except Exception as exc:
-        return {"status": "unhealthy", "reachable": False, "link": "S4", "query": query, "latency_ms": round((time.perf_counter() - started) * 1000, 2), "error_type": type(exc).__name__, "error_message": str(exc)[:500], "mode": "read_only"}
+        return {
+            "status": "UNVERIFIED",
+            "reachable": False,
+            "link": "S4",
+            "query": query,
+            "checked_at": checked_at,
+            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:500],
+            "mode": "read_only",
+            "note": "Probe failed; do not infer permanent outage or object absence.",
+        }
 
 
 def connection_status() -> dict[str, Any]:
+    import time
+    checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    probe_nonce = time.monotonic_ns()
+    query = "SELECT 1 AS REACHABLE FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
     try:
-        rows = _sap_rows("SELECT 1 AS REACHABLE FROM DUMMY@S4", limit=1, timeout_ms=30000)
-        return {"reachable": bool(rows), "link": "S4", "schema": "SAPSR3", "mode": "read_only"}
+        rows = _sap_rows(query, {"probe_nonce": probe_nonce}, limit=1, timeout_ms=30000)
+        return {
+            "status": "HEALTHY" if rows else "UNVERIFIED",
+            "reachable": bool(rows),
+            "link": "S4",
+            "schema": "SAPSR3",
+            "mode": "read_only",
+            "query": query,
+            "checked_at": checked_at,
+            "note": "This is a query-scoped connectivity result, not a permanent health guarantee.",
+        }
     except Exception as exc:
-        return {"reachable": False, "link": "S4", "schema": "SAPSR3",
-                "mode": "read_only", "error_type": type(exc).__name__}
+        return {
+            "status": "UNVERIFIED",
+            "reachable": False,
+            "link": "S4",
+            "schema": "SAPSR3",
+            "mode": "read_only",
+            "query": query,
+            "checked_at": checked_at,
+            "error_type": type(exc).__name__,
+            "error_message": str(exc)[:500],
+            "note": "Probe failed; do not infer permanent outage or object absence.",
+        }
 
-def object_columns(object_name: str, timeout_ms: int = 1800000) -> list[dict[str, Any]]:
-    name = _identifier(object_name)
-    return _sap_rows("""SELECT OWNER, TABLE_NAME, COLUMN_ID, COLUMN_NAME, DATA_TYPE,
-                         DATA_LENGTH, DATA_PRECISION, DATA_SCALE, NULLABLE
-                  FROM ALL_TAB_COLUMNS@S4
-                  WHERE OWNER = 'SAPSR3' AND TABLE_NAME = :name
-                  ORDER BY COLUMN_ID""", {"name": name}, limit=300, timeout_ms=timeout_ms)
+def sample_sap_row(
+    object_name: str,
+    timeout_ms: int = 60000,
+) -> dict[str, Any]:
+    """Return at most one sample row from SAPSR3.<object>@S4 via unified MES MCP.
 
-def custom_po_source_metadata(timeout_ms: int = 1800000) -> dict[str, Any]:
+    This is a row-sample probe, not dictionary metadata.
+    """
+    name = _query_identifier(object_name)
+    sql = f"SELECT * FROM SAPSR3.{name}@S4 WHERE ROWNUM <= 1"
+    result = query_sap_link(name, sql, limit=1, timeout_ms=timeout_ms)
+    rows = result.get("rows", [])
+    return {
+        "object": name,
+        "sql": sql,
+        "rows": rows,
+        "rows_returned": result.get("rows_returned", len(rows)),
+        "status": "VERIFIED_ROW" if rows else "NO_ROW_RETURNED",
+        "note": "A zero-row sample does not prove the SAP object is absent.",
+    }
+
+
+def object_columns(
+    object_name: str,
+    timeout_ms: int = 60000,
+    after_column_id: int = 0,
+    page_size: int = 250,
+    metadata_source: str = "ddic",
+) -> list[dict[str, Any]]:
+    """Read a bounded metadata page through @S4; metadata never grants row-query access.
+
+    ``ddic`` returns SAP field/table descriptions and DDIC technical types.
+    ``catalog`` returns Oracle's exposed ALL_TAB_COLUMNS technical metadata.
+    The HANA SYS.TABLE_COLUMNS dialect is intentionally not used by this Oracle
+    DB-link connector.
+    """
+    name = _metadata_identifier(object_name)
+    if isinstance(after_column_id, bool) or not isinstance(after_column_id, int) or after_column_id < 0:
+        raise ValueError("after_column_id must be a non-negative integer")
+    if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 300:
+        raise ValueError("page_size must be between 1 and 300")
+    source = metadata_source.strip().lower()
+    if source not in {"ddic", "catalog"}:
+        raise ValueError("metadata_source must be 'ddic' or 'catalog'")
+    if source == "catalog":
+        return _sap_rows("""SELECT *
+                          FROM ALL_TAB_COLUMNS@S4
+                          WHERE OWNER = 'SAPSR3' AND TABLE_NAME = :name
+                            AND COLUMN_ID > :after_column_id
+                          ORDER BY COLUMN_ID""",
+                         {"name": name, "after_column_id": after_column_id},
+                         limit=page_size, timeout_ms=timeout_ms)
+
+    # Restrict all joins to the same active dictionary version and English text.
+    # The target table name remains a bind value; identifiers are not interpolated.
+    return _sap_rows("""SELECT f.TABNAME AS TABLE_NAME,
+                             t.DDTEXT AS TABLE_DESCRIPTION,
+                             f.FIELDNAME AS COLUMN_NAME,
+                             f.POSITION AS COLUMN_ID,
+                             f.KEYFLAG AS IS_KEY,
+                             f.DATATYPE AS DATA_TYPE,
+                             f.LENG AS DATA_LENGTH,
+                             CAST(NULL AS NUMBER) AS DATA_PRECISION,
+                             CAST(NULL AS NUMBER) AS DATA_SCALE,
+                             CAST(NULL AS VARCHAR2(1)) AS NULLABLE,
+                             ft.DDTEXT AS COLUMN_DESCRIPTION
+                      FROM SAPSR3.DD03L@S4 f
+                      JOIN SAPSR3.DD02L@S4 d
+                        ON d.TABNAME = f.TABNAME
+                       AND d.AS4LOCAL = 'A'
+                       AND d.AS4VERS = f.AS4VERS
+                      LEFT JOIN SAPSR3.DD02T@S4 t
+                        ON t.TABNAME = f.TABNAME
+                       AND t.DDLANGUAGE = 'E'
+                       AND t.AS4LOCAL = 'A'
+                       AND t.AS4VERS = f.AS4VERS
+                      LEFT JOIN SAPSR3.DD03T@S4 ft
+                        ON ft.TABNAME = f.TABNAME
+                       AND ft.FIELDNAME = f.FIELDNAME
+                       AND ft.DDLANGUAGE = 'E'
+                       AND ft.AS4LOCAL = 'A'
+                       AND ft.AS4VERS = f.AS4VERS
+                      WHERE f.TABNAME = :name
+                        AND f.AS4LOCAL = 'A'
+                        AND f.POSITION > :after_column_id
+                      ORDER BY f.POSITION""",
+                     {"name": name, "after_column_id": after_column_id},
+                     limit=page_size, timeout_ms=timeout_ms)
+
+def custom_po_source_metadata(timeout_ms: int = 60000) -> dict[str, Any]:
     """Inspect dictionary columns/comments for the two custom PO source objects through S4."""
+    timeout_ms = min(max(int(timeout_ms), 5000), 60000)
     objects = ("ZFWVN_PO_SCHED", "ZFWVN_PO_CONF")
     results: dict[str, Any] = {}
     for name in objects:
         safe_name = _identifier(name)
         try:
-            columns = _sap_rows("""SELECT c.OWNER, c.TABLE_NAME, c.COLUMN_ID, c.COLUMN_NAME,
-                                      c.DATA_TYPE, c.DATA_LENGTH, c.DATA_PRECISION,
-                                      c.DATA_SCALE, c.NULLABLE, cc.COMMENTS
-                               FROM ALL_TAB_COLUMNS@S4 c
-                               LEFT JOIN ALL_COL_COMMENTS@S4 cc
-                                 ON cc.OWNER = c.OWNER AND cc.TABLE_NAME = c.TABLE_NAME
-                                AND cc.COLUMN_NAME = c.COLUMN_NAME
-                               WHERE c.OWNER = 'SAPSR3' AND c.TABLE_NAME = :name
-                               ORDER BY c.COLUMN_ID""",
+            columns = _sap_rows("""SELECT *
+                               FROM ALL_TAB_COLUMNS@S4
+                               WHERE OWNER = 'SAPSR3' AND TABLE_NAME = :name
+                               ORDER BY COLUMN_ID""",
                             {"name": safe_name}, limit=300, timeout_ms=timeout_ms)
+            comments: list[dict[str, Any]] = []
+            try:
+                comments = _sap_rows("""SELECT *
+                                      FROM ALL_COL_COMMENTS@S4
+                                      WHERE OWNER = 'SAPSR3' AND TABLE_NAME = :name
+                                      ORDER BY COLUMN_NAME""",
+                                     {"name": safe_name}, limit=300, timeout_ms=timeout_ms)
+            except Exception:
+                comments = []
             results[safe_name] = {
                 "status": "metadata_returned" if columns else "no_rows_returned",
                 "columns": columns,
-                "evidence": "ALL_TAB_COLUMNS@S4 joined to ALL_COL_COMMENTS@S4",
+                "comments": comments,
+                "evidence": "SELECT * from ALL_TAB_COLUMNS@S4 and separately ALL_COL_COMMENTS@S4",
                 "note": "No rows is inconclusive when remote dictionary visibility is restricted."
             }
         except Exception as exc:
@@ -215,9 +419,13 @@ def custom_po_source_metadata(timeout_ms: int = 1800000) -> dict[str, Any]:
             "verification_boundary": "Source DDL is verified; live remote columns/comments are reported only when returned."}
 
 
-def object_inventory(names: list[str] | None = None, timeout_ms: int = 1800000) -> dict[str, Any]:
+def object_inventory(names: list[str] | None = None, timeout_ms: int = 60000) -> dict[str, Any]:
     """Inspect allowlisted objects individually so one slow remote lookup cannot fail a batch."""
-    selected = [_identifier(x) for x in (sorted(SAP_OBJECTS) if names is None else names)]
+    timeout_ms = min(max(int(timeout_ms), 5000), 60000)
+    default_inventory = (
+        "VBAK", "VBAP", "VBEP", "VBFA", "PLAF", "AUFK", "AFKO", "AFPO", "RESB", "MATDOC"
+    )
+    selected = [_metadata_identifier(x) for x in (default_inventory if names is None else names)]
     if not selected:
         raise ValueError("At least one SAP object is required")
     if len(selected) > 10:
@@ -241,26 +449,103 @@ def object_inventory(names: list[str] | None = None, timeout_ms: int = 1800000) 
         "note": "not_returned is inconclusive; remote dictionary visibility may be restricted."}
 
 def order_component_requirements(order_no: str, limit: int = 200) -> dict[str, Any]:
-    """Read material requirements already loaded into MES. ORDER_NO is the key in the legacy MES material dataset, not SAP AUFNR unless a bridge is verified."""
+    """Return component demand for one MES Shop Order (SO), aggregating its SAP orders.
+
+    SO is the business-result grain. TRACE.SAP_SHOP_ORDERS provides the verified
+    SO-to-AUFNR bridge; one SO may map to multiple SAP Production Orders, so RESB
+    rows are collected for every distinct mapped AUFNR before SO-level aggregation.
+    No IFS-named source is queried and demand, issue, PO, stock and staging remain
+    separate evidence streams.
+    """
     if not order_no or len(order_no) > 40:
-        raise ValueError("order_no must be a non-empty MES material-dataset order identifier")
-    rows = _rows("""SELECT ORDER_NO, RELEASE_NO, SEQUENCE_NO, PART_NO, START_DATE, DUE_DATE,
-                           COMP_PART_NO, COMP_PART_DESCR, QTY_REQUIRED, QTY_ISSUED,
-                           QTY_PER_ASSEMBLY, UOM
-                    FROM TRACE.IFS_SHOP_MATERIAL_ALLOC
-                    WHERE ORDER_NO = :order_no
-                    ORDER BY RELEASE_NO, SEQUENCE_NO, COMP_PART_NO""",
-                 {"order_no": order_no}, limit=limit, timeout_ms=30000)
-    for row in rows:
-        issued_qty = float(row.get("QTY_ISSUED") or 0)
-        # Preserve the physical column while exposing canonical API semantics and a deprecated alias.
-        row["MES_LOADED_QTY_ISSUED"] = issued_qty
-        row["mes_loaded_qty_issued"] = issued_qty
-        row["ifs_issued_qty"] = issued_qty
-    return {"display_label": "Thông tin nguyên vật liệu đã được load xuống MES", "source": "OEE.TRACE.IFS_SHOP_MATERIAL_ALLOC", "source_semantics": "legacy physical table storing material requirements loaded into MES; name retained for database compatibility", "grain": "order component",
-            "order_no": order_no, "order_no_semantics": "ORDER_NO from the material dataset loaded into MES; not SAP AUFNR unless a bridge is verified",
-            "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) == limit,
-            "evidence_status": "VERIFIED_SOURCE_COLUMNS; LIVE_QUERY_RESULT"}
+        raise ValueError("order_no must be a non-empty MES SO identifier")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500")
+    bridge_limit = 50
+    bridge_rows = _rows("""SELECT ORDER_NO, AUFNR, WERKS, NEED_DATE, PART_NO
+                          FROM TRACE.SAP_SHOP_ORDERS
+                          WHERE ORDER_NO = :order_no AND ROWNUM <= :bridge_limit""",
+                        {"order_no": order_no, "bridge_limit": bridge_limit},
+                        limit=bridge_limit, timeout_ms=15000)
+    bridge_truncated = len(bridge_rows) >= bridge_limit
+    aufnrs = sorted({str(row.get("AUFNR", "")).strip() for row in bridge_rows if row.get("AUFNR")})
+    if not aufnrs or bridge_truncated:
+        return {
+            "order_no": order_no, "so_no": order_no, "order_no_semantics": "MES Shop Order (SO)",
+            "source": None, "candidate_source": "SAPSR3.RESB@S4",
+            "candidate_source_status": "UNVERIFIED_BRIDGE" if bridge_rows else "NO_BRIDGE_ROW",
+            "bridge_source": "TRACE.SAP_SHOP_ORDERS", "bridge_rows": bridge_rows,
+            "sap_aufnrs": aufnrs, "mapped_production_order_count": len(aufnrs),
+            "bridge_truncated_or_limited": bridge_truncated,
+            "rows": [], "returned": 0, "truncated_or_limited": False,
+            "evidence_status": "UNVERIFIED_SOURCE_EXCLUDED",
+            "reason": "The SO-to-AUFNR mapping is missing or exceeds the bounded bridge page; complete SO demand cannot be calculated.",
+            "interpretation": "No demand rows here means mapping evidence is incomplete, not zero demand.",
+        }
+    binds: dict[str, Any] = {"mandt": "500"}
+    placeholders = []
+    for index, aufnr in enumerate(aufnrs):
+        key = f"aufnr_{index}"
+        placeholders.append(f":{key}")
+        binds[key] = aufnr
+    sql = """SELECT MANDT, AUFNR, RSNUM, RSPOS, MATNR,
+                      LTRIM(MATNR, '0') AS COMP_PART_NO,
+                      WERKS AS PLANT, BDTER AS NEED_DATE,
+                      BDMNG AS REQUIRED_QTY, ENMNG AS WITHDRAWN_QTY,
+                      GREATEST(NVL(BDMNG, 0) - NVL(ENMNG, 0), 0) AS OPEN_QTY,
+                      MEINS AS UOM, XLOEK AS DELETION_FLAG,
+                      KZEAR AS FINAL_ISSUE_FLAG
+               FROM SAPSR3.RESB@S4
+               WHERE MANDT = :mandt AND AUFNR IN (""" + ", ".join(placeholders) + """)
+               ORDER BY AUFNR, BDTER, MATNR, RSNUM, RSPOS"""
+    rows = _sap_rows(sql, binds, limit=limit, timeout_ms=30000)
+    active = [row for row in rows if str(row.get("DELETION_FLAG") or "").strip() == ""]
+    summaries: dict[tuple[str, str, str], dict[str, Any]] = {}
+    totals_by_uom: dict[str, dict[str, float]] = {}
+    for row in active:
+        material = str(row.get("COMP_PART_NO") or "").strip()
+        row_plant = str(row.get("PLANT") or "").strip()
+        uom = str(row.get("UOM") or "UNSPECIFIED").strip() or "UNSPECIFIED"
+        key = (material, row_plant, uom)
+        item = summaries.setdefault(key, {
+            "component_material": material, "plant": row_plant, "uom": uom,
+            "reservation_rows": 0, "production_orders": [],
+            "required_qty": 0.0, "withdrawn_qty": 0.0, "open_qty": 0.0,
+            "quantity_rows_complete": True,
+        })
+        item["reservation_rows"] += 1
+        aufnr = str(row.get("AUFNR") or "").strip()
+        if aufnr and aufnr not in item["production_orders"]:
+            item["production_orders"].append(aufnr)
+        bucket = totals_by_uom.setdefault(uom, {"required_qty": 0.0, "withdrawn_qty": 0.0, "open_qty": 0.0})
+        for field, total_field in (("REQUIRED_QTY", "required_qty"), ("WITHDRAWN_QTY", "withdrawn_qty"), ("OPEN_QTY", "open_qty")):
+            try:
+                value = float(row.get(field) or 0)
+            except (TypeError, ValueError):
+                item["quantity_rows_complete"] = False
+                continue
+            item[total_field] += value
+            bucket[total_field] += value
+    component_summary = sorted(summaries.values(), key=lambda item: (item["component_material"], item["plant"], item["uom"]))
+    for item in component_summary:
+        item["production_orders"].sort()
+    return {
+        "order_no": order_no, "so_no": order_no,
+        "order_no_semantics": "MES Shop Order (SO); SAP AUFNR is underlying demand evidence",
+        "source": "SAPSR3.RESB@S4", "bridge_source": "TRACE.SAP_SHOP_ORDERS",
+        "bridge": bridge_rows[0] if len(aufnrs) == 1 else None,
+        "bridge_rows": bridge_rows, "sap_aufnr": aufnrs[0] if len(aufnrs) == 1 else None,
+        "sap_aufnrs": aufnrs, "mapped_production_order_count": len(aufnrs),
+        "candidate_source_status": "VERIFIED", "bridge_truncated_or_limited": False,
+        "rows": active, "raw_rows_returned": len(rows), "returned": len(active),
+        "truncated_or_limited": len(rows) == limit,
+        "evidence_status": "VERIFIED_LIVE_RESB_ROWS" if rows else "VERIFIED_QUERY_NO_ROWS",
+        "component_demand_summary": component_summary,
+        "demand_totals_by_uom": [{"uom": uom, **totals_by_uom[uom]} for uom in sorted(totals_by_uom)],
+        "quantity_semantics": "SO-level totals aggregate RESB reservation items across every mapped AUFNR, grouped by component, plant and UOM. BDMNG=required; ENMNG=withdrawn; OPEN_QTY=max(BDMNG-ENMNG,0). Never sum unlike UOMs.",
+        "excluded_rows": len(rows) - len(active),
+        "interpretation": "SO-level demand is only complete if the bridge and RESB result are not truncated. Zero open quantity is not proof of material readiness.",
+    }
 
 def material_procurement_evidence(material_no: str, plant: str = "6730", limit: int = 100) -> dict[str, Any]:
     """Read local PO schedule/confirmation projection; not an order allocation or shipment ledger."""
@@ -296,18 +581,34 @@ def _sap_matnr_lookup(component_material: str) -> str:
     return value
 
 
-def material_readiness_evidence(order_no: str, plant: str = "6730", limit: int = 200) -> dict[str, Any]:
-    """Return component demand plus candidate PO evidence; deliberately does not assert READY/SHORTAGE."""
+def material_readiness_evidence(order_no: str, plant: str | None = None, limit: int = 200) -> dict[str, Any]:
+    """Reconcile independent evidence, resolving plant from the bridged SAP order.
+
+    The verified Production Order bridge is authoritative for plant selection. A
+    caller-supplied plant is only a fallback when bridge plant evidence is absent;
+    Sales Order/MES order metadata must not silently override SAP order context.
+    """
     demand = order_component_requirements(order_no, limit=limit)
-    materials = sorted({str(r.get("COMP_PART_NO")).strip() for r in demand["rows"] if r.get("COMP_PART_NO")})
+    demand_rows = demand.get("rows", [])
+    bridge_rows = demand.get("bridge_rows") or ([demand["bridge"]] if demand.get("bridge") else [])
+    order_plants = sorted({str(row.get("WERKS") or "").strip() for row in bridge_rows if row.get("WERKS")})
+    order_plant = order_plants[0] if len(order_plants) == 1 else None
+    requested_plant = str(plant or "").strip() or None
+    resolved_plant = order_plant or (requested_plant if not order_plants else None)
+    plant_resolution = ("SAP_SHOP_ORDERS.WERKS" if order_plant else
+                        "UNVERIFIED_MULTIPLE_ORDER_PLANTS" if len(order_plants) > 1 else
+                        "caller_fallback" if requested_plant else "UNVERIFIED_NO_PLANT")
+    plant_mismatch = bool(order_plant and requested_plant and order_plant != requested_plant)
+    materials = sorted({str(r.get("COMP_PART_NO")).strip() for r in demand_rows if r.get("COMP_PART_NO")})
     material_origins: dict[str, list[str]] = {}
     for original in materials:
         material_origins.setdefault(_sap_matnr_lookup(original), []).append(original)
     selected_keys = sorted(material_origins)[:100]
     selected_originals = sorted({original for key in selected_keys for original in material_origins[key]})
     procurement_rows: list[dict[str, Any]] = []
-    if selected_keys:
-        binds: dict[str, Any] = {"plant": plant}
+    procurement_status = "UNVERIFIED_NO_COMPONENT_KEYS" if not selected_keys else "UNVERIFIED_NO_PLANT"
+    if selected_keys and resolved_plant:
+        binds: dict[str, Any] = {"plant": resolved_plant}
         placeholders = []
         for index, material_key in enumerate(selected_keys):
             key = f"material_{index}"
@@ -327,169 +628,87 @@ def material_readiness_evidence(order_no: str, plant: str = "6730", limit: int =
             sap_key = str(row.get("MATERIALNO", "")).strip()
             row["component_material_codes_original"] = material_origins.get(sap_key, [])
             row["material_key_normalized"] = sap_key
-    staging = order_material_staging_readiness(order_no, limit=min(limit, 300))
-    return {"order_no": order_no, "display_label": "Thông tin nguyên vật liệu đã được load xuống MES", "order_no_semantics": "ORDER_NO from the material dataset loaded into MES; not SAP AUFNR unless a bridge is verified",
-            "component_demand": demand,
-            "candidate_procurement": {"source": "OEE.TRACE.MV_PURCHASE_ORDERS",
-                "grain": "PO item schedule/confirmation projection", "plant": plant,
-                "rows": procurement_rows, "returned": len(procurement_rows),
-                "materials_searched": len(selected_originals), "normalized_keys_searched": len(selected_keys),
-                "truncated_material_count": max(0, len(materials) - 100),
-                "material_key_mapping": [{"component_material_code_original": original,
-                    "sap_matnr_normalized": _sap_matnr_lookup(original)} for original in selected_originals],
-                "date_semantics": "WANTEDDATE is not ETD/ETA",
-                "allocation_status": "NOT_PROVEN_TO_PRODUCTION_ORDER"},
-            "procurement_readiness": "UNVERIFIED", "mes_line_staging": staging,
-            "overall_material_readiness": "UNVERIFIED",
-            "reason": "MES staging can be measured, but plant-wide stock eligibility, PO allocation, GR/IQC and need-date supply coverage are not fully proven.",
-            "excluded_claims": ["no plant-wide READY/SHORTAGE conclusion", "no ETD/ETA inference from WANTEDDATE",
-                               "no PO-to-order allocation by material number alone"]}
+    # Material issue, staging, fulfillment and MI sources are intentionally
+    # excluded from this Material Readiness evidence path by current Admin Rules.
+    reconciliation = []
+    for row in demand_rows:
+        original = str(row.get("COMP_PART_NO", "")).strip()
+        reconciliation.append({
+            "component_material": original,
+            "sap_matnr": str(row.get("MATNR", "")).strip(),
+            "required_qty": row.get("REQUIRED_QTY"),
+            "sap_withdrawn_qty": row.get("WITHDRAWN_QTY"),
+            "sap_open_qty": row.get("OPEN_QTY"),
+            "uom": row.get("UOM"),
+            "interpretation": "SAP RESB demand/withdrawal evidence only; no MES issue, staging, fulfillment or MI source is used in this Material Readiness path.",
+        })
+    return {
+        "order_no": order_no,
+        "display_label": "Material readiness evidence — not a binary guarantee",
+        "order_no_semantics": "MES ORDER_NO bridged to SAP AUFNR only through TRACE.SAP_SHOP_ORDERS",
+        "so_calculation": {
+            "so_no": order_no,
+            "calculation_grain": "SO; demand aggregated from mapped SAP Production Orders",
+            "mapped_production_orders": demand.get("sap_aufnrs", []),
+            "mapped_production_order_count": demand.get("mapped_production_order_count", 0),
+            "component_demand_summary": demand.get("component_demand_summary", []),
+            "demand_totals_by_uom": demand.get("demand_totals_by_uom", []),
+            "complete": not demand.get("truncated_or_limited", False) and not demand.get("bridge_truncated_or_limited", False)
+                       and demand.get("evidence_status") in {"VERIFIED_LIVE_RESB_ROWS", "VERIFIED_QUERY_NO_ROWS"},
+        },
+        "component_demand": demand,
+        "component_reconciliation": reconciliation,
+        "readiness_evidence_scope": "SAP production-order component demand and candidate procurement only; MES issue, staging, fulfillment and MI sources are excluded.",
+        "candidate_procurement": {
+            "source": "TRACE.MV_PURCHASE_ORDERS", "lineage": "SAPSR3.ZFWVN_PO_SCHED@S4 UNION ALL SAPSR3.ZFWVN_PO_CONF@S4",
+            "grain": "PO schedule/confirmation projection", "plant": resolved_plant,
+            "plant_resolution": plant_resolution, "production_order_plant": order_plant,
+            "requested_plant": requested_plant, "requested_plant_differs_from_order": plant_mismatch,
+            "status": "QUERIED" if resolved_plant and selected_keys else procurement_status,
+            "rows": procurement_rows, "returned": len(procurement_rows),
+            "materials_searched": len(selected_originals), "normalized_keys_searched": len(selected_keys),
+            "truncated_material_count": max(0, len(materials) - 100),
+            "material_key_mapping": [{"component_material_code_original": original,
+                "sap_matnr_normalized": _sap_matnr_lookup(original)} for original in selected_originals],
+            "date_semantics": "WANTEDDATE is not validated ETD/ETA",
+            "allocation_status": "NOT_PROVEN_TO_PRODUCTION_ORDER",
+        },
+        "procurement_readiness": "UNVERIFIED",
+        "overall_material_readiness": "UNVERIFIED",
+        "reason": "Readiness cannot be finalized until demand population, order allocation, eligible stock, actual GR/reversals, IQC usage decision, UOM and supply-by-need-date are reconciled. This tool intentionally does not query MES material-issue, staging, fulfillment or MI sources.",
+        "excluded_claims": ["no READY/SHORTAGE conclusion from missing rows", "no ETD/ETA inference from WANTEDDATE", "no PO-to-order allocation by material number alone", "no MES material-issue, staging, fulfillment or MI source used for Material Readiness"],
+    }
 
 def order_material_staging_readiness(order_no: str, limit: int = 300) -> dict[str, Any]:
-    """Calculate MES line-staging coverage from material requirements loaded into MES and warehouse transfer milestones.
-
-    This is not SAP ATP or plant-wide stock availability. Final receipt is location-specific:
-    MARKET→BB for BB departments; PREP receipt for other departments (MI flow).
-    """
+    """Return custom MES fulfillment evidence without treating it as SAP stock/QM readiness."""
     if not order_no or len(order_no) > 40:
-        raise ValueError("order_no must be a non-empty MES material-dataset order identifier")
-    if not 1 <= limit <= 500:
+        raise ValueError("order_no must be a non-empty MES order identifier")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
-
-    header_rows = _rows(
-        """SELECT ORDER_NO, MIN(AUFNR) AS AUFNR, MIN(PART_NO) AS PART_NO,
-                  MIN(DEPARTMENT_NO) AS DEPARTMENT_NO,
-                  MIN(NEED_DATE) AS NEED_DATE, MIN(REVISED_START_DATE) AS REVISED_START_DATE,
-                  MIN(OBJSTATE) AS OBJSTATE,
-                  COUNT(DISTINCT AUFNR) AS AUFNR_VARIANTS,
-                  COUNT(DISTINCT PART_NO) AS PART_VARIANTS,
-                  COUNT(DISTINCT DEPARTMENT_NO) AS DEPARTMENT_VARIANTS
-           FROM TRACE.PRODUCTION_PLAN_IFS
-           WHERE ORDER_NO = :order_no
-           GROUP BY ORDER_NO""",
-        {"order_no": order_no}, 1, timeout_ms=20000,
-    )
-    if not header_rows:
-        return {"order_no": order_no, "status": "NOT_FOUND",
-                "source": "OEE.TRACE.PRODUCTION_PLAN_IFS",
-                "source_semantics": "legacy MES planning object; its name is not an ERP system label",
-                "evidence_status": "NO_PLAN_ROW"}
-
-    header = header_rows[0]
-    if any(int(header.get(k) or 0) > 1 for k in
-           ("AUFNR_VARIANTS", "PART_VARIANTS", "DEPARTMENT_VARIANTS")):
-        return {"order_no": order_no, "status": "AMBIGUOUS_ORDER_MAPPING",
-                "header": header, "evidence_status": "MULTIPLE_PLAN_IDENTITIES"}
-
-    demand_rows = _rows(
-        """SELECT ORDER_NO, PART_NO, COMP_PART_NO, MIN(COMP_PART_DESCR) AS COMP_PART_DESCR,
-                  UOM, MAX(OPTIONAL_PART) AS OPTIONAL_PART,
-                  SUM(QTY_REQUIRED) AS REQUIRED_QTY, SUM(QTY_ISSUED) AS MES_LOADED_QTY_ISSUED,
-                  COUNT(*) AS SOURCE_ROWS, MIN(DUE_DATE) AS COMPONENT_DUE_DATE
-           FROM TRACE.IFS_SHOP_MATERIAL_ALLOC
-           WHERE ORDER_NO = :order_no AND QTY_REQUIRED > 0
-           GROUP BY ORDER_NO, PART_NO, COMP_PART_NO, UOM
-           ORDER BY COMP_PART_NO, PART_NO""",
-        {"order_no": order_no}, limit, timeout_ms=30000,
-    )
-    if not demand_rows:
-        return {"order_no": order_no, "status": "NO_COMPONENT_DEMAND",
-                "header": header, "source": "OEE.TRACE.IFS_SHOP_MATERIAL_ALLOC",
-                "source_semantics": "legacy physical table storing material requirements loaded into MES; name retained for database compatibility",
-                "evidence_status": "NO_POSITIVE_REQUIREMENTS"}
-
-    transfer_rows = _rows(
-        """SELECT ORDER_NO, PART_NO, COMPONENT_PART_NO,
-                  SUM(CASE WHEN STATUS = 'RECEIVED' AND FROM_LOCATION = 'MARKET'
-                           THEN QUANTITY ELSE 0 END) AS BB_RECEIVED_QTY,
-                  SUM(CASE WHEN STATUS = 'RECEIVED' AND FROM_LOCATION = 'PREP'
-                           THEN QUANTITY ELSE 0 END) AS MI_RECEIVED_QTY,
-                  SUM(CASE WHEN STATUS = 'PICKING' AND FROM_LOCATION = 'WHS'
-                           THEN QUANTITY ELSE 0 END) AS WHS_PICKING_QTY,
-                  SUM(CASE WHEN STATUS = 'RECEIVED' AND FROM_LOCATION = 'WHS-P'
-                           THEN QUANTITY ELSE 0 END) AS IC_RECEIVED_QTY,
-                  SUM(CASE WHEN STATUS = 'TRANSFERRED' AND FROM_LOCATION = 'MARKET'
-                           THEN QUANTITY ELSE 0 END) AS MARKET_TRANSFERRED_QTY,
-                  COUNT(DISTINCT TRANSFER_ID) AS TRANSFER_COUNT,
-                  MAX(DATE_OF_TRANSFER) AS LAST_TRANSFER_AT,
-                  MAX(DATE_OF_RECEIVE) AS LAST_RECEIVE_AT
-           FROM TRACE.WAREHOUSE_TRANSFER
-           WHERE ORDER_NO = :order_no
-           GROUP BY ORDER_NO, PART_NO, COMPONENT_PART_NO""",
-        {"order_no": order_no}, 500, timeout_ms=30000,
-    )
-    transfers = {
-        (str(r.get("PART_NO")), str(r.get("COMPONENT_PART_NO"))): r
-        for r in transfer_rows
-    }
-    bb_flow = str(header.get("DEPARTMENT_NO") or "").upper() in {"V3500", "E3500"}
-    details: list[dict[str, Any]] = []
-    totals = {"components": 0, "ready": 0, "in_progress": 0, "no_evidence": 0,
-              "required_qty_by_uom": {}, "final_received_qty_by_uom": {},
-              "gap_qty_by_uom": {}}
-    for row in demand_rows:
-        key = (str(row.get("PART_NO")), str(row.get("COMP_PART_NO")))
-        transfer = transfers.get(key, {})
-        required = float(row.get("REQUIRED_QTY") or 0)
-        received = float((transfer.get("BB_RECEIVED_QTY") if bb_flow
-                          else transfer.get("MI_RECEIVED_QTY")) or 0)
-        upstream = {k.lower(): float(transfer.get(k) or 0) for k in
-                    ("WHS_PICKING_QTY", "IC_RECEIVED_QTY", "MARKET_TRANSFERRED_QTY")}
-        has_upstream = any(value > 0 for value in upstream.values())
-        gap = max(required - received, 0.0)
-        if received >= required:
-            state = "READY_AT_DESTINATION"
-            totals["ready"] += 1
-        elif received > 0 or has_upstream:
-            state = "IN_PROGRESS"
-            totals["in_progress"] += 1
-        else:
-            state = "NO_STAGING_EVIDENCE"
-            totals["no_evidence"] += 1
-        uom = str(row.get("UOM") or "UNKNOWN")
-        totals["components"] += 1
-        for bucket, amount in (("required_qty_by_uom", required),
-                               ("final_received_qty_by_uom", received),
-                               ("gap_qty_by_uom", gap)):
-            totals[bucket][uom] = round(totals[bucket].get(uom, 0.0) + amount, 6)
-        details.append({
-            "part_no": row.get("PART_NO"), "component_part_no": row.get("COMP_PART_NO"),
-            "description": row.get("COMP_PART_DESCR"), "uom": uom,
-            "optional_part_flag": row.get("OPTIONAL_PART"),
-            "required_qty": required, "mes_loaded_qty_issued": float(row.get("MES_LOADED_QTY_ISSUED") or 0),
-            "ifs_issued_qty": float(row.get("MES_LOADED_QTY_ISSUED") or 0),  # deprecated compatibility alias; not an ERP source label
-            "destination_received_qty": received, "gap_to_destination_qty": gap,
-            "upstream_milestone_qty_by_state": upstream,
-            "warehouse_transfer_count": int(transfer.get("TRANSFER_COUNT") or 0),
-            "last_transfer_at": transfer.get("LAST_TRANSFER_AT"),
-            "last_receive_at": transfer.get("LAST_RECEIVE_AT"),
-            "component_due_date": row.get("COMPONENT_DUE_DATE"),
-            "staging_state": state,
-        })
-    if totals["no_evidence"] or totals["in_progress"]:
-        staging_status = "NOT_READY"
-    else:
-        staging_status = "READY_AT_DESTINATION"
+    sources = [
+        ("TRACE.V_MATERIAL_FULFILL_FG_STATUS", "fg_fulfillment"),
+        ("TRACE.V_MATERIAL_FULFILL_MI_STATUS", "mi_fulfillment"),
+    ]
+    evidence: dict[str, Any] = {}
+    for source, key in sources:
+        try:
+            evidence[key] = {"status": "VERIFIED_ROWS", "rows": _rows(
+                f"SELECT * FROM {source} WHERE ORDER_NO = :order_no",
+                {"order_no": order_no}, limit=min(limit, 200), timeout_ms=15000)}
+            if not evidence[key]["rows"]:
+                evidence[key]["status"] = "VERIFIED_QUERY_NO_ROWS"
+        except Exception as exc:
+            evidence[key] = {"status": "UNVERIFIED", "error": str(exc)[:240], "rows": []}
     return {
-        "order_no": order_no, "header": header,
+        "order_no": order_no, "status": "UNVERIFIED", "staging_status": "UNVERIFIED",
         "readiness_scope": "MES_LINE_STAGING_ONLY",
-        "destination_rule": "MARKET→BB receipt" if bb_flow else "PREP receipt (MI flow)",
-        "staging_status": staging_status,
-        "component_summary": totals,
-        "components": details,
-        "sources": ["OEE.TRACE.PRODUCTION_PLAN_IFS",
-                    "OEE.TRACE.IFS_SHOP_MATERIAL_ALLOC",
-                    "OEE.TRACE.WAREHOUSE_TRANSFER"],
-        "source_semantics": {"OEE.TRACE.PRODUCTION_PLAN_IFS": "legacy MES planning object; physical name retained",
-            "OEE.TRACE.IFS_SHOP_MATERIAL_ALLOC": "legacy physical table storing material requirements loaded into MES; name retained for database compatibility",
-            "OEE.TRACE.WAREHOUSE_TRANSFER": "MES warehouse-transfer evidence"},
+        "sources_queried": [name for name, _ in sources],
+        "evidence": evidence,
+        "evidence_status": "PARTIAL" if any(v["status"] != "UNVERIFIED" for v in evidence.values()) else "UNVERIFIED",
+        "reason": "Custom FG/MI fulfillment views are preserved as staging evidence; column-level quantity reconciliation and destination readiness rules must be verified before assigning READY/NOT_READY.",
         "limitations": [
-            "Not SAP ATP or plant-wide unrestricted stock availability",
-            "PO supply, GR, IQC and ETD/ETA are not included",
-            "Intermediate transfer milestones are not added to final receipt; they can represent the same material at different stages",
-            "Component quantities are summarized separately by UOM; do not sum unlike units",
-            "QTY_ISSUED in the MES-loaded material dataset is reported separately and is not substituted for destination receipt",
-            "Current transfer rows may be a state snapshot; historical/cancelled transfer semantics require validation",
+            "A missing view row is not proof of zero demand or zero stock",
+            "MES staging/receipt is not SAP unrestricted stock or IQC usage decision",
+            "Transfer/issue milestones alone do not prove required quantity, order allocation or current readiness",
         ],
-        "evidence_status": "LIVE_ORDER_COMPONENT_AND_WAREHOUSE_JOIN; STAGING_ONLY",
     }

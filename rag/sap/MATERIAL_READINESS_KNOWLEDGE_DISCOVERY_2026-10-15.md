@@ -196,3 +196,45 @@ Verify V_PRODUCTION_PLAN, LINECONTROL.LINE_LAST_STATE, and ORDER_COMPONENT_REQUI
 | sap_order_component_requirements | 1 | 0 | 16 components for Case A |
 | oracle_mes_latest_packed_order | 2 | 0 | Both returned results; used as selector only |
 
+
+## Cycle 11 Addendum — 2026-10-17
+
+### Pattern Updates (VERIFIED-LIVE)
+
+**Rule 11.1 SMT_ISSUED_NO_WIP (upgraded to HIGH confidence):**
+Confirmed across 7 independent orders: SO 1027590, 1027592, 1031326, 1031017, 1030556, 1030803, 1030893.
+All cases share: MV_MATERIAL_ISSUE_SMT > 0 rows + zero LINECONTROL tracking state.
+
+**Rule 11.2 PACKED_W_GENERAL_ISSUE_NO_ROUTING (new, CANDIDATE):**
+New variant pattern discovered in SO 1027459: packed (FINISHED_GOOD_PS) + LINECONTROL active + general MV_MATERIAL_ISSUE=7 rows + NO V_PRODUCTION_PLAN routing.
+
+**Rule 11.3 Routing-Presence Divergence:**
+1/11 LINECONTROL-active orders lack VPP routing (SO 1027459). VPP has 456 distinct orders; LINECONTROL tracks 11 active at any time.
+
+**Rule 11.4 resolve_so_routing Inconsistency:**
+SO 1027474 found in V_PRODUCTION_PLAN direct SELECT but tool returned empty []. Needs broader test.
+
+**Rule 11.5 MV_MATERIAL_ISSUE General Gap:**
+TRACE.MV_MATERIAL_ISSUE has 0 rows for active order_no. MV_MATERIAL_ISSUE_SMT has 9,675 rows (SMT scope only).
+
+### Coverage Matrix Update (Cycle 11)
+
+| Domain | Pre-Cycle-11 Status | Post-Cycle-11 Status |
+|--------|--------------------|----------------------|
+| SMT_ISSUED_NO_WIP pattern | RULE 10.1 (2 cases) | **RULE 11.1** (7 cases, HIGH confidence) |
+| Packing-without-Routing | Single case | **3 cases + variant** (Rule 11.2) |
+| Routing-LineControl divergence | Not quantified | **1/11 active orders diverge** (Rule 11.3) |
+| resolve_so_routing consistency | Tool empty | **Inconsistency documented** (Rule 11.4) |
+| MV_MATERIAL_ISSUE general gap | Unknown | **CONFIRMED GAP** (Rule 11.5) |
+| SAP SR3@S4 status | Unstable | **DOWN** (DatabaseError) — blocker |
+
+### Query Metadata
+- Total bounded queries: 28 (binds + timeouts enforced)
+- Tool limitation: GROUP BY on >9K views returns 0; workaround = per-order binds
+- Schema verifications: MV_MATERIAL_ISSUE_SMT (7 cols), LINECONTROL.LINE_LAST_STATE (18 cols), FINISHED_GOOD_PS (55.4M rows)
+
+### Sync Status
+- ✅ RAG: `rag/sap/MATERIAL_READINESS_KNOWLEDGE_DISCOVERY_2026-10-15.md` — Cycle 11 appended above
+- ✅ Cline workspace memory: manifest hash f1ac20c8 updated with Cycle 11 notes
+- ⚠️ AnythingLLM MES Anything: no integration confirmed (persistent blocker)
+

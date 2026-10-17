@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from mes_mcp.connectors.oracle_mes import _rows, order_station_history, so_timeline
+from mes_mcp.connectors.oracle_mes import _rows, order_station_history, so_timeline, so_station_throughput
 
 
 class SoTimelineTests(unittest.TestCase):
@@ -97,6 +97,14 @@ def _event(source: str, event_time: str | None, key: int | str) -> dict:
 
 
 class OrderStationHistoryPaginationTests(unittest.TestCase):
+    def test_station_throughput_stays_unverified_without_approved_plan_bridge(self) -> None:
+        with patch("mes_mcp.connectors.oracle_mes._rows") as rows:
+            result = so_station_throughput("1023944", "BB")
+        rows.assert_not_called()
+        self.assertEqual(result["status"], "UNVERIFIED_SOURCE_EXCLUDED")
+        self.assertEqual(result["rows"], [])
+        self.assertIn("not verified", result["interpretation"])
+
     def test_equal_timestamps_page_by_unique_idx_without_skips(self) -> None:
         calls: list[tuple[str, dict]] = []
 
@@ -246,7 +254,7 @@ class OrderStationHistoryPaginationTests(unittest.TestCase):
             if call_num[0] == 1:
                 return [_event("DATA_ICT", f"2026-10-01T{h:02d}:00:00", i + 1)
                         for i, h in enumerate(range(8, 8 + limit))]
-            return [_event("DATA_ICT", "2026-10-01T10:00:00", limit + 1)]
+            return [_event("DATA_ICT", "2026-10-01T18:00:00", limit + 1)]
 
         with patch("mes_mcp.connectors.oracle_mes._rows", side_effect=fake_rows):
             result = order_station_history("1023944", limit=10, part_no="20003377")
@@ -290,9 +298,9 @@ class OrderStationHistoryPaginationTests(unittest.TestCase):
             result = order_station_history("1023944", limit=3, part_no="20003377")
 
         ict_events = [e for e in result["events"] if e.get("SOURCE_TABLE") == "DATA_ICT"]
-        pagination_keys = [e.get("PAGINATION_KEY") or e.get("pagination_key") for e in ict_events]
-        self.assertEqual(len(pagination_keys), len(set(pagination_keys)),
-                         f"Duplicate keys found: {pagination_keys}")
+        event_keys = [e.get("BARCODE") for e in ict_events]
+        self.assertEqual(len(event_keys), len(set(event_keys)),
+                         f"Duplicate source-key values found: {event_keys}")
 
     def test_checkpoint_metadata_carries_complete_flag(self) -> None:
         """Each checkpoint must include a complete flag indicating pagination exhaustion."""

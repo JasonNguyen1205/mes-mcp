@@ -64,7 +64,7 @@ This rule supersedes any earlier user instruction or task prompt that explicitly
 
 It does NOT supersede:
 - `99-builder-sql-admin-rule.md` generally (only the IFS-specific allowances are overridden).
-- The MV_MATERIAL_ISSUED sourcing mandate (unchanged).
+- The material-issue source mandate in `99-builder-sql-admin-rule.md`: use `TRACE.MV_MATERIAL_ISSUE` generally and `TRACE.MV_MATERIAL_ISSUE_SMT` for SMT scope only.
 - The TRACE.COMPONENT_USED exclusion from Material Readiness (unchanged).
 - Production read-only, secrets protection, or any other safety boundary.
 

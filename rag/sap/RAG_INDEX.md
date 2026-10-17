@@ -9,13 +9,18 @@
 
 Purpose: canonical curated knowledge for the SAP domain tools hosted by the unified MES MCP. These documents describe verified source lineage, evidence boundaries and investigation workflows; they do not replace live checks.
 
+**Source-exclusion gate (2026-10-17):** historical references to IFS-named legacy planning/demand objects are deprecated audit context only. Material-issue projections, transfer/issue history, MES staging/fulfillment views, and MI sources are also excluded from current Material Readiness evidence. Current tools use SAP production-order demand and candidate procurement only; unresolved allocation, stock, GR/reversal, IQC, UOM and need-date gates keep the result `UNVERIFIED`.
+
 ## Domain map
 - `SAP_UOM_SEMANTICS.md` — SAP unit definitions, language-dependent display codes, material-specific conversion factors, and local ST/ST3/G conventions with evidence boundaries.
 - `SAP_S4.md` — OEE Oracle DB link `S4`, SAPSR3 visibility and local SAP-derived projections.
+- `SAP_SQL_QUERY_CORRECTIONS.md` — corrections for SO vs production-order dates, SQL*Plus sample pitfalls, verified local `TRACE.MV_PP_ORDER` query, and evidence-gated SAP metadata workflow.
+- `SAP_S4_TABLE_FIELD_REFERENCE.md` — source-derived table/field reference for SD/PP/MM/IM/FI-CO; table existence and field visibility are explicitly unverified until live metadata is returned.
 - `SAP_CUSTOM_PO_TABLES.md` — custom PO schedule/confirmation source objects, field mapping and query boundaries.
 - `SAP_MATERIAL_READINESS.md` — component demand, procurement evidence, MES staging, readiness semantics and unresolved GR/IQC/logistics gaps.
 - `../outputs/mes-learning/20261009T-material-readiness-1029957-normalization-and-chain.md` — latest SO 1029957 MATNR-normalization fix/tests, candidate PO evidence, query-timeout classification and PR→delivery→GR→IQC→stock verification plan.
 - `SAP_SHIPMENT_TRACEABILITY.md` — Box-HU/Pallet-HU to SAP shipment verification; key mappings remain evidence-gated.
+- `SAP_HANA_REMOTE_ACCESS_REFERENCE.md` — Architecture reference (Oracle DB Link S4 vs HANA SDA), SD/MM/PP object families, unverified join hypotheses, safe query patterns, learning workflow gates, and readiness sequencing. Reference only — no configuration instructions.
 - `production_material_readiness_sap_mining_2026-10-03.md` and `.json` — detailed evidence pack and machine-readable lineage/KPI model.
 - `verify_sap_operation_list_shop_orders_2026-10-03.sql` — reproducible read-only validation query.
 
@@ -49,3 +54,4 @@ Purpose: canonical curated knowledge for the SAP domain tools hosted by the unif
 
 
 - `MATERIAL_READINESS_CROSS_PROJECT_CONSOLIDATION_2026-10-12.md` — curated cross-project synthesis of MES MCP + MES Anything material-readiness knowledge: system-of-record boundaries, order/component/procurement/GR/QM/stock/staging chain, multi-case patterns, case-specific contradictions, evidence policy, downstream knowledge-sync flow, and unresolved verification backlog. Historical case artifacts are linked; revalidate before current operational decisions.
+- [Material Readiness Implementation Alignment (2026-10-17)](SAP_MATERIAL_READINESS.md) — SAP RESB demand bridge, candidate procurement evidence and conservative readiness semantics. Historical issue/staging/MI content is excluded from current readiness use.

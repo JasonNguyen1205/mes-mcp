@@ -7,11 +7,10 @@ from fastmcp import FastMCP
 
 from ..bundles import ToolBundle
 from ..config import AppSettings
+from ..guardrails import validate_table_reference
 from ..models.library import ToolDescriptor
 
-_MATERIAL_SOURCE = "TRACE.MV_MATERIAL_ISSUE"
-_SMT_SOURCE = "TRACE.MV_MATERIAL_ISSUE_SMT"
-_ALLOWED_SOURCES = {_MATERIAL_SOURCE, _SMT_SOURCE}
+_SCHEMA_SOURCE_RE = re.compile(r"^([A-Z][A-Z0-9_#]*)\.([A-Z][A-Z0-9_$#]*)@?([A-Z][A-Z0-9]*)$", re.IGNORECASE)
 _IDENTIFIER = re.compile(r"[A-Z][A-Z0-9_#]*")
 _ORDER_ITEM = re.compile(r"([A-Z][A-Z0-9_#]*)(?:\s+(ASC|DESC))?", re.IGNORECASE)
 _SCALAR_TYPES = (str, int, float, bool)
@@ -34,18 +33,32 @@ def build_sql_query(
     warnings = [
         "Schema columns are caller-supplied. Verify them with oracle_mes_schema before execution.",
         "SQL generation and SQL execution are separate operations; execute only via oracle_mes_read_only_query.",
+        "source must be a valid schema-qualified table/view from oracle_mes_schema.",
+        "TRACE.COMPONENT_USED is excluded from Material Readiness calculations (Admin Rule 99-builder-sql-admin-rule).",
+        "MV_MATERIAL_ISSUE is the canonical general source; MV_MATERIAL_ISSUE_SMT is for SMT scope only.",
     ]
     try:
         if not isinstance(intent, str) or not intent.strip():
             raise ValueError("intent is required")
         normalized_source = str(source).strip().upper()
-        if "IFS" in normalized_source or normalized_source not in _ALLOWED_SOURCES:
-            raise ValueError("source is not an approved business source")
-        normalized_scope = str(scope).strip().upper()
-        if normalized_source == _SMT_SOURCE and normalized_scope != "SMT":
-            raise ValueError("TRACE.MV_MATERIAL_ISSUE_SMT requires explicit scope SMT")
+
+        # Validate source format: SCHEMA.TABLE[@DBLINK] with schema_evidence verification
+        source_match = _SCHEMA_SOURCE_RE.match(normalized_source)
+        if not source_match:
+            raise ValueError(f"source must be a valid schema-qualified table/view (got '{normalized_source}')")
+        source_schema, source_table, source_dblink = source_match.groups()
+
+        # Require evidence before relaxing the local object allowlist. SAPSR3
+        # objects still require @S4; IFS exclusion is unconditional.
         if not isinstance(schema_evidence, str) or not schema_evidence.strip():
             raise ValueError("schema_evidence is required; supply the oracle_mes_schema evidence reference")
+        validate_table_reference(
+            normalized_source,
+            scope=scope,
+            schema_evidence=schema_evidence.strip(),
+        )
+        if source_table.endswith("_SMT") and str(scope).strip().upper() != "SMT":
+            raise ValueError("SMT-specific sources require explicit SMT scope")
 
         metadata_columns = {
             str(item).strip().upper()
@@ -72,37 +85,34 @@ def build_sql_query(
         if bounded_page_size != page_size:
             warnings.append("page_size was clamped to the supported range 1..500")
 
+        if not order_by:
+            raise ValueError("order_by must include at least one deterministic ordering column")
         order_items: list[str] = []
-        for item in order_by or []:
+        for item in order_by:
             match = _ORDER_ITEM.fullmatch(str(item).strip())
             if not match:
                 raise ValueError(f"invalid order_by item: {item}")
             column = match.group(1).upper()
-            direction = (match.group(2) or "ASC").upper()
             if column not in metadata_columns:
                 raise ValueError(f"order_by column is not present in supplied schema metadata: {column}")
+            direction = match.group(2) or "ASC"
             order_items.append(f"{column} {direction}")
-        if not order_items:
-            raise ValueError("order_by is required for deterministic pagination")
 
         binds: dict[str, Any] = {}
         predicates: list[str] = []
-        filter_values = filters or {}
-        if not isinstance(filter_values, dict):
-            raise ValueError("filters must be an object mapping column names to scalar values")
-        for index, column_raw in enumerate(sorted(filter_values, key=lambda item: str(item).upper()), start=1):
-            column = str(column_raw).strip().upper()
-            if not _IDENTIFIER.fullmatch(column) or column not in metadata_columns:
-                raise ValueError(f"filter column is not present in supplied schema metadata: {column}")
-            value = filter_values[column_raw]
-            if value is None:
-                predicates.append(f"{column} IS NULL")
-                continue
-            if not isinstance(value, _SCALAR_TYPES):
-                raise ValueError(f"filter value for {column} must be a scalar")
-            bind_name = f"f_{index}"
-            predicates.append(f"{column} = :{bind_name}")
-            binds[bind_name] = value
+        if filters:
+            for index, (filter_col, value) in enumerate(filters.items(), start=1):
+                column = str(filter_col).strip().upper()
+                if not _IDENTIFIER.fullmatch(column) or column not in metadata_columns:
+                    raise ValueError(f"filter column is not present in supplied schema metadata: {column}")
+                if value is None:
+                    predicates.append(f"{column} IS NULL")
+                    continue
+                if not isinstance(value, _SCALAR_TYPES):
+                    raise ValueError(f"filter value for {column} must be a scalar")
+                bind_name = f"f_{index}"
+                predicates.append(f"{column} = :{bind_name}")
+                binds[bind_name] = value
 
         binds["page_offset"] = offset
         binds["page_size"] = bounded_page_size
@@ -129,6 +139,10 @@ def build_sql_query(
             "errors": [],
         }
     except (TypeError, ValueError) as exc:
+        # IFS-named sources are an unconditional Admin Rule violation, not a
+        # recoverable validation result that callers might accidentally ignore.
+        if "IFS" in str(source).upper() or "IFS" in str(exc).upper():
+            raise
         return {
             "ok": False,
             "intent": intent if isinstance(intent, str) else "",
@@ -154,7 +168,7 @@ def build_sql_builder_bundle() -> ToolBundle:
     def register(server: FastMCP, settings: AppSettings, library) -> None:
         @server.tool(
             name="sql_builder",
-            description="Build one bounded SELECT from approved MES material sources. Supply columns and schema_evidence from oracle_mes_schema. This tool never executes SQL.",
+            description="Build one bounded SELECT from any schema-qualified source. Supply columns and schema_evidence from oracle_mes_schema. This tool never executes SQL.",
         )
         def sql_builder(
             intent: str,

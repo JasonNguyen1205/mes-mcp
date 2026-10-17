@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from mes_mcp.connectors.result_cache import _get_cache
+from mes_mcp.guardrails import label_result_status, validate_read_only_sql
 
 _IDENTIFIER = re.compile(r"^[A-Z][A-Z0-9_$#]{0,127}$")
 _ALLOWED_SCHEMAS = {"TRACE", "LINECONTROL", "SAPSR3"}
@@ -194,7 +195,11 @@ def _table(owner: str, table_name: str) -> str:
     table = table_name.upper()
     if not _IDENTIFIER.fullmatch(table):
         raise ValueError("Invalid Oracle object identifier")
-    if schema != "SAPSR3" and table not in _ALLOWED_TABLES[schema]:
+    if schema == "SAPSR3":
+        from .sap_oracle import SAP_METADATA_OBJECTS
+        if table not in SAP_METADATA_OBJECTS:
+            raise ValueError("SAPSR3 object is not in the approved metadata-discovery set")
+    elif table not in _ALLOWED_TABLES[schema]:
         raise ValueError(f"{schema} object is not allowlisted")
     return table
 
@@ -296,15 +301,26 @@ def columns(table_name: str, owner: str = "TRACE", remote: bool = False) -> list
         {"owner": schema, "table_name": table}, 500,
     )
 def database_link_status() -> dict[str, Any]:
+    checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         rows = _rows(
             """SELECT 1 AS reachable FROM dual@S4""",
             limit=1, timeout_ms=5_000,
         )
-        return {"link": "S4", "reachable": bool(rows), "target_schema": "SAPSR3"}
+        return {
+            "link": "S4",
+            "reachable": bool(rows),
+            "target_schema": "SAPSR3",
+            "checked_at": checked_at,
+        }
     except Exception as exc:
-        return {"link": "S4", "reachable": False,
-                "target_schema": "SAPSR3", "error": type(exc).__name__}
+        return {
+            "link": "S4",
+            "reachable": False,
+            "target_schema": "SAPSR3",
+            "error": type(exc).__name__,
+            "checked_at": checked_at,
+        }
 
 
 def ict_failures(order_no: str | None = None, barcode: str | None = None,
@@ -762,7 +778,21 @@ def order_station_history(
                 })
                 break
 
-            source_events.extend(page_rows)
+            # Deduplicate defensive overlaps at page boundaries by the verified
+            # source cursor key. Keep the cursor key in returned evidence so callers
+            # can audit page continuity and prove cross-page uniqueness.
+            seen_keys = {
+                str(row.get("PAGINATION_KEY", row.get("pagination_key")))
+                for row in source_events
+                if row.get("PAGINATION_KEY", row.get("pagination_key")) is not None
+            }
+            for row in page_rows:
+                row_key = row.get("PAGINATION_KEY", row.get("pagination_key"))
+                if row_key is not None and str(row_key) in seen_keys:
+                    continue
+                source_events.append(row)
+                if row_key is not None:
+                    seen_keys.add(str(row_key))
             page_is_full = len(page_rows) == limit
             checkpoints.append({
                 "page": page_number,
@@ -1781,74 +1811,29 @@ def so_station_wip_by_routing(order_no: str, part_no: str) -> dict[str, Any]:
 
 
 def so_station_throughput(order_no: str, station: str) -> dict[str, Any]:
-    """Read per-SO station quantity using TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC semantics."""
+    """Return UNVERIFIED until a non-excluded order-plan source is validated.
+
+    The former implementation queried an excluded legacy planning object. The
+    order-to-production-plan bridge and a replacement source are not yet verified,
+    so this helper intentionally performs no live query and emits no throughput
+    estimate from an assumed mapping.
+    """
     order = (order_no or "").strip()
     area = (station or "").strip().upper()
     if not order:
         raise ValueError("order_no is required")
     if area not in {"BB", "MI", "SMD", "OTHER"}:
         raise ValueError("station must be BB, MI, SMD, or OTHER")
-
-    if area == "BB":
-        sql = """SELECT p.order_no, p.part_no, p.revised_qty_due,
-                        COUNT(f.order_no) AS qty_through_station,
-                        ROUND(COUNT(f.order_no) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
-                        'TRACE.FINISHED_GOOD_PS; COUNT(*) by ORDER_NO' AS quantity_rule
-                 FROM (SELECT DISTINCT order_no, part_no, revised_qty_due
-                       FROM TRACE.PRODUCTION_PLAN_IFS
-                       WHERE order_no = :order_no AND revised_qty_due <> 0
-                         AND REGEXP_LIKE(part_no, '^[[:digit:]]+$')) p
-                 LEFT JOIN TRACE.FINISHED_GOOD_PS f ON f.order_no = p.order_no
-                 GROUP BY p.order_no, p.part_no, p.revised_qty_due"""
-    elif area == "MI":
-        sql = """SELECT p.order_no, p.part_no, p.revised_qty_due,
-                        COUNT(DISTINCT CASE WHEN d.status = 1 THEN d.barcode END) AS qty_through_station,
-                        ROUND(COUNT(DISTINCT CASE WHEN d.status = 1 THEN d.barcode END) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
-                        'TRACE.DATA_ICT; COUNT(DISTINCT BARCODE) WHERE STATUS=1' AS quantity_rule
-                 FROM (SELECT DISTINCT order_no, part_no, revised_qty_due
-                       FROM TRACE.PRODUCTION_PLAN_IFS
-                       WHERE order_no = :order_no AND order_no <> '000000'
-                         AND REGEXP_LIKE(part_no, '^[[:digit:]]+$')) p
-                 LEFT JOIN TRACE.DATA_ICT d ON d.order_no = p.order_no
-                 GROUP BY p.order_no, p.part_no, p.revised_qty_due"""
-    elif area == "SMD":
-        sql = """SELECT p.order_no, CAST(NULL AS VARCHAR2(40)) AS part_no, p.revised_qty_due,
-                        COUNT(f.order_no) AS qty_through_station,
-                        ROUND(COUNT(f.order_no) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
-                        'TRACE.FINISHED_GOOD_PS; COUNT(*) by ORDER_NO (SMD branch)' AS quantity_rule
-                 FROM (SELECT DISTINCT order_no, revised_qty_due
-                       FROM TRACE.PRODUCTION_PLAN_IFS
-                       WHERE order_no = :order_no AND revised_qty_due <> 0) p
-                 LEFT JOIN TRACE.FINISHED_GOOD_PS f ON f.order_no = p.order_no
-                 GROUP BY p.order_no, p.revised_qty_due"""
-    else:
-        sql = """SELECT p.order_no, CAST(NULL AS VARCHAR2(40)) AS part_no, p.revised_qty_due,
-                        CASE WHEN p.department_no = 'V3100' THEN NVL(SUM(s.quantity), 0)
-                             ELSE COUNT(s.order_no) END AS qty_through_station,
-                        ROUND((CASE WHEN p.department_no = 'V3100' THEN NVL(SUM(s.quantity), 0)
-                                    ELSE COUNT(s.order_no) END) / NULLIF(p.revised_qty_due, 0) * 100, 2) AS fulfillment_pct,
-                        CASE WHEN p.department_no = 'V3100'
-                             THEN 'TRACE.SEMI_GOOD_SMD; SUM(QUANTITY), department V3100'
-                             ELSE 'TRACE.SEMI_GOOD_SMD; COUNT(*), department <> V3100' END AS quantity_rule
-                 FROM (SELECT DISTINCT order_no, revised_qty_due, department_no
-                       FROM TRACE.PRODUCTION_PLAN_IFS
-                       WHERE order_no = :order_no AND revised_qty_due <> 0
-                         AND department_no <> 'V3100'
-                       UNION
-                       SELECT DISTINCT order_no, revised_qty_due, department_no
-                       FROM TRACE.PRODUCTION_PLAN_IFS
-                       WHERE order_no = :order_no AND revised_qty_due <> 0
-                         AND department_no = 'V3100') p
-                 LEFT JOIN TRACE.SEMI_GOOD_SMD s ON s.order_no = p.order_no
-                 GROUP BY p.order_no, p.revised_qty_due, p.department_no"""
-    rows = _rows(sql, {"order_no": order}, limit=100)
     return {
         "order_no": order,
         "station": area,
-        "count": len(rows),
-        "rows": rows,
-        "source_logic": "TRACE.TRS_PLANNING_PKG.EXPORT_ORDER_NO_FULLFIL_PRC",
-        "interpretation": "Quantity credited by the package's station-specific source rule; this is not by itself a current WIP/stuck-at-station count.",
+        "status": "UNVERIFIED_SOURCE_EXCLUDED",
+        "count": 0,
+        "rows": [],
+        "source_logic": None,
+        "candidate_source": "TRACE.MV_PP_ORDER",
+        "candidate_source_status": "UNVERIFIED_FOR_SO_TO_PRODUCTION_ORDER_BRIDGE",
+        "interpretation": "No throughput count was calculated because the previously used legacy planning source is excluded and the replacement order bridge is not verified.",
         "read_only": True,
     }
 
@@ -2216,20 +2201,8 @@ def so_material_transfer_evidence(
 
 
 def _validate_read_only_sql(q: str) -> str:
-    """Strip trailing semicolons and enforce single-statement read-only SQL."""
-    s = q.strip()
-    if s.endswith(";"):
-        s = s[:-1].strip()
-    upper = s.upper().lstrip()
-    if not (upper.startswith("SELECT") or upper.startswith("WITH")):
-        raise ValueError("Only SELECT / WITH allowed")
-    if ";" in s:
-        raise ValueError("Multiple statements not allowed")
-    if re.search(r"\bFOR\s+UPDATE\b", upper):
-        raise ValueError("Locking SELECT statements are not allowed")
-    if re.search(r"\bDBMS_SQL\s*\.", upper) or re.search(r"\bEXECUTE\s+IMMEDIATE\b", upper):
-        raise ValueError("Dynamic SQL execution is not allowed")
-    return s
+    """Use the shared MES guardrail for one read-only SELECT/WITH statement."""
+    return validate_read_only_sql(q)
 
 
 # --- read_only_query ---------------------------------------------------
@@ -2274,6 +2247,7 @@ def read_only_query(
                 "binds": sorted(binds.keys()) if binds else [],
                 "cache": result.get("cache_status", "hit"),
                 "cache_ttl_seconds": result.get("cache_ttl_seconds", 0),
+                "result_status": label_result_status(len(cached_rows)),
             }
 
     # A connectionless cache returns raw rows for compatibility. They are already
@@ -2288,6 +2262,7 @@ def read_only_query(
             "read_only": True,
             "binds": sorted(binds.keys()) if binds else [],
             "cache": "bypass:disabled",
+            "result_status": label_result_status(len(result)),
         }
 
     # A compute error is already the result of the one attempted query; do not
@@ -2303,6 +2278,7 @@ def read_only_query(
             "binds": sorted(binds.keys()) if binds else [],
             "cache": result.get("cache_status", "miss_error"),
             "error": result.get("error", "Query failed"),
+            "result_status": label_result_status(0, had_error=True),
         }
 
     # -- miss path: rows may already be computed by get_or_compute ----------
@@ -2321,6 +2297,7 @@ def read_only_query(
             "read_only": True,
             "binds": sorted(binds.keys()) if binds else [],
             "cache": cache_status or "miss",
+            "result_status": label_result_status(len(rows)),
         }
 
     # -- full failure (no cache) -------------------------------------------
@@ -2334,6 +2311,7 @@ def read_only_query(
         "read_only": True,
         "binds": sorted(binds.keys()) if binds else [],
         "cache": result.get("cache_status", "miss") if isinstance(result, dict) else "miss",
+        "result_status": label_result_status(len(rows)),
     }
 
 

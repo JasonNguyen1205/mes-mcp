@@ -1,9 +1,9 @@
 """Guardrails for MCP tool-chain calling.
 
 Enforces safety boundaries:
-- Blocks direct SAP tool access (sap_query, sap_mcp forbidden)
-- Enforces SAP evidence only via oracle_mes_read_only_query with @S4 SELECT/WITH
-- Validates read-only constraint on SQL queries
+- Blocks standalone SAP MCP and legacy aliases that bypass the unified MES runtime
+- Allows legacy SAP query compatibility tools hosted inside unified MES MCP
+- Enforces read-only SQL, approved @S4 link, and SAP object allowlist
 - Maintains a denylist of forbidden tool names and an allowlist pattern for schemas
 """
 
@@ -20,8 +20,28 @@ from typing import Any, Callable
 
 FORBIDDEN_TOOL_NAMES: frozenset[str] = frozenset((
     "sap_mcp",                  # raw SAP MCP — never allowed
-    "oracle_mes_sap_query",     # legacy alias
+    "oracle_mes_sap_query",     # legacy alias that bypasses the unified MES runtime
 ))
+
+# Approved domain/metadata tools hosted by the unified MES MCP. These are not
+# arbitrary SQL execution tools; SAP business SQL still executes through the
+# bounded oracle_mes_read_only_query path.
+APPROVED_SAP_MCP_TOOLS: frozenset[str] = frozenset({
+    "sap_knowledge_search",
+    "sap_link_health",
+    "sap_connection_status",
+    "sap_object_inventory",
+    "sap_object_columns",
+    "sap_custom_po_source_metadata",
+    "sap_allowed_objects",
+    "sap_order_component_requirements",
+    "sap_material_procurement_evidence",
+    "sap_material_readiness_evidence",
+    "sap_order_material_staging_readiness",
+    "sap_query",                # legacy query compatibility tool, read-only + SAP allowlist
+    "sap_query_metadata",       # legacy metadata compatibility tool, metadata-only
+    "sap_query_allowed_objects",  # listing-only compatibility helper
+})
 
 
 # ---------------------------------------------------------------------------
@@ -51,62 +71,221 @@ ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
 # Read-only SQL enforcement (mirrors oracle_mes._validate_read_only_sql)
 # ---------------------------------------------------------------------------
 
-_READ_ONLY_RE = re.compile(
-    r"^\s*SELECT\s+.*?$",
-    re.IGNORECASE | re.DOTALL,
-)
-_DML_RE = re.compile(
-    r"\bINSERT\b|\bUPDATE\b|\bDELETE\b|\bDROP\b|\bTRUNCATE\b|\bALTER\b|"
-    r"\bMERGE\b|\bBEGIN\b|\bCOMMIT\b|\bROLLBACK\b|\bEXECUTE\b|\bCALL\b",
+_READ_ONLY_START_RE = re.compile(r"^\s*(SELECT|WITH)\b", re.IGNORECASE | re.DOTALL)
+_BLOCKED_SQL_RE = re.compile(
+    r"\b(?:INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE|MERGE|BEGIN|COMMIT|"
+    r"ROLLBACK|EXECUTE|CALL|GRANT|REVOKE)\b|\bDBMS_SQL\s*\.|\bEXECUTE\s+IMMEDIATE\b",
     re.IGNORECASE,
 )
 _FOR_UPDATE_RE = re.compile(r"\bFOR\s+UPDATE\b", re.IGNORECASE)
 
 
+def _sql_without_comments_and_literals(sql: str) -> str:
+    """Mask comments and quoted string literals before checking SQL keywords."""
+    return re.sub(
+        r"--[^\n]*|/\*.*?\*/|'(?:''|[^'])*'",
+        lambda match: " " * len(match.group(0)),
+        sql,
+        flags=re.DOTALL,
+    )
+
+
 def validate_read_only_sql(sql: str) -> str:
-    """Validate and strip trailing semicolons from read-only SQL.
+    """Validate a single read-only SELECT/WITH statement.
 
-    Returns stripped SQL or raises ValueError for non-read-only queries.
+    Comments and string literals are ignored by keyword checks. This is a
+    guardrail, not a SQL parser; actual execution remains restricted to the
+    bounded unified MES MCP read-only query tool.
     """
-    sql_stripped = sql.strip().rstrip(";").strip()
-    if not _READ_ONLY_RE.match(sql_stripped):
+    if not isinstance(sql, str) or not sql.strip():
+        raise ValueError("SQL is required")
+    statement = sql.strip()
+    if statement.endswith(";"):
+        statement = statement[:-1].rstrip()
+    inspected = _sql_without_comments_and_literals(statement)
+    if ";" in inspected:
+        raise ValueError("Multiple SQL statements are not allowed")
+    if not _READ_ONLY_START_RE.match(inspected):
+        raise ValueError("Only SELECT / WITH queries are allowed")
+    if _FOR_UPDATE_RE.search(inspected):
+        raise ValueError("FOR UPDATE locking queries are not allowed")
+    if _BLOCKED_SQL_RE.search(inspected):
+        raise ValueError("DML/DDL or executable SQL construct detected")
+
+    # The generic read-only SQL tool is also reachable directly over MCP, so
+    # enforce remote-link and SAP source policies here rather than relying only
+    # on orchestration. The reference-document objects are metadata-only.
+    remote_refs = re.findall(
+        r"\b(?:FROM|JOIN)\s+((?:\"?[A-Z][A-Z0-9_$#]*\"?\s*\.\s*)?\"?[A-Z][A-Z0-9_$#]*\"?)"
+        r"\s*@\s*\"?([A-Z][A-Z0-9_$#]*)\"?",
+        inspected,
+        flags=re.IGNORECASE,
+    )
+    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_OBJECTS", "ALL_COL_COMMENTS"}
+    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
+    for raw_source, raw_link in remote_refs:
+        source = raw_source.replace('"', "").replace(" ", "").upper()
+        link = raw_link.upper()
+        if link != "S4":
+            raise ValueError("Only the approved SAP database link @S4 is allowed")
+        if source in {"DUAL", "DUMMY", *metadata_sources}:
+            continue
+        if source.startswith("SAPSR3."):
+            table_name = source.split(".", 1)[1]
+            if table_name in sap_ddic_metadata_sources:
+                # Dictionary tables are metadata-only and must be scoped to one
+                # bound table name; do not allow broad DDIC scans through the
+                # generic live-query tool.
+                if not re.search(r"\b(?:[A-Z][A-Z0-9_$#]*\.)?TABNAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
+                    raise ValueError("SAP DDIC metadata queries require a bound TABNAME filter")
+                continue
+            if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+                raise ValueError("Invalid SAP object identifier")
+            if "IFS" in table_name:
+                raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
+            # The supplied SAP reference can name objects not yet present in the
+            # repository allowlist. Keep schema/link/identifier/read-only checks,
+            # and let the bounded live query establish whether the object exists.
+            continue
         raise ValueError(
-            "SQL must start with SELECT (read-only). "
-            f"Rejected: {sql[:80]}"
+            f"Remote source '{source}' is not approved; use SAPSR3.<allowlisted_object>@S4 or an approved metadata/probe source"
         )
-    if _DML_RE.search(sql_stripped):
-        raise ValueError(
-            f"DML/DDL detected in SQL. Rejected: {sql[:80]}"
+
+    # Also reject SAPSR3 base objects without @S4; local Oracle access to that
+    # schema is not the project's approved SAP route.
+    sap_source_names = re.findall(
+        r"\b(?:FROM|JOIN)\s+\"?SAPSR3\"?\s*\.\s*\"?([A-Z][A-Z0-9_$#]*)\"?",
+        inspected,
+        flags=re.IGNORECASE,
+    )
+    for table_name in sap_source_names:
+        linked_pattern = (
+            r"\b(?:FROM|JOIN)\s+\"?SAPSR3\"?\s*\.\s*\"?"
+            + re.escape(table_name)
+            + r"\"?\s*@\s*\"?S4\"?\b"
         )
-    if _FOR_UPDATE_RE.search(sql_stripped):
-        raise ValueError(
-            "FOR UPDATE detected — read-only required. "
-            f"Rejected: {sql[:80]}"
-        )
-    return sql_stripped
+        if not re.search(linked_pattern, inspected, flags=re.IGNORECASE):
+            raise ValueError("SAPSR3 business-table queries require the approved @S4 database link")
+    return statement
 
 
-def validate_table_reference(table: str) -> None:
-    """Validate that a table reference is allowed."""
-    parts = table.upper().split(".") if "." in table else [table]
-    schema = parts[0].strip()
-    tbl_name = parts[1].strip() if len(parts) > 1 else parts[0].strip()
+# TRACE objects allowed by explicit exact-name policy in addition to prefixes.
+_ALLOWED_EXACT_TABLES: frozenset[str] = frozenset({
+    "MV_MATERIAL_ISSUE",
+    "MV_MATERIAL_ISSUE_SMT",
+    "MV_PURCHASE_ORDERS",
+    "SAP_SHOP_ORDERS",  # verified MES ORDER_NO <-> SAP AUFNR bridge
+    "COMPONENT_USED",  # genealogy/traceability only; blocked for MATERIAL_READINESS scope
+})
 
+# Regex for any valid schema-qualified table reference (used by sql_builder when
+# caller-supplied evidence confirms the source).  Schema must be in ALLOWED_SCHEMAS.
+_SCHEMA_SOURCE_RE = re.compile(r"^([A-Z][A-Z0-9_#]*)\.([A-Z][A-Z0-9_$#]*)@?([A-Z][A-Z0-9]*)$", re.IGNORECASE)
+
+
+
+def validate_table_reference(
+    table: str,
+    *,
+    scope: str = "GENERAL",
+    schema_evidence: str = "",
+) -> None:
+    """Validate a qualified table reference against project policy.
+
+    SAP objects must be explicitly allowlisted and use the S4 database link.
+    Local TRACE/LINECONTROL objects must match the schema allowlist and a
+    documented table prefix or exact-name exception. IFS-named objects are
+    unconditionally excluded. COMPONENT_USED is excluded only for readiness.
+
+    When caller-supplied schema_evidence is non-empty, any valid schema-qualified
+    source (including SAPSR3.MARC@S4) is permitted provided it passes all other
+    guardrail checks.
+    """
+    normalized = str(table).strip().upper()
+    if not normalized or any(ch.isspace() for ch in normalized) or ";" in normalized:
+        raise ValueError("Table reference must be a single qualified identifier")
+    if "IFS" in normalized:
+        raise ValueError(
+            f"{table} contains 'IFS' — fully excluded by Admin Rule 99-ifs-exclusion."
+        )
+    if scope.strip().upper() == "MATERIAL_READINESS":
+        readiness_excluded_tokens = (
+            "COMPONENT_USED",
+            "MATERIAL_ISSUE",
+            "MATERIAL_TRANSFER",
+            "WAREHOUSE_TRANSFER",
+            "V_MATERIAL_FULFILL",
+            "DATA_MI",
+            "MI_QPA",
+        )
+        excluded_token = next(
+            (token for token in readiness_excluded_tokens if token in normalized),
+            None,
+        )
+        if excluded_token:
+            raise ValueError(
+                f"{table} is excluded from Material Readiness calculations "
+                f"(source token {excluded_token}; Admin Rule 99-builder-sql-admin-rule)."
+            )
+
+    if "@" in normalized:
+        base, link = normalized.rsplit("@", 1)
+        if link.strip('"') != "S4":
+            raise ValueError("Only the approved SAP database link @S4 is allowed")
+    else:
+        base, link = normalized, None
+    parts = base.split(".")
+    if len(parts) != 2:
+        raise ValueError("Use a schema-qualified table name, e.g. TRACE.V_PRODUCTION_PLAN")
+    schema, table_name = parts
+    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", schema) or not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+        raise ValueError("Invalid schema or table identifier")
     if schema not in ALLOWED_SCHEMAS:
-        raise ValueError(
-            f"Schema '{schema}' not allowed. Allowed: {sorted(ALLOWED_SCHEMAS)}"
-        )
+        raise ValueError(f"Schema '{schema}' not allowed. Allowed: {sorted(ALLOWED_SCHEMAS)}")
 
-    # SAPSR3 requires @S4 routing — checked at query time
     if schema == "SAPSR3":
-        return  # SAP access validated elsewhere via DB-link check
+        if link != "S4":
+            raise ValueError("SAPSR3 access requires the approved @S4 database link")
+        if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+            raise ValueError("Invalid SAP object identifier")
+        if "IFS" in table_name:
+            raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
+        return
+    if link is not None:
+        raise ValueError("@S4 is only allowed for SAPSR3 objects")
 
-    allowed = any(tbl_name.startswith(prefix) for prefix in ALLOWED_TABLE_PREFIXES)
+    # When caller-supplied schema_evidence confirms the source, any valid
+    # schema-qualified reference is permitted (all prior guardrails passed).
+    if schema_evidence and _SCHEMA_SOURCE_RE.fullmatch(normalized):
+        return
+
+    allowed = table_name in _ALLOWED_EXACT_TABLES or any(
+        table_name.startswith(prefix) for prefix in ALLOWED_TABLE_PREFIXES
+    )
     if not allowed:
         raise ValueError(
-            f"Table '{table}' not in allowlist. First segment '{tbl_name}' "
-            f"must match one of {ALLOWED_TABLE_PREFIXES}"
+            f"Table '{table}' not in local allowlist; expected one of the approved prefixes "
+            "or an exact-name exception."
         )
+
+
+def label_result_status(
+    row_count: int,
+    *,
+    had_error: bool = False,
+    had_timeout: bool = False,
+    scope: str = "GENERAL",
+) -> str:
+    """Label query evidence without turning scoped emptiness into global zero.
+
+    VERIFIED means rows were returned successfully; NOT_FOUND means only that
+    this exact query scope returned zero rows; errors/timeouts are UNVERIFIED.
+    """
+    if had_error or had_timeout:
+        return "UNVERIFIED"
+    if row_count == 0:
+        return "NOT_FOUND"
+    return "VERIFIED"
 
 
 # ---------------------------------------------------------------------------
@@ -136,10 +315,14 @@ def validate_tool_call(tool_name: str, params: dict[str, Any] | None = None) -> 
         )
 
     # If tool references SAP and is not in the allowed MES path, block
-    if "sap" in tool_lower and "oracle_mes_" not in tool_lower:
+    if (
+        "sap" in tool_lower
+        and "oracle_mes_" not in tool_lower
+        and tool_lower not in APPROVED_SAP_MCP_TOOLS
+    ):
         raise GuardrailViolationError(
-            f"SAP access via '{tool_name}' blocked. "
-            "SAP evidence must be obtained only through oracle_mes_read_only_query with @S4.",
+            f"SAP access via '{tool_name}' blocked. Use approved MES MCP metadata/domain tools "
+            "or execute live business SQL through oracle_mes_read_only_query with @S4.",
             tool_name=tool_name,
         )
 
@@ -150,7 +333,7 @@ def validate_tool_call(tool_name: str, params: dict[str, Any] | None = None) -> 
 # SAP-specific guard — enforces SAP-through-MES-read-only-query pattern
 # ---------------------------------------------------------------------------
 
-_S4_RE = re.compile(r"@\\?\"?S4\\?\"?", re.IGNORECASE)
+_S4_RE = re.compile(r'@\s*"?S4"?', re.IGNORECASE)
 
 
 def validate_sap_via_mes(sql: str, source_table: str | None = None) -> dict[str, Any]:

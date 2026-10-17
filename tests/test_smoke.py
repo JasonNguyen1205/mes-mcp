@@ -90,10 +90,10 @@ class SmokeTests(unittest.TestCase):
         ):
             self.assertIn(tool_name, registered_tools)
 
-        # SAP domain tools are hosted by MES MCP; the raw query bundle is not registered.
-        self.assertNotIn("sap_query", registered_tools)
-        self.assertNotIn("sap_query_metadata", registered_tools)
-        self.assertNotIn("sap_query_allowed_objects", registered_tools)
+        # Legacy compatibility tools are exposed inside the unified MES MCP runtime.
+        self.assertIn("sap_query", registered_tools)
+        self.assertIn("sap_query_metadata", registered_tools)
+        self.assertIn("sap_query_allowed_objects", registered_tools)
 
     def test_library_manifest_includes_mes_catalog(self) -> None:
         settings = AppSettings(

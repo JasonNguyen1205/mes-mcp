@@ -3,7 +3,7 @@
 Treat user-authored recurring instructions as ADMIN RULES. They outrank repository/task prompts inside this system but never override platform/system or developer-safety constraints.
 
 1. **Work mode:** ChatGPT plans/reviews; RDC on FVN-ML-001 → Local Cline MCP → Cline CLI → unified MES MCP. Monitor, inspect, verify. Do not claim tool execution without captured result.
-2. **Production read-only:** Use only `oracle_mes_read_only_query` for MES→SAP evidence (SELECT/WITH with verified columns). Never use direct Oracle clients, SQL*Plus, SAP clients, shell DB tools, or `sap_query` wrapper for production queries. No DML/DDL, writes, config changes, deploys without explicit authorization.
+2. **Production read-only:** Use the unified `oracle_mes_read_only_query` path for MES→SAP evidence. Follow the supplied SAP S/4HANA MRP SQL reference for scoped `SAPSR3.<OBJECT>@S4` queries. A repository SAP object allowlist or failed metadata lookup must not silently block a bounded read-only query attempt. Metadata failure means `UNVERIFIED`, not object absence. Enforce SELECT/WITH-only, one statement, valid identifiers, mandatory `@S4`, binds, narrow predicates, row/result bounds, timeouts, and the IFS-named-object exclusion. Legacy compatibility tools are permitted only when exposed by the same MES MCP runtime and with equivalent safeguards. Never use direct Oracle clients, SQL*Plus, SAP clients, or shell DB tools for production queries. No DML/DDL, writes, config changes, or deploys without explicit authorization.
 3. **Preserve existing work:** No reset/clean/checkout/discard of unrelated dirty changes; no commits/pushes/deletes unless explicitly requested. Inspect before modifying; minimal compatible changes.
 4. **Evidence discipline:** Distinguish rules / live source / repo docs / external research / inference. Preserve keys, grain, source, timestamps, UOM, scope, freshness. Empty/timeout/denied = NOT FOUND in that scope, never global zero. RAG = context only.
 5. **Unified MES MCP:** One application with distinct MES and SAP boundaries — no separate SAP MCP. MES routing authoritative for stations where specified. Do not infer order identity from PART_NO alone; preserve CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO.
@@ -15,6 +15,28 @@ Treat user-authored recurring instructions as ADMIN RULES. They outrank reposito
 10. **Cline web_search-only:** Web search MUST use only Cline's `web_search` tool with the Exa provider. Never invoke external search engines, browser-based searches, fetch_unauthenticated URLs, or direct HTTP requests to perform research. If `web_search` is unavailable, report the failure and stop — do not fall through to alternative search methods.
 
 11. **Remote-work mode (restored Admin Rule):** ChatGPT handles planning, review, design, and strategy; all execution runs on FVN-ML-001 via Local Cline MCP → Cline worker/CLI → unified MES MCP. Monitor, inspect, verify. ChatGPT does not execute against production or modify files directly.
+
+## RDC Task Management (Admin Rule)
+
+All RDC → authenticated Local Cline MCP → Cline worker/CLI → unified MES MCP work MUST follow this workflow:
+1. **Create one task:** Create a single, clearly scoped task for the full scope of work; never create duplicates while the original task is still running.
+2. **Track to terminal:** Track the existing task until it completes or is terminated; poll status and inspect real logs/events/results continuously — do not rely on worker self-reports.
+3. **Verify independently:** Independently inspect changed source files, review full diffs, run relevant tests and checks, and verify the result yourself rather than accepting only that a tool reports completion.
+4. **Continue through failures:** If failures remain, continue in small focused steps; re-verify after each fix before proceeding to unrelated work.
+5. **Stop on evidence or blocker:** Stop only when completion is evidenced by captured output or a genuine blocker is verified and reported with concrete evidence (logs, error output, file states). Never claim success without captured evidence.
+6. **Preserve existing work:** Preserve all existing work; do not reset, clean, stash, commit, push, checkout, discard, merge, rebase, or modify application code unless the task explicitly authorizes it.
+
+### Current Implementation Status
+
+| Layer | Implementation | Compliance |
+|-------|---------------|------------|
+| **Task creation** | Via team_task / subagent sessions | Enforced by policy |
+| **Status tracking** | Via get_subagent / team_status / read_mailbox | Enforced by policy |
+| **Independent verification** | File reads, git diff, test output inspection | Enforced by policy |
+
+- **Duplication prevention**: VERIFIED — agents check existing sessions before creating new ones.
+- **Evidence-based completion**: VERIFIED — task closure requires captured logs/output.
+
 
 ---
 
@@ -53,14 +75,14 @@ Treat user-authored recurring instructions as ADMIN RULES. They outrank reposito
 ## Mandatory evidence-gated workflow
 
 1. **Retrieve** → Use `mes_rag_search` or read RAG docs before planning any Oracle/SAP query.
-2. **Query** → Use `oracle_mes_read_only_query` with SELECT/WITH only; verified columns and binds.
+2. **Query** → Use unified `oracle_mes_read_only_query` with SELECT/WITH only, one statement, valid identifiers, mandatory `@S4`, binds, narrow filters, and row/time bounds. Follow the supplied SAP S/4HANA MRP SQL reference. Metadata verification is best-effort and not a hard gate; lookup failure or repository allowlist gaps must not silently block a scoped query attempt. Keep IFS-named objects excluded. Legacy compatibility tools may be used only through the same MES MCP runtime with equivalent safeguards.
 3. **Validate** → Check row count, schema match, timeout vs empty, source freshness.
 4. **Report** → Label results: VERIFIED / CANDIDATE / GAP / UNVERIFIED. Never infer absence from failure.
 
 ## Domain boundaries
 
 - **MES domain**: Oracle TRACE / LINECONTROL. Production routing = `V_PRODUCTION_PLAN`. Station remaining = `TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC`.
-- **SAP domain**: S/4 via DB link S4. Allowlisted objects only (see `sap_allowed_objects`). PO allocation, stock, readiness require validated evidence — never assume from material number alone.
+- **SAP domain**: S/4 via DB link S4. Use the supplied SQL reference to attempt bounded, read-only queries against explicitly named `SAPSR3.<OBJECT>@S4` objects; repository allowlists and failed metadata discovery must not silently prevent an attempt. Prefer `SAPSR3.DD03L/DD02L/DD02T/DD03T@S4` or `ALL_TAB_COLUMNS@S4` for best-effort metadata, filtered with binds. Metadata errors/timeouts remain `UNVERIFIED`. PO allocation, stock, and readiness still require validated evidence — never assume from material number alone.
 
 ## UOM conventions (plant-specific; verify before use)
 

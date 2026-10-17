@@ -273,7 +273,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
         def oracle_mes_inventory(owner: str, sample_limit: int = 3, max_objects: int = 500) -> dict:
             return schema_inventory(owner=owner, sample_limit=sample_limit, max_objects=max_objects)
 
-        @server.tool(name="oracle_mes_schema", description="Discover metadata in TRACE, LINECONTROL and SAPSR3@S4. SAP objects are read via database link S4.")
+        @server.tool(name="oracle_mes_schema", description="Discover local TRACE/LINECONTROL metadata and named SAPSR3 metadata candidates through @S4. SAP metadata access is allowlisted and does not grant business-row query access; empty/error results are inconclusive.")
         def oracle_mes_schema(owner: str | None = None, table_name: str | None = None) -> dict:
             if table_name:
                 schema = (owner or "TRACE").upper()
@@ -309,11 +309,11 @@ def build_oracle_mes_bundle() -> ToolBundle:
         def oracle_mes_connection_status() -> dict:
             return connection_status()
 
-        @server.tool(name="oracle_mes_db_link_status", description="Verify SELECT connectivity through database link S4.")
+        @server.tool(name="oracle_mes_db_link_status", description="Run a bounded read-only connectivity probe through database link S4. Status is query-scoped; failure does not prove permanent outage.")
         def oracle_mes_db_link_status() -> dict:
             return database_link_status()
 
-        @server.tool(name="oracle_mes_read_only_query", description="Execute a bounded read-only SELECT or WITH query through the MES Oracle pool. Supports bind variables and database-link queries such as SELECT * FROM dual@S4.")
+        @server.tool(name="oracle_mes_read_only_query", description="Execute one bounded read-only SELECT/WITH through the unified MES Oracle pool with bind variables. SAPSR3 business-row sources must be schema-qualified, use @S4, and be in the explicit SAP business-query allowlist. Reference-only SAP objects are metadata-discovery-only; only approved dictionary/probe sources may otherwise use @S4. No DDL/DML, direct Oracle bypass, or production writes.")
         def oracle_mes_read_only_query(
             sql: str,
             binds: dict | None = None,
@@ -459,7 +459,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
             )
             return result
 
-        @server.tool(name="oracle_mes_so_station_throughput", description="Legacy station throughput helper only; it is not the authoritative remaining-quantity procedure. Prefer oracle_mes_so_station_remaining, which executes TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC. station: BB, MI, SMD, OTHER. Does not report current stuck WIP.")
+        @server.tool(name="oracle_mes_so_station_throughput", description="Returns UNVERIFIED until an approved non-excluded production-plan source and SO-to-production-order bridge are verified. Does not query prohibited legacy planning objects or report current stuck WIP.")
         def oracle_mes_so_station_throughput(order_no: str, station: str) -> dict:
             return so_station_throughput(order_no=order_no, station=station)
 

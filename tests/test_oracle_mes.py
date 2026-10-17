@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mes_mcp.connectors.oracle_mes import OraclePoolConfig, _schema, _table
+from mes_mcp.connectors.oracle_mes import OraclePoolConfig, _schema, _table, database_link_status
 
 
 class OracleMesScopeTests(unittest.TestCase):
@@ -33,6 +33,20 @@ class OracleMesScopeTests(unittest.TestCase):
     def test_rejects_identifier_injection(self) -> None:
         with self.assertRaises(ValueError):
             _table("SAPSR3", "AUFK@S4 WHERE 1=1")
+
+    def test_database_link_status_timestamps_success_and_failure(self) -> None:
+        from unittest.mock import patch
+
+        with patch("mes_mcp.connectors.oracle_mes._rows", return_value=[{"REACHABLE": 1}]):
+            success = database_link_status()
+        self.assertTrue(success["reachable"])
+        self.assertTrue(success["checked_at"].endswith("+00:00"))
+
+        with patch("mes_mcp.connectors.oracle_mes._rows", side_effect=RuntimeError("probe failed")):
+            failure = database_link_status()
+        self.assertFalse(failure["reachable"])
+        self.assertEqual(failure["error"], "RuntimeError")
+        self.assertTrue(failure["checked_at"].endswith("+00:00"))
 
 
     def test_pool_config_validates_bounds_and_hides_password_from_repr(self) -> None:

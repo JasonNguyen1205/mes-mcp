@@ -7,7 +7,7 @@
 
 ## The Rule
 
-> **Builder-generated SQL is permitted through authenticated Local Cline MCP for investigation, but live execution is exclusively through unified MES MCP `oracle_mes_read_only_query` using verified read-only SELECT/WITH queries. No bypass of authorization or production read-only boundaries.**
+> **Follow the supplied SAP S/4HANA MRP SQL reference for scoped read-only query attempts against `SAPSR3.<OBJECT>@S4`. A repository SAP object allowlist or failed metadata lookup must not silently block a bounded query attempt. Preserve valid identifier checks, mandatory `@S4`, single-statement `SELECT`/`WITH` only, binds, narrow predicates, row/result bounds, enforced timeouts, and the IFS-named-object exclusion. Metadata failure is `UNVERIFIED`, not proof of object absence. Use only the unified MES MCP execution path; no direct database-client bypass or production writes.**
 
 ## Scope
 
@@ -31,14 +31,14 @@ This Admin Rule applies to:
 
 ### Agent Behavior
 1. SQL Builder tools are authorized for syntax validation and query design only.
-2. Constructed queries MUST be validated against schema via `oracle_mes_schema` or equivalent before live execution.
-3. Live execution of ANY constructed query goes exclusively through `mes-mcp__oracle_mes_read_only_query`.
+2. Use schema metadata when available, but metadata lookup failure or an incomplete repository allowlist is not a hard gate for attempting a narrowly scoped query from the supplied reference. Record schema status as `UNVERIFIED` until live evidence returns; never infer object absence from metadata errors or timeouts.
+3. `mes-mcp__oracle_mes_read_only_query` is the unified execution path. Legacy compatibility tools may be invoked only when exposed by the same MES MCP runtime and must preserve the same protections. Do not let a repository business-object allowlist silently suppress a bounded, reference-driven query attempt; retain valid identifiers, mandatory `@S4`, binds, row/result limits, timeouts, and IFS exclusion.
 4. No agent may use direct database clients, Oracle SQL*Plus, SAP SE16/ADT, tnsping, or any non-MCP execution path for production data.
 
 ### Code Path Requirements
-- All read-only Oracle MES queries route through: `src/mes_mcp/tools/oracle_mes.py::oracle_mes_read_only_query`
-- All SAP evidence via DB link S4 routes through the same tool with verified object names in allowlisted set.
-- The `sap_object_columns` and `sap_allowed_objects` tools define which SAP objects are accessible.
+- The canonical unified path for read-only Oracle MES/SAP queries is `src/mes_mcp/tools/oracle_mes.py::oracle_mes_read_only_query`.
+- When exposed by the same MES MCP runtime, `sap_query`, `sap_query_metadata`, and `sap_query_allowed_objects` must retain the same read-only protections and cannot bypass the unified transport.
+- Prefer `SAPSR3.DD03L/DD02L/DD02T/DD03T@S4` with bound table-name filters and `ALL_TAB_COLUMNS@S4` filtered by bound owner and table name for best-effort metadata. Metadata discovery is not an authorization gate. If metadata is unavailable, label the schema `UNVERIFIED` and proceed only with a narrow, bounded query attempt from the supplied reference; do not claim objects or columns are verified until live results support that claim.
 
 ### Identifier Normalization for SO/AUFNR and HU (Admin Rule)
 
@@ -74,13 +74,15 @@ This rule documents the invariant; it does NOT claim that full synchronization i
 - The exclusion is an Admin Rule until the user changes it. No exception based on row count, JSON fields, or apparent completeness.
 - Material Readiness must rely on the approved evidence chain and current evidence gates; missing evidence remains UNVERIFIED.
 
-### MV_MATERIAL_ISSUED Sourcing Mandate (Admin Rule)
+### Material-Issue / Staging / Fulfillment Exclusion from Material Readiness (Current Admin Rule)
 
-**All Material Readiness calculations that require actual-issue quantities MUST source those values from `TRACE.MV_MATERIAL_ISSUED` (and `TRACE.MV_MATERIAL_ISSUE_SMT` for SMT scope only).** This is mandatory and non-negotiable.
+**For the current Material Readiness workflow, do not query, use, join, or promote `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, material-transfer/issue history, MES staging/fulfillment views, or MI sources as readiness evidence.** This current scope rule supersedes older research passages and prior implementation guidance that included those sources.
 
-- **Scope:** Material-issued / actual-issue quantity per order + component.
-- **Does NOT prove:** BOM requirements, production-order requirements, procurement allocation, plant stock/GR/IQC eligibility, staging completion, or readiness status. Missing independent gates remain UNVERIFIED.
-- **Genealogy/traceability:** Uses of `TRACE.COMPONENT_USED` outside Material Readiness are unchanged; the sourcing mandate applies to Material Readiness only.
+- Keep these sources out of Material Readiness calculations, reconciliation inputs, status inference, recommendations, and READY/SHORTAGE decisions.
+- SAP production-order demand (for example, schema-verified `SAPSR3.RESB@S4`) and candidate procurement evidence may be investigated separately through the unified MES MCP read-only path. A material-number match alone does not prove allocation to the order.
+- Missing stock, goods-receipt/reversal, quality-inspection/usage-decision, UOM, and need-date evidence remains UNVERIFIED; never infer READY or SHORTAGE from incomplete evidence.
+- Historical notes describing these sources may be retained for audit/history, but must be labelled historical/excluded and must not be surfaced as current Material Readiness instructions.
+- `TRACE.COMPONENT_USED` remains excluded from Material Readiness under its separate rule; genealogy/traceability uses outside readiness are unchanged.
 
 ### IFS-Named Object Exclusion (Admin Rule — Supersedes Prior IFS Allowances)
 
@@ -93,10 +95,11 @@ No agent may discover, query, join, sample, use as evidence, or base a business 
 ### Blocking Conditions
 
 No agent may proceed with live SQL execution against production when:
-- The MCP connection is down or unverified.
-- Schema lookup fails for target table/view.
-- The allowlisted SAP object list is exhausted or unknown.
-- Required evidence chain has critical gaps (cannot verify grain, keys, or UOM).
+- The unified MES MCP transport is down or cannot be authenticated; record the blocker and do not use direct Oracle/SQL*Plus or another bypass.
+- The proposed query violates read-only, single-statement, valid-identifier, mandatory `@S4`, IFS-exclusion, bind, scope, row-bound, or timeout requirements.
+- The intended conclusion depends on critical evidence gaps in grain, keys, UOM, or status.
+
+A failed metadata lookup or exhausted repository object list is not, by itself, a blocker to attempting a scoped read-only query through unified MES MCP. Record metadata status as `UNVERIFIED`; never infer object absence from lookup failure.
 
 ### Enforcement
 
@@ -110,3 +113,12 @@ No agent may proceed with live SQL execution against production when:
 ## RAG ↔ Cline Embedded-Vector Synchronization Invariant (Admin Rule)
 
 RAG must always be synchronized with embedded vector memory in Cline. See `00-core.md` core principles and the full invariant documented in AGENTS.md under "RAG ↔ Embedded Vector Memory Synchronization (Admin Rule)". This invariant remains binding; its current status is SYNC_MISSING per the implementation gate table.
+
+### OEE Database Order-Key Exclusion (Admin Rule — 2026-10-17)
+
+**Do not use `RELEASE_NO` or `SEQUENCE_NO` values sourced from the OEE database.** This exclusion overrides any general instruction to preserve composite order identity when those values originate in OEE.
+
+- Do not select, filter, join, group, rank, correlate, or infer order identity/readiness using OEE-sourced `RELEASE_NO` or `SEQUENCE_NO`. Do not use them as fallback keys when another source is missing or ambiguous.
+- Build and verify order identity only from approved, schema-verified MES/SAP sources and their validated relationships. Do not silently substitute OEE values for missing keys.
+- If the order cannot be uniquely resolved without OEE-sourced release/sequence values, report the identity/linkage as `UNVERIFIED` and state the evidence gap.
+- This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.

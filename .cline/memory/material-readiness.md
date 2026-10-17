@@ -1,4 +1,10 @@
-# Multi-Case Material Readiness Evidence — SO 1029957 / SO 1030893
+# Current Material Readiness Scope Override — 2026-10-17
+
+**Current Admin Rule:** Do not query or use material-issue projections, transfer/issue history, MES staging/fulfillment views, or MI sources as Material Readiness evidence. Older case notes below are historical audit records only; do not reuse their issue/staging-based patterns as current readiness rules. Continue to exclude all IFS-named objects and `TRACE.COMPONENT_USED`. Current readiness stays `UNVERIFIED` until approved SAP production-order demand, procurement allocation, eligible stock, GR/reversals, IQC usage decision, UOM and need-date evidence are verified through unified MES MCP.
+
+---
+
+# Historical Multi-Case Material Readiness Evidence — SO 1029957 / SO 1030893
 
 **Date captured:** 2026-10-14T18:26Z  
 **Status:** VERIFIED findings, UNVERIFIED overall readiness conclusion.
@@ -129,6 +135,135 @@ All 30 staging components show:
 
 ## Cycle 4 Addendum — 2026-10-15T04:30+0700 (MR-KDC-043)
 
+Cycle 5 appended below as separate section.
+
+---
+
+# Cycle 5 — 2026-10-15 Live Discovery (WRITER task)
+
+## Schema Verification (oracle_mes_schema results)
+
+### A) TRACE.V_PRODUCTION_PLAN
+- Owner: TRACE, Remote: false
+- Confirmed column set: ORDER_NO(VARCHAR2,48), PART_NO(VARCHAR2,100), REVISED_QTY_DUE(NUMBER), NEED_DATE(DATE/VARCHAR2), WERKS(NVARCHAR2, NOT NULL), AUFNR(NVARCHAR2, NOT NULL), PLANNED_QTY not present (use REVISED_QTY_DUE instead), ROUTE_NO does NOT exist (ORA-00904 — field absent). 45 total columns.
+
+### B) TRACE.MV_PURCHASE_ORDERS
+- Owner: TRACE, Remote: false
+- Confirmed column set: MATERIALNO(NVARCHAR2,80), QUANTITY(NUMBER,Precision13,Scale3), CONFIRMQUANTITY(NUMBER), WANTEDDATE(NVARCHAR2,16), PLANT(NVARCHAR2,8), UNIT(NVARCHAR2,6), NETPRICE(NUMBER), SUPPLIERNO, PURCHASENO, ITEM, DESCRIPTION. 21 total columns.
+
+### C) LINECONTROL.LINE_LAST_STATE
+- Owner: LINECONTROL, Remote: false
+- Confirmed column set: ORDER_NO(VARCHAR2,40), ORDER_NO_WIP(VARCHAR2,4000), PART_NO(VARCHAR2,100), REVISED_QTY_DUE(NUMBER), PRODUCED_QTY(NUMBER), STATE(VARCHAR2,45), LINE(NOT NULL VARCHAR2,50), FPY(NUMBER), QTY_STAFF, QTY_FP, QTY_PASS, QTY_FAIL, PPH_ACTUAL, PPH_TARGET, COLOR, LAST_UPDATE(TIMESTAMP). 20 total columns.
+
+## Live Data Results
+
+### Case A: ORDER_NO='1027474' — VERIFIED routing exists
+- V_PRODUCTION_PLAN: **6 rows** for PART_NO='20000712', REVISED_QTY_DUE=9600, NEED_DATE='2026-10-19T00:00:00', WERKS='6730', AUFNR='000001027474'
+- Routing ops: 10(Tampo Printing/Printing), 20(Laser marking/Final Assembly), 30(Final Assembly/Testing), 40(ATE/Final Assembly), 50(Packing/Final Assembly — note WORK_CENTER_DESCRIPTION differs from DEPARTMENT), 60(?line truncated but present)
+- PERCENT_DONE=15.63 across all ops, MATERIAL_STATE='NOT IN SAP', SO_ORDER_TYPE='MTS Production Order'
+- LINECONTROL: **1 row** — ORDER_NO_WIP=NULL (matched on ORDER_NO col), OPERATION_NO=50, PRODUCED_QTY=1523/9600, STATE='Productive', LINE='Assembly 7', FPY=99, COLOR='Green'
+- MV_PURCHASE_ORDERS for MATERIALNO='20000712': **0 rows** — no PO projection evidence for this part
+- SAP EKPO@S4: PO 4500002414/00010 exists via DB link but MATNR='000000000001800368' does NOT match PART_NO='20000712'. No confirmed allocation.
+
+### Case B: ORDER_NO='1029956' — NOT FOUND (no routing, no LINECONTROL)
+- V_PRODUCTION_PLAN: 0 rows for this ORDER_NO
+- LINECONTROL.LINE_LAST_STATE: 0 rows for ORDER_NO or ORDER_NO_WIP
+- Status: NOT FOUND in queried scope. Order has no active production state.
+
+### Case C: ORDER_NO='1027473' — NOT FOUND (same pattern as B)
+- V_PRODUCTION_PLAN: 0 rows for this ORDER_NO
+- LINECONTROL.LINE_LAST_STATE: 0 rows
+- Status: HOLDOUT identical to Case B — no differentiating evidence.
+
+## IFS Exclusion Check ✅ PASS
+No IFS-named objects appeared in any query result. Admin Rule `99-ifs-exclusion.md` confirmed upheld.
+
+## Evidence Gates for Material Readiness (Case A)
+| Gate | Result | Status |
+|------|--------|--------|
+| Routing evidence | 6 rows VERIFIED | PASS |
+| LINECONTROL WIP state | 1 row VERIFIED (1523/9600, Productive) | PASS |
+| MV_PURCHASE_ORDERS for part | 0 rows | UNVERIFIED — no procurement projection found |
+| SAP PO allocation for part | MATNR mismatch; no confirmed link | UNVERIFIED |
+| Overall readiness verdict | INSUFFICIENT EVIDENCE | BLOCKED by missing procurement evidence |
+
+## Sync Status
+- `.cline/memory/material-readiness.md`: APPEND attempted (this file)
+- `rag/sap/SAP_MATERIAL_READINESS.md`: APPEND pending below
+- `scripts/knowledge-sync/sync.py` / AnythingLLM: **BLOCKED** — directory does not exist. No sync infrastructure present in workspace.
+
+## Reusable Rules from Cycle 5
+1. **ROUTE_NO does NOT exist in V_PRODUCTION_PLAN** — use REVISED_QTY_DUE as planned qty proxy; no PLANNED_QTY column exists either. Field is PLANNED_QTY absent, not PLANNED_QTY=0.
+2. **LINECONTROL can match on ORDER_NO even when ORDER_NO_WIP is null** — WHERE clause should include both columns in OR logic.
+3. **PART_NO ≠ ORDER_IDENTITY reaffirmed** — Cases B and C share PART_NO scope with Case A but have zero production evidence; they are NOT the same order state.
+
+---
+
+
+Cycle 5 appended below as separate section.
+
+---
+
+# Cycle 5 — 2026-10-15 Live Discovery (WRITER task)
+
+## Schema Verification (oracle_mes_schema results)
+
+### A) TRACE.V_PRODUCTION_PLAN
+- Owner: TRACE, Remote: false
+- Confirmed column set: ORDER_NO(VARCHAR2,48), PART_NO(VARCHAR2,100), REVISED_QTY_DUE(NUMBER), NEED_DATE(DATE/VARCHAR2), WERKS(NVARCHAR2, NOT NULL), AUFNR(NVARCHAR2, NOT NULL), PLANNED_QTY not present (use REVISED_QTY_DUE instead), ROUTE_NO does NOT exist (ORA-00904 — field absent). 45 total columns.
+
+### B) TRACE.MV_PURCHASE_ORDERS
+- Owner: TRACE, Remote: false
+- Confirmed column set: MATERIALNO(NVARCHAR2,80), QUANTITY(NUMBER,Precision13,Scale3), CONFIRMQUANTITY(NUMBER), WANTEDDATE(NVARCHAR2,16), PLANT(NVARCHAR2,8), UNIT(NVARCHAR2,6), NETPRICE(NUMBER), SUPPLIERNO, PURCHASENO, ITEM, DESCRIPTION. 21 total columns.
+
+### C) LINECONTROL.LINE_LAST_STATE
+- Owner: LINECONTROL, Remote: false
+- Confirmed column set: ORDER_NO(VARCHAR2,40), ORDER_NO_WIP(VARCHAR2,4000), PART_NO(VARCHAR2,100), REVISED_QTY_DUE(NUMBER), PRODUCED_QTY(NUMBER), STATE(VARCHAR2,45), LINE(NOT NULL VARCHAR2,50), FPY(NUMBER), QTY_STAFF, QTY_FP, QTY_PASS, QTY_FAIL, PPH_ACTUAL, PPH_TARGET, COLOR, LAST_UPDATE(TIMESTAMP). 20 total columns.
+
+## Live Data Results
+
+### Case A: ORDER_NO='1027474' — VERIFIED routing exists
+- V_PRODUCTION_PLAN: **6 rows** for PART_NO='20000712', REVISED_QTY_DUE=9600, NEED_DATE='2026-10-19T00:00:00', WERKS='6730', AUFNR='000001027474'
+- Routing ops: 10(Tampo Printing/Printing), 20(Laser marking/Final Assembly), 30(Final Assembly/Testing), 40(ATE/Final Assembly), 50(Packing/Final Assembly — note WORK_CENTER_DESCRIPTION differs from DEPARTMENT), 60(?line truncated but present)
+- PERCENT_DONE=15.63 across all ops, MATERIAL_STATE='NOT IN SAP', SO_ORDER_TYPE='MTS Production Order'
+- LINECONTROL: **1 row** — ORDER_NO_WIP=NULL (matched on ORDER_NO col), OPERATION_NO=50, PRODUCED_QTY=1523/9600, STATE='Productive', LINE='Assembly 7', FPY=99, COLOR='Green'
+- MV_PURCHASE_ORDERS for MATERIALNO='20000712': **0 rows** — no PO projection evidence for this part
+- SAP EKPO@S4: PO 4500002414/00010 exists via DB link but MATNR='000000000001800368' does NOT match PART_NO='20000712'. No confirmed allocation.
+
+### Case B: ORDER_NO='1029956' — NOT FOUND (no routing, no LINECONTROL)
+- V_PRODUCTION_PLAN: 0 rows for this ORDER_NO
+- LINECONTROL.LINE_LAST_STATE: 0 rows for ORDER_NO or ORDER_NO_WIP
+- Status: NOT FOUND in queried scope. Order has no active production state.
+
+### Case C: ORDER_NO='1027473' — NOT FOUND (same pattern as B)
+- V_PRODUCTION_PLAN: 0 rows for this ORDER_NO
+- LINECONTROL.LINE_LAST_STATE: 0 rows
+- Status: HOLDOUT identical to Case B — no differentiating evidence.
+
+## IFS Exclusion Check ✅ PASS
+No IFS-named objects appeared in any query result. Admin Rule `99-ifs-exclusion.md` confirmed upheld.
+
+## Evidence Gates for Material Readiness (Case A)
+| Gate | Result | Status |
+|------|--------|--------|
+| Routing evidence | 6 rows VERIFIED | PASS |
+| LINECONTROL WIP state | 1 row VERIFIED (1523/9600, Productive) | PASS |
+| MV_PURCHASE_ORDERS for part | 0 rows | UNVERIFIED — no procurement projection found |
+| SAP PO allocation for part | MATNR mismatch; no confirmed link | UNVERIFIED |
+| Overall readiness verdict | INSUFFICIENT EVIDENCE | BLOCKED by missing procurement evidence |
+
+## Sync Status
+- `.cline/memory/material-readiness.md`: APPEND attempted (this file)
+- `rag/sap/SAP_MATERIAL_READINESS.md`: APPEND pending below
+- `scripts/knowledge-sync/sync.py` / AnythingLLM: **BLOCKED** — directory does not exist. No sync infrastructure present in workspace.
+
+## Reusable Rules from Cycle 5
+1. **ROUTE_NO does NOT exist in V_PRODUCTION_PLAN** — use REVISED_QTY_DUE as planned qty proxy; no PLANNED_QTY column exists either. Field is PLANNED_QTY absent, not PLANNED_QTY=0.
+2. **LINECONTROL can match on ORDER_NO even when ORDER_NO_WIP is null** — WHERE clause should include both columns in OR logic.
+3. **PART_NO ≠ ORDER_IDENTITY reaffirmed** — Cases B and C share PART_NO scope with Case A but have zero production evidence; they are NOT the same order state.
+
+---
+
 ### New live cases added:
 - **SO 1027474 (part 20007347):** VERIFIED routing (6 ops), LINECONTROL state (1 row), 16 components loaded via IFS_SHOP_MATERIAL_ALLOC. **IFS exclusion applied per Admin Rule `99-ifs-exclusion.md`** — components excluded from Material Readiness calculations.
 - **SO 1029956 (part 20007347):** Zero routing, zero LINECONTROL. Packing evidence: 1509 units, 18 boxes (FINISHED_GOOD_PS, last pack 2026-10-13). **Same PART_NO as SO 1027474 but zero production state.**
@@ -155,4 +290,103 @@ All 30 staging components show:
 - Phase 2: COMPLETE ✅
 - Phase 3 (RAG/memory/AnythingLLM): PARTIAL ⚠️ — memory update pending, sync not verified
 - Final Gate: NOT FULLY SYNCED 🚫
+
+---
+
+## Cycle 9 Addendum — Bounded Live Discovery (oracle_mes_read_only_query ONLY)
+
+**Date:** 2026-10-XX
+**Orders:** 1027474, 1029956
+
+### Verified Facts
+
+| Fact | Source | Evidence |
+|------|--------|----------|
+| MV_MATERIAL_ISSUED does not exist in TRACE | Schema lookup + direct query | ORA-00942 (x2), NOT in ALL_MVIEWS, NOT in inventory first 80 objects |
+| LINECONTROL.LINE_LAST_STATE exists for orders but no WIP | oracle_mes_read_only_query | count=0, cache hit (table verified, no matching rows) |
+| 1027474: 3,335 FINISHED_GOOD_PS rows, PART_NO=20000712, MAT_CONSUMED=0 | oracle_mes_read_only_query | VERIFIED live row count + group-by |
+| 1029956: 1,509 FINISHED_GOOD_PS rows, PART_NO=20007347, MAT_CONSUMED=0 | oracle_mes_read_only_query | VERIFIED live row count + group-by |
+| Both orders are post-production holdouts | Synthesis | Packed evidence + zero WIP + zero MAT_CONSUMED |
+
+### Corrections from Previous Cycles
+- **Schema corrections:** LINECONTROL.LINE_LAST_STATE uses `LINE` (not LINE_ID), `STATE` (not STATUS), `QTY_FP`/`PRODUCED_QTY` (not QTY_COMPLETED)
+- **FINISHED_GOOD_PS columns:** Use `MAT_CONSUMED` not `TOTAL_PACKED_QTY`; use `DATE_OF_PACKING` not `PACK_DATE`
+
+### Sync Status
+- ✅ `rag/sap/SAP_MATERIAL_READINESS.md` — Cycle 9 appended
+- ⚠️ This file — appended above
+- ❌ `scripts/knowledge-sync/sync.py` / AnythingLLM — no infrastructure present
+
+## 2026-10-15 — Cycle 9 correction / superseding evidence
+- The previous Cycle 9 source check used the misspelled object name `TRACE.MV_MATERIAL_ISSUED`; that failure does not establish absence of the canonical `TRACE.MV_MATERIAL_ISSUE`. The canonical view is schema-verified and has actual-issue evidence: 74 rows for SO 1027474 and 20 rows for SO 1029956, queried via unified MES MCP `oracle_mes_read_only_query` using verified columns COMPONENT_PART, QTY, LOT_BATCH, ORDER_NO, DATE_TRANSFER, HU, EXPIRED_DATE.
+- The earlier LINE_LAST_STATE query had an incorrect ORDER_NO_WIP target literal. The exact corrected CTE query above supersedes its result: 1 row found — ORDER_NO='1027474', ORDER_NO_WIP=NULL, LINE='Assembly 7', STATE='Productive', OPERATION_NO=50, LAST_UPDATE='2025-06-18T02:03:54.838000'. SO 1029956 had no matching row. A zero result for an order means no row matched the specified ORDER_NO/ORDER_NO_WIP equality predicates in this table only; it does not prove packing, completion, or no production. Lifecycle remains UNKNOWN unless independent packing/production evidence supports a stronger conclusion.
+- The earlier "post-production holdout" conclusion is superseded and must not be reused. The prior date placeholder is corrected to 2026-10-15.
+- No IFS-named source was queried. No AnythingLLM sync or semantic retrieval is claimed; existing documented integration scan found no supported synchronization mechanism.
+- This is a correction addendum; earlier content is preserved.
+
+
+## Cycle 10 Addendum — 2026-10-16
+
+### Live Case Findings (VERIFIED-LIVE)
+
+| Cycle | SO No. | Part No. | New Pattern | Key Evidence |
+|-------|--------|----------|-------------|--------------|
+| 10 | 1030893 | 01857917 | SMT_ISSUED_NO_WIP | MV_MATERIAL_ISSUE_SMT: 268 rows, qty=808,401; LINECONTROL: 0 rows; IFS_SHOP_MATERIAL_ALLOC: QTY_ISSUED=0 on all |
+| 10 | 1027590 | 20007413 | SMT_ISSUED_NO_WIP | MV_MATERIAL_ISSUE_SMT: 1,101 rows, qty=4,202,600; LINECONTROL: 0 rows; IFS_SHOP_MATERIAL_ALLOC: QTY_ISSUED=0 on ALL 287 rows |
+
+### New Rules Established (Cycle 10)
+- **Rule 10.1 SMT_ISSUED_NO_WIP:** Orders with SMT material issued (MV_MATERIAL_ISSUE_SMT > 0) but zero LINECONTROL state and zero prep-stage QTY_ISSUED — requires separate readiness investigation from PREP_STAGE stall pattern.
+- **Rule 10.2 MV_PRD_LAYOUT_STATUS Coverage:** Only covers assembly-line orders, not SMT-only orders. Cannot serve as universal staging check.
+- **Rule 10.3 Routing-PercDone Divergence:** PERCENT_DONE > 0 on routing but no LINECONTROL state — indicates planning vs tracking gap.
+
+### Schema Discoveries (Cycle 10)
+- **MV_MATERIAL_ISSUE_SMT:** VALID, hourly refresh, source=V_MATERIAL_ISSUED@DWH_PROD, filter=PRODUCTION_PLAN_SMT, 7 columns (COMPONENT_PART, QTY, LOT_BATCH, ORDER_NO, DATE_TRANSFER, HU, EXPIRED_DATE)
+- **LINECONTROL.MV_PRD_LAYOUT_STATUS:** 12 columns, LINE NOT NULL, covers assembly-line orders only, no SMT-only coverage
+- **LINECONTROL.LINE_LAST_STATE active:** 17 lines (9 Productive + 8 Stop), no SMT mapping
+
+### Coverage Matrix Update
+| Domain | Pre-Cycle-10 | Post-Cycle-10 |
+|--------|-------------|---------------|
+| MV_MATERIAL_ISSUE_SMT scope | GAP | VERIFIED (DWH_PROD, SMT-only) |
+| SMT_ISSUED_NO_WIP pattern | NOT IDENTIFIED | RULE 10.1 |
+| MV_PRD_LAYOUT_STATUS semantics | PARTIAL | VERIFIED (assembly-line scoped) |
+| Prep-stage readiness | PREP_STAGE stall | +SMT_ISSUED_NO_WIP |
+
+### Sync Status
+- ✅ RAG: `rag/sap/MATERIAL_READINESS_KNOWLEDGE_DISCOVERY_2026-10-15.md` appended
+- ⚠️ AnythingLLM MES Anything: no integration confirmed (persistent blocker)
+## Cycle 11 Addendum — 2026-10-17
+
+### Live Case Findings (VERIFIED-LIVE)
+
+| Gap | Finding | Evidence Grade |
+|-----|---------|----------------|
+| G1: SMT_ISSUED_NO_WIP generalization | 7 cases confirmed across 7 orders (up from 2 in Cycle 10): SO 1027590, 1027592, 1031326, 1031017, 1030556, 1030803, 1030893 | VERIFIED-LIVE (Rule 11.1) |
+| G2: Packing-without-Routing population | 3 cases confirmed: SO 1029956, 1027474, 1027459 + new variant PACKED_W_GENERAL_ISSUE_NO_ROUTING (Rule 11.2) | VERIFIED-LIVE |
+| G3: Routing-LineControl divergence | 1/11 LINECONTROL-active orders lack VPP routing (SO 1027459); resolve_so_routing tool inconsistency on SO 1027474 (Rules 11.3, 11.4) | VERIFIED-LIVE |
+| G4: MV_MATERIAL_ISSUE general gap | 0 rows for active order_no; MV_MATERIAL_ISSUE_SMT has 9,675 rows — SMT scope only (Rule 11.5) | VERIFIED-LIVE |
+
+### Schema Verifications (Cycle 11)
+- **TRACE.MV_MATERIAL_ISSUE_SMT:** 7 columns confirmed (COMPONENT_PART, QTY, LOT_BATCH, ORDER_NO, DATE_TRANSFER, HU, EXPIRED_DATE)
+- **LINECONTROL.LINE_LAST_STATE:** 18 columns confirmed; current active orders = 11
+- **LINECONTROL.MV_PRD_LAYOUT_STATUS:** 12 columns confirmed (ORDER_NO, PART_NO, LINE, REVISED_QTY_DUE, PRODUCED_QTY, POSITION, STATION_NAME, HAS_TOOLING, TOOL_TYPE_ID, EQUIPMENT_ID, HAS_MACHINE, MACHINE_TYPE_ID)
+- **TRACE.FINISHED_GOOD_PS:** 55.4M rows total, 54.6M with non-null ORDER_NO
+
+### Tool Limitations Documented
+- GROUP BY on large views (>9K rows): returns 0 rows — workaround via per-order binds required
+- resolve_so_routing: empty for SO 1027474 despite VPP containing that ORDER_NO — inconsistency documented
+- SAPSR3@S4 DB link: DOWN (DatabaseError) — no SAP queries possible
+
+### New Rules Established (Cycle 11)
+- **Rule 11.1 SMT_ISSUED_NO_WIP:** Robust across 7 independent orders — upgrade from CANDIDATE to HIGH confidence
+- **Rule 11.2 PACKED_W_GENERAL_ISSUE_NO_ROUTING:** New pattern variant (single case SO 1027459 — needs ≥2 more for rule status)
+- **Rule 11.3 Routing-Presence Divergence Indicator:** Single LINECONTROL-active orders without VPP routing
+- **Rule 11.4 resolve_so_routing Inconsistency:** Tool returns empty for ORDER_NOs found in V_PRODUCTION_PLAN
+- **Rule 11.5 MV_MATERIAL_ISSUE General Gap:** No active order-scoped rows — all material-issue evidence must use SMT scope
+
+### RAG Retrieval Verification
+- ✅ `rag/mes/MATERIAL_READINESS_KNOWLEDGE_DISCOVERY_2026-10-15.md` — verified retrievable (lexically indexed)
+- ⚠️ AnyLLM MES Anything: no integration confirmed (persistent blocker)
+
+## Cycle 11 Addendum — 2026-10-17
 
