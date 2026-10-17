@@ -20,6 +20,7 @@ from .models import (
     Intent,
     ResolvedEntities,
 )
+from .roles.production_order import ProductionOrderRole
 
 _ORDER_RE = re.compile(r"(?<!\d)(\d{6,12})(?!\d)")
 _PART_RE = re.compile(r"(?<!\d)(\d{8})(?!\d)")
@@ -149,6 +150,7 @@ class MESIntelligenceService:
         genealogy: Callable[..., dict[str, Any]] = resolve_so_genealogy,
         production_timeline: Callable[..., dict[str, Any]] = so_timeline,
         quality_wip_material: Callable[..., dict[str, Any]] = so_quality_wip_material,
+        production_order_role: ProductionOrderRole | None = None,
     ) -> None:
         self._find_orders = find_orders
         self._report = report
@@ -156,6 +158,7 @@ class MESIntelligenceService:
         self._genealogy = genealogy
         self._production_timeline = production_timeline
         self._quality_wip_material = quality_wip_material
+        self._production_order_role = production_order_role or ProductionOrderRole(report)
 
     def plan(self, request: IntelligenceRequest) -> tuple[Intent, ResolvedEntities, EvidencePlan, tuple[str, ...]]:
         intent = resolve_intent(request.question)
@@ -202,15 +205,8 @@ class MESIntelligenceService:
                     "TRACE.LINK_ORDER_PCB",
                 )
             elif intent == "order_report":
-                data = self._report(entities.order_no, entities.part_no)
-                provenance = (
-                    "TRACE.V_PPRODUCTION_PLAN",
-                    "TRACE.SHOP_ORDER_HISTORY",
-                    "TRACE.V_PRODUCTION_PLAN",
-                    "TRACE.LINK_ORDER_PCB",
-                    "TRACE.DATA_*",
-                    "TRACE.FINISHED_GOOD_PS",
-                )
+                data = self._production_order_role.invoke(entities.order_no, entities.part_no)
+                provenance = self._production_order_role.provenance
             elif intent == "routing":
                 data = self._routing(entities.order_no, entities.part_no or "")
                 provenance = ("TRACE.SHOP_ORDER_HISTORY", "TRACE.V_PRODUCTION_PLAN")
