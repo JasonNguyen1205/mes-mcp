@@ -2220,7 +2220,10 @@ def read_only_query(
 ) -> dict[str, Any]:
     """Execute a bounded read-only SELECT/WITH query through the MES Oracle pool."""
 
-    statement = _validate_read_only_sql(sql)
+    statement = _validate_read_only_sql(sql).rstrip()
+    # Normalize one optional SQL-client terminator before cache-keying/execution.
+    if statement.endswith(";"):
+        statement = statement[:-1].rstrip()
 
     # --- cache-aware get_or_compute (single-flight on miss) ---
     def _compute(s: str, b: dict[str, Any] | None, l: int, t: int) -> list[dict[str, Any]]:

@@ -2,7 +2,7 @@
 
 Enforces safety boundaries:
 - Blocks standalone SAP MCP and legacy aliases that bypass the unified MES runtime
-- Allows legacy SAP query compatibility tools hosted inside unified MES MCP
+- Blocks SAP-specific tool namespaces; SAP live reads use oracle_mes_read_only_query
 - Enforces read-only SQL, approved @S4 link, and SAP object allowlist
 - Maintains a denylist of forbidden tool names and an allowlist pattern for schemas
 """
@@ -23,26 +23,9 @@ FORBIDDEN_TOOL_NAMES: frozenset[str] = frozenset((
     "oracle_mes_sap_query",     # legacy alias that bypasses the unified MES runtime
 ))
 
-# Approved domain/metadata tools hosted by the unified MES MCP. These are not
-# arbitrary SQL execution tools; SAP business SQL still executes through the
-# bounded oracle_mes_read_only_query path.
-APPROVED_SAP_MCP_TOOLS: frozenset[str] = frozenset({
-    "sap_knowledge_search",
-    "sap_link_health",
-    "sap_connection_status",
-    "sap_object_inventory",
-    "sap_object_columns",
-    "sap_custom_po_source_metadata",
-    "sap_allowed_objects",
-    "sap_order_component_requirements",
-    "sap_material_procurement_evidence",
-    "sap_material_readiness_evidence",
-    "sap_order_material_staging_readiness",
-    "sap_query",                # legacy query compatibility tool, read-only + SAP allowlist
-    "sap_query_metadata",       # legacy metadata compatibility tool, metadata-only
-    "sap_query_allowed_objects",  # listing-only compatibility helper
-})
-
+# No SAP-specific MCP tool namespace is exposed. SAP live reads must use
+# oracle_mes_read_only_query with an approved @S4 SELECT/WITH statement.
+APPROVED_SAP_MCP_TOOLS: frozenset[str] = frozenset()
 
 # ---------------------------------------------------------------------------
 # Allowed schemas and tables
@@ -321,7 +304,7 @@ def validate_tool_call(tool_name: str, params: dict[str, Any] | None = None) -> 
         and tool_lower not in APPROVED_SAP_MCP_TOOLS
     ):
         raise GuardrailViolationError(
-            f"SAP access via '{tool_name}' blocked. Use approved MES MCP metadata/domain tools "
+            f"SAP access via '{tool_name}' blocked. Use oracle_mes_read_only_query "
             "or execute live business SQL through oracle_mes_read_only_query with @S4.",
             tool_name=tool_name,
         )

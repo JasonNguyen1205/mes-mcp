@@ -170,10 +170,9 @@ def test_validate_read_only_sql_rejects_multiple_statements_and_dynamic_sql():
         validate_read_only_sql("SELECT * FROM dual FOR UPDATE")
 
 
-def test_validate_tool_call_allows_approved_sap_domain_and_legacy_compatibility_tools():
-    from mes_mcp.guardrails import validate_tool_call
-    assert validate_tool_call("sap_object_columns") == "sap_object_columns"
-    assert validate_tool_call("sap_material_readiness_evidence") == "sap_material_readiness_evidence"
-    assert validate_tool_call("sap_query") == "sap_query"
-    assert validate_tool_call("sap_query_metadata") == "sap_query_metadata"
-    assert validate_tool_call("sap_query_allowed_objects") == "sap_query_allowed_objects"
+def test_validate_tool_call_blocks_sap_tool_namespaces():
+    from mes_mcp.guardrails import GuardrailViolationError, validate_tool_call
+    for tool_name in ("sap_object_columns", "sap_material_readiness_evidence", "sap_query", "sap_query_metadata"):
+        with pytest.raises(GuardrailViolationError):
+            validate_tool_call(tool_name)
+    assert validate_tool_call("oracle_mes_read_only_query") == "oracle_mes_read_only_query"
