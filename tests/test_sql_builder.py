@@ -28,6 +28,8 @@ def build(**overrides):
 def test_builds_select_with_separate_binds_and_pagination():
     result = build()
     assert result["ok"] is True
+    assert any("excluded from Material Readiness evidence" in warning for warning in result["warnings"])
+    assert any("remains UNVERIFIED" in warning for warning in result["warnings"])
     assert result["sql"].startswith("SELECT ORDER_NO, MATERIAL FROM TRACE.MV_MATERIAL_ISSUE")
     assert "ORDER_NO = :f_1" in result["sql"]
     assert ";" not in result["sql"]
@@ -100,6 +102,12 @@ def test_validate_table_reference_scope_aware_for_component_used():
         validate_table_reference("TRACE.IFS_PRODUCTION_PLAN")
 
 
+def test_sql_builder_enforces_material_readiness_source_exclusions():
+    result = build(scope="MATERIAL_READINESS")
+    assert result["ok"] is False
+    assert "excluded from Material Readiness" in result["errors"][0]["message"]
+
+
 def test_material_readiness_sources_are_excluded_by_scope():
     """Forbidden source families cannot be used as Material Readiness evidence."""
     for source in (
@@ -170,9 +178,10 @@ def test_validate_read_only_sql_rejects_multiple_statements_and_dynamic_sql():
         validate_read_only_sql("SELECT * FROM dual FOR UPDATE")
 
 
-def test_validate_tool_call_blocks_sap_tool_namespaces():
-    from mes_mcp.guardrails import GuardrailViolationError, validate_tool_call
-    for tool_name in ("sap_object_columns", "sap_material_readiness_evidence", "sap_query", "sap_query_metadata"):
-        with pytest.raises(GuardrailViolationError):
-            validate_tool_call(tool_name)
-    assert validate_tool_call("oracle_mes_read_only_query") == "oracle_mes_read_only_query"
+def test_validate_tool_call_allows_approved_sap_domain_and_legacy_compatibility_tools():
+    from mes_mcp.guardrails import validate_tool_call
+    assert validate_tool_call("sap_object_columns") == "sap_object_columns"
+    assert validate_tool_call("sap_material_readiness_evidence") == "sap_material_readiness_evidence"
+    assert validate_tool_call("sap_query") == "sap_query"
+    assert validate_tool_call("sap_query_metadata") == "sap_query_metadata"
+    assert validate_tool_call("sap_query_allowed_objects") == "sap_query_allowed_objects"

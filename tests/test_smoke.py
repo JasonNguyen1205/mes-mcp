@@ -76,11 +76,24 @@ class SmokeTests(unittest.TestCase):
             "oracle_mes_semantic_sample",
             "oracle_mes_semantic_overlap",
             "oracle_mes_semantic_column_candidates",
+            "sap_knowledge_search",
+            "sap_link_health",
+            "sap_connection_status",
+            "sap_object_inventory",
+            "sap_object_columns",
+            "sap_custom_po_source_metadata",
+            "sap_allowed_objects",
+            "sap_order_component_requirements",
+            "sap_material_procurement_evidence",
+            "sap_material_readiness_evidence",
+            "sap_order_material_staging_readiness",
         ):
             self.assertIn(tool_name, registered_tools)
 
-        self.assertIn("oracle_mes_read_only_query", registered_tools)
-        self.assertFalse(any(name.startswith("sap_") for name in registered_tools))
+        # Legacy compatibility tools are exposed inside the unified MES MCP runtime.
+        self.assertIn("sap_query", registered_tools)
+        self.assertIn("sap_query_metadata", registered_tools)
+        self.assertIn("sap_query_allowed_objects", registered_tools)
 
     def test_library_manifest_includes_mes_catalog(self) -> None:
         settings = AppSettings(

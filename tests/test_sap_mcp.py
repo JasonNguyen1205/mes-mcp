@@ -96,6 +96,14 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("SAP_SQL_QUERY_CORRECTIONS.md", sources)
         self.assertTrue(any("VBEP.EDATU" in item["text"] for item in result["results"]))
 
+    def test_user_provided_bom_stock_reference_is_searchable(self):
+        from mes_mcp.tools.sap import _sap_knowledge_search
+        result = _sap_knowledge_search("BOM phantom MAST STKO STAS STPO MARD stock", limit=20)
+        sources = {item["source"] for item in result["results"]}
+        self.assertIn("SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md", sources)
+        hit = next(item for item in result["results"] if item["source"] == "SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md")
+        self.assertIn("reference", hit["text"].lower())
+
     def test_rejects_unapproved_object(self):
         with self.assertRaises(ValueError):
             _identifier("USR02")
