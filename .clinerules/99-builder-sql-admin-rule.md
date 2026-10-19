@@ -40,17 +40,26 @@ This Admin Rule applies to:
 - When exposed by the same MES MCP runtime, `sap_query`, `sap_query_metadata`, and `sap_query_allowed_objects` must retain the same read-only protections and cannot bypass the unified transport.
 - Prefer `SAPSR3.DD03L/DD02L/DD02T/DD03T@S4` with bound table-name filters and `ALL_TAB_COLUMNS@S4` filtered by bound owner and table name for best-effort metadata. Metadata discovery is not an authorization gate. If metadata is unavailable, label the schema `UNVERIFIED` and proceed only with a narrow, bounded query attempt from the supplied reference; do not claim objects or columns are verified until live results support that claim.
 
+
+### Canonical SO/AUFNR Identity and Confirmed Production Dates (Admin Rule — 2026-10-18)
+
+**SO / MES `ORDER_NO` and SAP `AUFNR` identify the same production order. They are not separate business entities that require a bridge/mapping lookup.** Their representation may differ because SAP `AUFNR` is zero-padded (for example, `1027474` and `000001027474`). Normalize leading zeroes for comparison and format the identifier as required by the SAP query; preserve the original value and source for provenance. Do not require `TRACE.SAP_SHOP_ORDERS` or another bridge as a prerequisite for identity resolution, and do not report a missing bridge as an identity blocker. This does not waive independent evidence requirements for demand, plant, component allocation, stock, GR/reversals, QM, UOM, or need-date coverage.
+
+**Confirmed production-order dates come from `TRACE.MV_PP_ORDER`.** Use its confirmed date semantics: `GSTRP` = Basic Start Date, `GLTRP` = Basic Finish Date, `GSTRS` = Scheduled Start Date, and `GLTRS` = Scheduled Finish Date. Do not substitute dates from `TRACE.SAP_SHOP_ORDERS` or infer a date from another projection. If the requested order identifier is not supplied or the relevant `MV_PP_ORDER` row cannot be retrieved/verified, report that exact evidence gap; do not invent an identifier or date. A date confirmed in `MV_PP_ORDER` remains confirmed even if another source lacks separate SO metadata.
+
+**Conflict resolution:** this Admin Rule supersedes older repository notes that call SO/AUFNR distinct identities, demand a verified SO-to-AUFNR bridge, or say `MV_PP_ORDER` cannot identify the same production order because it lacks an SO bridge. Retain such text only as dated historical audit context and label it superseded.
+
 ### Identifier Normalization for SO/AUFNR and HU (Admin Rule)
 
 When correlating MES shop orders with SAP production orders, or comparing Handling Unit (HU) identifiers, normalize leading zeroes consistently before comparing identifiers. Oracle syntax is `LTRIM(identifier, '0')` (the second argument is a character set, not a count).
 
-- **MES SO / `ORDER_NO` ↔ SAP `AUFNR`:** use `LTRIM(TO_CHAR(ORDER_NO), '0') = LTRIM(TO_CHAR(AUFNR), '0')` when the stored formats may differ. If the MES value is already verified to be unpadded, comparing it to `LTRIM(TO_CHAR(AUFNR), '0')` is equivalent.
+- **MES SO / `ORDER_NO` and SAP `AUFNR`:** these are the same production-order identifier under this Admin Rule, not separate entities requiring a business bridge. Compare using `LTRIM(TO_CHAR(ORDER_NO), '0') = LTRIM(TO_CHAR(AUFNR), '0')` when formats may differ. For SAP queries, format the canonical numeric identifier as the 12-character zero-padded `AUFNR` when appropriate; preserve original values. Do not require `TRACE.SAP_SHOP_ORDERS` for identity resolution.
 - **HU ↔ HU:** apply the same normalization to both HU values, e.g. `LTRIM(TO_CHAR(HU_A), '0') = LTRIM(TO_CHAR(HU_B), '0')`, substituting the actual schema-verified column names.
 - Verify the actual columns and data types through MES MCP schema tools before executing live SQL. Do not assume every field named `HU` or `ORDER_NO` has the same representation across sources.
 - Preserve original identifiers in results and evidence; use normalized values for matching only. Do not rewrite stored production data.
 - Oracle treats an empty string as `NULL`; an all-zero identifier such as `'0000'` therefore normalizes to `NULL`. Handle nulls explicitly where needed and do not let null/empty identifiers match accidentally.
 - Avoid wrapping indexed columns in functions on large production tables when a verified, equivalent predicate on the input/bind value is sufficient. Confirm semantics first; never trade correctness for index usage.
-- This normalization is only a formatting rule. It does not establish order genealogy, HU ownership, contract/release/sequence identity, or a relationship between orders by itself.
+- For SO/`ORDER_NO` and SAP `AUFNR`, same-order identity is an explicit Admin Rule; normalization handles only their formatting difference. For HU identifiers, normalization alone does not establish genealogy or ownership. Do not use OEE-sourced `RELEASE_NO`/`SEQUENCE_NO`.
 
 ### Testing Requirements
 - Tests in `tests/test_read_only_query.py` validate bounded SELECT/WITH, bind variables, timeout, pagination.

@@ -23,6 +23,18 @@ class SapKnowledgeSearchTests(unittest.TestCase):
                 result = sap_knowledge_search(query, limit=20)
                 self.assertIn(expected, {item["source"] for item in result["results"]})
 
+    def test_admin_rule_is_prioritized_for_identity_and_date_queries(self):
+        result = sap_knowledge_search(
+            "SO ORDER_NO AUFNR leading zeros bridge identity GSTRP GLTRP GSTRS GLTRS",
+            limit=20,
+        )
+        self.assertTrue(result["results"])
+        self.assertEqual(result["results"][0]["source"], "mes/ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md")
+        self.assertIn("same production order", result["results"][0]["text"].lower())
+        admin_texts = [item["text"] for item in result["results"]
+                       if item["source"] == "mes/ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md"]
+        self.assertTrue(any("TRACE.MV_PP_ORDER" in text for text in admin_texts))
+
     def test_sap_search_rejects_invalid_limits(self):
         with self.assertRaises(ValueError):
             sap_knowledge_search("procurement", limit=0)

@@ -171,60 +171,52 @@ class SapMcpAllowlistTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             object_inventory(sorted(SAP_OBJECTS)[:11])
 
-    def test_component_requirements_uses_verified_shop_order_bridge_and_resb(self):
-        bridge = [{"ORDER_NO": "1027475", "AUFNR": "000001027475", "WERKS": "6730"}]
+    def test_component_requirements_uses_normalized_aufnr_and_mv_pp_order_dates_without_bridge(self):
+        date_row = {"AUFNR": "000001027475", "OBJNR": "OR000001027475",
+                    "GSTRP": "20261020", "GLTRP": "20261120",
+                    "GSTRS": "20261021", "GLTRS": "20261121"}
         resb = [{"AUFNR": "000001027475", "MATNR": "000000000020000712",
                  "COMP_PART_NO": "20000712", "REQUIRED_QTY": 38400,
                  "WITHDRAWN_QTY": 0, "OPEN_QTY": 38400, "UOM": "ST",
-                 "DELETION_FLAG": None}]
-        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=bridge) as local_rows, \
+                 "PLANT": "6730", "DELETION_FLAG": None}]
+        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[date_row]) as local_rows, \
              patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=resb) as sap_rows:
             result = order_component_requirements("1027475")
         self.assertEqual(local_rows.call_count, 1)
-        self.assertIn("TRACE.SAP_SHOP_ORDERS", local_rows.call_args.args[0])
+        self.assertIn("TRACE.MV_PP_ORDER", local_rows.call_args.args[0])
+        self.assertNotIn("TRACE.SAP_SHOP_ORDERS", local_rows.call_args.args[0])
         self.assertIn("SAPSR3.RESB@S4", sap_rows.call_args.args[0])
         self.assertEqual(sap_rows.call_args.args[1]["aufnr_0"], "000001027475")
         self.assertEqual(result["evidence_status"], "VERIFIED_LIVE_RESB_ROWS")
         self.assertEqual(result["rows"][0]["COMP_PART_NO"], "20000712")
         self.assertEqual(result["so_no"], "1027475")
-        self.assertEqual(result["mapped_production_order_count"], 1)
+        self.assertEqual(result["normalized_aufnr"], "000001027475")
+        self.assertEqual(result["identifier_resolution"], "VERIFIED_NORMALIZED_AUFNR")
+        self.assertEqual(result["production_order_dates"]["source"], "TRACE.MV_PP_ORDER")
+        self.assertEqual(result["production_order_dates"]["basic_start_date"], "20261020")
+        self.assertEqual(result["production_order_dates"]["basic_finish_date"], "20261120")
+        self.assertEqual(result["production_order_dates"]["scheduled_start_date"], "20261021")
+        self.assertEqual(result["production_order_dates"]["scheduled_finish_date"], "20261121")
         self.assertEqual(result["component_demand_summary"][0]["open_qty"], 38400)
 
-    def test_component_requirements_aggregates_multiple_production_orders_at_so_grain(self):
-        bridge = [
-            {"ORDER_NO": "MES-1", "AUFNR": "0001", "WERKS": "6730"},
-            {"ORDER_NO": "MES-1", "AUFNR": "0002", "WERKS": "6730"},
-        ]
-        resb = [
-            {"AUFNR": "0001", "COMP_PART_NO": "MAT-1", "PLANT": "6730", "REQUIRED_QTY": 10,
-             "WITHDRAWN_QTY": 2, "OPEN_QTY": 8, "UOM": "ST", "DELETION_FLAG": None},
-            {"AUFNR": "0002", "COMP_PART_NO": "MAT-1", "PLANT": "6730", "REQUIRED_QTY": 15,
-             "WITHDRAWN_QTY": 5, "OPEN_QTY": 10, "UOM": "ST", "DELETION_FLAG": None},
-            {"AUFNR": "0002", "COMP_PART_NO": "MAT-2", "PLANT": "6730", "REQUIRED_QTY": 2,
-             "WITHDRAWN_QTY": 0, "OPEN_QTY": 2, "UOM": "KG", "DELETION_FLAG": None},
-        ]
-        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=bridge), \
-             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=resb) as sap_rows:
-            result = order_component_requirements("MES-1")
-        self.assertIn("AUFNR IN", sap_rows.call_args.args[0])
-        self.assertEqual(sap_rows.call_args.args[1]["aufnr_0"], "0001")
-        self.assertEqual(sap_rows.call_args.args[1]["aufnr_1"], "0002")
-        self.assertEqual(result["mapped_production_order_count"], 2)
-        mat1 = next(row for row in result["component_demand_summary"] if row["component_material"] == "MAT-1")
-        self.assertEqual(mat1["required_qty"], 25)
-        self.assertEqual(mat1["withdrawn_qty"], 7)
-        self.assertEqual(mat1["open_qty"], 18)
-        self.assertEqual(result["demand_totals_by_uom"], [
-            {"uom": "KG", "required_qty": 2.0, "withdrawn_qty": 0.0, "open_qty": 2.0},
-            {"uom": "ST", "required_qty": 25.0, "withdrawn_qty": 7.0, "open_qty": 18.0},
-        ])
-
-    def test_component_requirements_does_not_query_resb_without_bridge(self):
+    def test_component_requirements_does_not_require_bridge_row_for_demand(self):
         with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]) as sap_rows:
+            result = order_component_requirements("1027475")
+        sap_rows.assert_called_once()
+        self.assertEqual(sap_rows.call_args.args[1]["aufnr_0"], "000001027475")
+        self.assertEqual(result["evidence_status"], "VERIFIED_QUERY_NO_ROWS")
+        self.assertEqual(result["identifier_resolution"], "VERIFIED_NORMALIZED_AUFNR")
+        self.assertEqual(result["bridge_source"], None)
+
+    def test_component_requirements_rejects_non_numeric_identifier_without_bridge_fallback(self):
+        with patch("mes_mcp.connectors.sap_oracle._rows") as local_rows, \
              patch("mes_mcp.connectors.sap_oracle._sap_rows") as sap_rows:
             result = order_component_requirements("MES-1")
+        local_rows.assert_not_called()
         sap_rows.assert_not_called()
-        self.assertEqual(result["evidence_status"], "UNVERIFIED_SOURCE_EXCLUDED")
+        self.assertEqual(result["evidence_status"], "UNVERIFIED_IDENTIFIER_FORMAT")
+        self.assertEqual(result["identifier_resolution"], "UNVERIFIED_IDENTIFIER_FORMAT")
 
     def test_procurement_does_not_claim_eta_or_allocation(self):
         with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]):
@@ -248,8 +240,8 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("no PO-to-order allocation by material number alone", result["excluded_claims"])
 
     def test_readiness_uses_production_order_plant_when_caller_plant_mismatches(self):
-        demand = {"rows": [{"COMP_PART_NO": "MAT-1"}], "order_no": "MES-1",
-                  "bridge": {"WERKS": "6710", "AUFNR": "000001000001"}}
+        demand = {"rows": [{"COMP_PART_NO": "MAT-1", "PLANT": "6710"}], "order_no": "1020001",
+                  "sap_aufnrs": ["000001020001"], "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR"}
         with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=demand), \
              patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]) as rows, \
              patch("mes_mcp.connectors.sap_oracle.order_material_staging_readiness",
@@ -259,7 +251,7 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertEqual(po_call.args[1]["plant"], "6710")
         procurement = result["candidate_procurement"]
         self.assertEqual(procurement["plant"], "6710")
-        self.assertEqual(procurement["plant_resolution"], "SAP_SHOP_ORDERS.WERKS")
+        self.assertEqual(procurement["plant_resolution"], "SAPSR3.RESB.WERKS")
         self.assertEqual(procurement["requested_plant"], "6730")
         self.assertTrue(procurement["requested_plant_differs_from_order"])
 
@@ -276,8 +268,8 @@ class SapMcpAllowlistTests(unittest.TestCase):
         ]
         po_row = {"MATERIALNO": "000000000001825591", "PURCHASENO": "4500094400", "ITEM": "00010"}
         with patch("mes_mcp.connectors.sap_oracle.order_component_requirements",
-                   return_value={"rows": demand_rows, "order_no": "1029957",
-                          "bridge": {"WERKS": "6730", "AUFNR": "000001029957"}}), \
+                   return_value={"rows": [{**row, "PLANT": "6730"} for row in demand_rows], "order_no": "1029957",
+                          "sap_aufnrs": ["000001029957"], "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR"}), \
              patch("mes_mcp.connectors.sap_oracle._rows", return_value=[po_row]) as rows, \
              patch("mes_mcp.connectors.sap_oracle.order_material_staging_readiness",
                    return_value={"staging_status": "NOT_READY"}):
@@ -361,5 +353,236 @@ class SapRowsHelperTests(unittest.TestCase):
         query.assert_not_called()
 
 
+class MaterialReadinessWorkflowTests(unittest.TestCase):
+    def test_all_component_keys_over_100_are_searched_in_bounded_batches(self):
+        demand_rows = [{"COMP_PART_NO": f"MAT-{i:03d}", "REQUIRED_QTY": 1, "PLANT": "6730"} for i in range(101)]
+        demand = {
+            "rows": demand_rows, "evidence_status": "VERIFIED_LIVE_RESB_ROWS",
+            "truncated_or_limited": False, "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",
+            "sap_aufnrs": ["000001000001"], "mapped_production_order_count": 1,
+        }
+        with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=demand), \
+             patch("mes_mcp.connectors.sap_oracle._rows", side_effect=[[], []]) as rows:
+            result = material_readiness_evidence("100001")
+        po_calls = [call for call in rows.call_args_list if "TRACE.MV_PURCHASE_ORDERS" in call.args[0]]
+        self.assertEqual(len(po_calls), 2)
+        self.assertEqual([sum(1 for k in call.args[1] if k.startswith("material_")) for call in po_calls], [100, 1])
+        procurement = result["candidate_procurement"]
+        self.assertEqual(procurement["normalized_keys_searched"], 101)
+        self.assertEqual(procurement["truncated_material_count"], 0)
+        self.assertEqual(len(procurement["material_key_mapping"]), 101)
+        self.assertTrue(procurement["coverage_complete"])
+        self.assertEqual(result["overall_material_readiness"], "UNVERIFIED")
+
+    def test_normalized_identifier_is_used_directly_without_bridge_pagination(self):
+        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]) as local_rows, \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]) as sap_rows:
+            result = order_component_requirements("1027475", limit=200)
+        self.assertEqual(local_rows.call_count, 1)  # MV_PP_ORDER date lookup only
+        self.assertIn("TRACE.MV_PP_ORDER", local_rows.call_args.args[0])
+        self.assertNotIn("TRACE.SAP_SHOP_ORDERS", local_rows.call_args.args[0])
+        self.assertEqual(sap_rows.call_count, 1)
+        self.assertEqual(result["normalized_aufnr"], "000001027475")
+        self.assertFalse(result["bridge_truncated_or_limited"])
+        self.assertEqual(result["evidence_status"], "VERIFIED_QUERY_NO_ROWS")
+
+    def test_workflow_checklist_has_blockers_and_never_claims_ready(self):
+        demand = {
+            "rows": [{"COMP_PART_NO": "MAT-1"}], "evidence_status": "UNVERIFIED",
+            "truncated_or_limited": True, "bridge_truncated_or_limited": True,
+            "bridge_rows": [{"WERKS": "6730"}],
+        }
+        with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=demand), \
+             patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]):
+            result = material_readiness_evidence("MES-1")
+        checklist = result["workflow_checklist"]
+        self.assertEqual(checklist["status"], "UNVERIFIED")
+        self.assertTrue(checklist["blockers"])
+        self.assertTrue(checklist["next_actions"])
+        self.assertEqual(checklist["demand_coverage"], "UNVERIFIED")
+        self.assertEqual(checklist["bridge_coverage"], "UNVERIFIED")
+        self.assertEqual(result["overall_material_readiness"], "UNVERIFIED")
+
+
 if __name__ == "__main__":
     unittest.main()
+
+
+class SapMaterialStockToolTests(unittest.TestCase):
+    def test_material_stock_evidence_uses_bounded_mard_query(self):
+        from mes_mcp.connectors.sap_oracle import material_stock_evidence
+        with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{
+            "MANDT": "500", "MATNR": "000000000000123456", "WERKS": "6730",
+            "LGORT": "0001", "LABST": 12, "INSME": 3, "SPEME": 1,
+        }]) as rows:
+            result = material_stock_evidence("123456", "6730", "0001", limit=10)
+        sql, binds = rows.call_args.args[:2]
+        self.assertIn("FROM SAPSR3.MARD@S4", sql)
+        self.assertIn("LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", sql)
+        self.assertEqual(binds, {"mandt": "500", "matnr": "123456", "plant": "6730", "storage_location": "0001"})
+        self.assertEqual(rows.call_args.kwargs["limit"], 10)
+        self.assertEqual(rows.call_args.kwargs["timeout_ms"], 30000)
+        self.assertEqual(result["status"], "VERIFIED_ROWS")
+        self.assertIn("UOM", result["interpretation"])
+        self.assertTrue(result["read_only"])
+
+    def test_material_stock_evidence_reports_query_error_as_unverified(self):
+        from mes_mcp.connectors.sap_oracle import material_stock_evidence
+        with patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=RuntimeError("schema not verified")):
+            result = material_stock_evidence("123456", "6730")
+        self.assertEqual(result["status"], "UNVERIFIED")
+        self.assertEqual(result["error_type"], "RuntimeError")
+        self.assertEqual(result["rows"], [])
+
+    def test_material_stock_evidence_validates_scope_and_limit(self):
+        from mes_mcp.connectors.sap_oracle import material_stock_evidence
+        with self.assertRaises(ValueError):
+            material_stock_evidence("123456", "6730", limit=201)
+        with self.assertRaises(ValueError):
+            material_stock_evidence("123456", "6730; DROP TABLE X")
+
+
+class SapBomAssignmentToolTests(unittest.TestCase):
+    def test_bom_assignments_uses_bounded_mast_query(self):
+        from mes_mcp.connectors.sap_oracle import bom_assignments
+        with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{
+            "MANDT": "500", "MATNR": "000000000000123456", "WERKS": "6730",
+            "STLAN": "1", "STLNR": "00001234", "STLAL": "01",
+        }]) as rows:
+            result = bom_assignments("123456", "6730", "1", limit=10)
+        sql, binds = rows.call_args.args[:2]
+        self.assertIn("FROM SAPSR3.MAST@S4", sql)
+        self.assertIn("LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", sql)
+        self.assertEqual(binds, {"mandt": "500", "matnr": "123456", "plant": "6730", "bom_usage": "1"})
+        self.assertEqual(rows.call_args.kwargs["limit"], 10)
+        self.assertEqual(rows.call_args.kwargs["timeout_ms"], 30000)
+        self.assertEqual(result["status"], "VERIFIED_ROWS")
+        self.assertIn("does not verify", result["interpretation"])
+
+    def test_bom_assignments_reports_query_error_as_unverified(self):
+        from mes_mcp.connectors.sap_oracle import bom_assignments
+        with patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=RuntimeError("column unverified")):
+            result = bom_assignments("123456", "6730")
+        self.assertEqual(result["status"], "UNVERIFIED")
+        self.assertEqual(result["error_type"], "RuntimeError")
+        self.assertEqual(result["rows"], [])
+
+    def test_bom_assignments_validates_scope_and_limit(self):
+        from mes_mcp.connectors.sap_oracle import bom_assignments
+        with self.assertRaises(ValueError):
+            bom_assignments("123456", "6730", limit=201)
+        with self.assertRaises(ValueError):
+            bom_assignments("123456", "6730; DROP TABLE X")
+
+
+class SapReferenceVerificationToolTests(unittest.TestCase):
+    def test_reference_schema_check_reports_fields_and_expected_gaps(self):
+        from mes_mcp.connectors.sap_oracle import verify_sap_reference_schema
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", return_value=[
+            {"COLUMN_NAME": "MATNR", "COLUMN_ID": 1},
+            {"COLUMN_NAME": "WERKS", "COLUMN_ID": 2},
+        ]) as columns:
+            result = verify_sap_reference_schema(
+                objects=["MAST"], expected_fields={"MAST": ["MATNR", "WERKS", "STLNR"]}
+            )
+        columns.assert_called_once()
+        self.assertEqual(result["status"], "UNVERIFIED")
+        self.assertEqual(result["results"][0]["status"], "UNVERIFIED_FIELDS_MISSING")
+        self.assertEqual(result["results"][0]["missing_expected_fields"], ["STLNR"])
+
+    def test_reference_schema_check_keeps_metadata_errors_unverified(self):
+        from mes_mcp.connectors.sap_oracle import verify_sap_reference_schema
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", side_effect=RuntimeError("metadata timeout")):
+            result = verify_sap_reference_schema(objects=["STKO"])
+        self.assertEqual(result["status"], "UNVERIFIED")
+        self.assertEqual(result["results"][0]["status"], "UNVERIFIED_QUERY_ERROR")
+        self.assertNotIn("absence", result["results"][0].get("error_message", "").lower())
+
+    def test_material_document_evidence_verifies_schema_before_query(self):
+        from mes_mcp.connectors.sap_oracle import material_document_evidence
+        required = ["MANDT", "MATNR", "WERKS", "BUDAT", "MBLNR", "MJAHR", "ZEILE", "BWART", "SHKZG", "MENGE"]
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", return_value=[{"COLUMN_NAME": name} for name in required]), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{"MBLNR": "4900000001", "BWART": "101"}]) as rows:
+            result = material_document_evidence("123456", "6730", "2026-10-01", "2026-10-07", limit=10)
+        sql, binds = rows.call_args.args[:2]
+        self.assertIn("FROM SAPSR3.MATDOC@S4", sql)
+        self.assertIn("BUDAT >= :date_from", sql)
+        self.assertIn("BUDAT <= :date_to", sql)
+        self.assertEqual(binds["matnr"], "123456")
+        self.assertEqual(binds["plant"], "6730")
+        self.assertEqual(binds["date_from"], "20261001")
+        self.assertEqual(binds["date_to"], "20261007")
+        self.assertEqual(rows.call_args.kwargs["limit"], 10)
+        self.assertEqual(result["status"], "VERIFIED_ROWS")
+        self.assertIn("reversal", result["interpretation"].lower())
+
+    def test_material_document_evidence_does_not_query_if_schema_incomplete(self):
+        from mes_mcp.connectors.sap_oracle import material_document_evidence
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", return_value=[{"COLUMN_NAME": "MATNR"}]), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows") as rows:
+            result = material_document_evidence("123456", "6730", "2026-10-01", "2026-10-07")
+        rows.assert_not_called()
+        self.assertEqual(result["status"], "UNVERIFIED_SCHEMA")
+
+    def test_material_document_evidence_requires_narrow_valid_date_range(self):
+        from mes_mcp.connectors.sap_oracle import material_document_evidence
+        with self.assertRaises(ValueError):
+            material_document_evidence("123456", "6730", "2026-10-08", "2026-10-01")
+        with self.assertRaises(ValueError):
+            material_document_evidence("123456", "6730", "2026-10-01; DROP", "2026-10-07")
+
+    def test_order_shortage_evidence_check_never_claims_shortage(self):
+        from mes_mcp.connectors.sap_oracle import order_shortage_evidence_check
+        with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={
+            "evidence_status": "VERIFIED_LIVE_RESB_ROWS",
+            "rows": [{"COMP_PART_NO": "123456", "PLANT": "6730"}],
+        }), patch("mes_mcp.connectors.sap_oracle.material_stock_evidence", return_value={"status": "VERIFIED_ROWS", "rows": [{"LABST": 10}]}) as stock:
+            result = order_shortage_evidence_check("1027474", "6730", component_limit=5)
+        stock.assert_called_once_with("123456", "6730", limit=100)
+        self.assertEqual(result["status"], "EVIDENCE_COLLECTED_NOT_SHORTAGE_VERDICT")
+        self.assertIn("GR and reversal reconciliation", result["missing_gates"])
+        self.assertIn("not SAP CO24 or ATP", result["interpretation"])
+
+    def test_order_shortage_evidence_check_caps_component_scope(self):
+        from mes_mcp.connectors.sap_oracle import order_shortage_evidence_check
+        rows = [{"COMP_PART_NO": f"{i:06d}", "PLANT": "6730"} for i in range(1, 5)]
+        with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"evidence_status": "VERIFIED_LIVE_RESB_ROWS", "rows": rows}), \
+             patch("mes_mcp.connectors.sap_oracle.material_stock_evidence", return_value={"status": "UNVERIFIED", "rows": []}) as stock:
+            result = order_shortage_evidence_check("1027474", "6730", component_limit=2)
+        self.assertEqual(stock.call_count, 2)
+        self.assertTrue(result["component_scope_truncated"])
+        self.assertEqual(result["status"], "UNVERIFIED")
+
+
+class SapBomStructureEvidenceTests(unittest.TestCase):
+    def test_bom_structure_checks_schema_before_business_queries(self):
+        from mes_mcp.connectors.sap_oracle import bom_structure_evidence
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", side_effect=[
+            [{"COLUMN_NAME": name} for name in ["MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"]],
+            [{"COLUMN_NAME": name} for name in ["MANDT", "STLNR", "STLKN", "IDNRK", "MENGE", "MEINS", "POSTP", "LKENZ"]],
+        ]), patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
+            [{"MATNR": "123456", "WERKS": "6730", "STLNR": "00001234", "STLAL": "01", "STLAN": "1"}],
+            [{"STLNR": "00001234", "STLKN": "0010", "IDNRK": "000000000009876543", "MENGE": 2, "MEINS": "EA", "POSTP": "L", "LKENZ": ""}],
+        ]) as rows:
+            result = bom_structure_evidence("123456", "6730", "1", assignment_limit=5, item_limit_per_bom=10)
+        self.assertEqual(rows.call_count, 2)
+        self.assertIn("FROM SAPSR3.MAST@S4", rows.call_args_list[0].args[0])
+        self.assertIn("FROM SAPSR3.STPO@S4", rows.call_args_list[1].args[0])
+        self.assertEqual(result["status"], "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM")
+        self.assertEqual(result["bom_evidence"][0]["items_returned"], 1)
+        self.assertIn("not a validated BOM explosion", result["interpretation"])
+
+    def test_bom_structure_stops_if_schema_is_unverified(self):
+        from mes_mcp.connectors.sap_oracle import bom_structure_evidence
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", side_effect=RuntimeError("DDIC timeout")), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows") as rows:
+            result = bom_structure_evidence("123456", "6730")
+        rows.assert_not_called()
+        self.assertEqual(result["status"], "UNVERIFIED_SCHEMA")
+
+    def test_bom_structure_enforces_query_bounds(self):
+        from mes_mcp.connectors.sap_oracle import bom_structure_evidence
+        with self.assertRaises(ValueError):
+            bom_structure_evidence("123456", "6730", assignment_limit=21)
+        with self.assertRaises(ValueError):
+            bom_structure_evidence("123456", "6730", item_limit_per_bom=201)

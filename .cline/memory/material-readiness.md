@@ -1,4 +1,22 @@
+# Authoritative Admin Rule Update — SO/AUFNR Identity and MV_PP_ORDER Dates (2026-10-18)
+
+- **SO / MES `ORDER_NO` = SAP `AUFNR`: same production order, different formatting only.** SAP AUFNR may be zero-padded (e.g. `1027474` ↔ `000001027474`). Normalize leading zeroes for matching; format the value for the target query; retain the original identifier for provenance. Do not create or require a SO→AUFNR bridge, and do not use missing `TRACE.SAP_SHOP_ORDERS` rows as an identity blocker. Older notes that say to verify a bridge or keep the identities distinct are superseded by this Admin Rule.
+- **`TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones in this project.** `GSTRP` = Basic Start Date; `GLTRP` = Basic Finish Date; `GSTRS` = Scheduled Start Date; `GLTRS` = Scheduled Finish Date. Do not replace these confirmed dates with values from `TRACE.SAP_SHOP_ORDERS` or another unverified projection. If the requested order identifier is not supplied or the relevant MV row is absent/unverifiable, state exactly which evidence is missing; do not invent an identifier or date.
+- Identity normalization does not eliminate independent readiness evidence gates: demand rows, plant, component allocation, eligible stock, GR/reversal, QM usage decision, UOM and supply-by-need-date still require evidence. Preserve row/query limits and completeness markers.
+- Live MES/SAP data remains read-only through authenticated unified `oracle_mes_read_only_query`; no direct Oracle/SQL*Plus/SAP-client bypass. Preserve all worktree changes.
+
+---
+
 # Current Material Readiness Scope Override — 2026-10-17
+
+## Knowledge sync — SAP SD/PP/MM, BOM and stock reference (2026-10-17)
+- New source reference: `rag/sap/SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md`, derived from the user-uploaded 4-page PDF. It preserves proposed SD–PP–MM flow, ATP/CO24, BOM (MAST/STKO/STAS/STPO), stock buckets (MARD), MATDOC, movement types, and suggested agent/tool contracts.
+- Treat every claim from that PDF as `USER_PROVIDED_REFERENCE` until metadata and bounded live evidence verify it. Do not infer that SAPSR3 objects/fields are visible through `@S4`; metadata visibility does not authorize business-row access.
+- The proposed tools `tool_get_material_stock`, `tool_explode_bom_multilevel`, `tool_track_order_document_flow`, `tool_check_missing_parts_co24`, and `tool_get_s4_table_schema` are specifications to map against existing unified MES MCP capabilities, not permission to create duplicate tools.
+- Current readiness exclusions remain higher priority than historical case notes: exclude material-issue/transfer/staging/fulfillment/MI sources, IFS-named objects, and `TRACE.COMPONENT_USED`. OEE-sourced `RELEASE_NO`/`SEQUENCE_NO` must not be used for identity or readiness.
+- Current readiness remains `UNVERIFIED` until demand, order/component allocation, eligible stock, GR/reversals, QM usage decision, UOM and supply-by-need-date are verified. Do not use a material-number match or a PDF example as proof of allocation/readiness.
+- Agent-role proposals in the PDF are not evidence of deployed runtime agents. The repository currently has the P7 `MESIntelligenceService` / `mes_intelligence_report`; inventory code and tests before claiming additional agents exist.
+
 
 **Current Admin Rule:** Do not query or use material-issue projections, transfer/issue history, MES staging/fulfillment views, or MI sources as Material Readiness evidence. Older case notes below are historical audit records only; do not reuse their issue/staging-based patterns as current readiness rules. Continue to exclude all IFS-named objects and `TRACE.COMPONENT_USED`. Current readiness stays `UNVERIFIED` until approved SAP production-order demand, procurement allocation, eligible stock, GR/reversals, IQC usage decision, UOM and need-date evidence are verified through unified MES MCP.
 

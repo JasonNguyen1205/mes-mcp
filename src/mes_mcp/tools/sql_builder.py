@@ -35,7 +35,8 @@ def build_sql_query(
         "SQL generation and SQL execution are separate operations; execute only via oracle_mes_read_only_query.",
         "source must be a valid schema-qualified table/view from oracle_mes_schema.",
         "TRACE.COMPONENT_USED is excluded from Material Readiness calculations (Admin Rule 99-builder-sql-admin-rule).",
-        "MV_MATERIAL_ISSUE is the canonical general source; MV_MATERIAL_ISSUE_SMT is for SMT scope only.",
+        "Material-issue projections (MV_MATERIAL_ISSUE and MV_MATERIAL_ISSUE_SMT), transfer/issue history, MES staging/fulfillment, and MI sources are excluded from Material Readiness evidence; source scope is enforced by validate_table_reference.",
+        "Material Readiness remains UNVERIFIED until approved demand, order/component allocation, eligible stock, GR/reversals, QM usage decision, UOM, and supply-by-need-date are verified.",
     ]
     try:
         if not isinstance(intent, str) or not intent.strip():
@@ -160,7 +161,7 @@ def build_sql_builder_bundle() -> ToolBundle:
         ToolDescriptor(
             name="sql_builder",
             namespace="sql_builder",
-            description="Build or validate a bounded read-only SQL statement using caller-supplied schema evidence. Never executes SQL.",
+            description="Build or validate bounded read-only SQL using schema evidence and source-scope guardrails. Material Readiness exclusions apply; never executes SQL.",
             tags=["sql", "builder", "read-only", "binds", "pagination", "mes"],
         ),
     )
@@ -168,7 +169,7 @@ def build_sql_builder_bundle() -> ToolBundle:
     def register(server: FastMCP, settings: AppSettings, library) -> None:
         @server.tool(
             name="sql_builder",
-            description="Build one bounded SELECT from any schema-qualified source. Supply columns and schema_evidence from oracle_mes_schema. This tool never executes SQL.",
+            description="Build one bounded SELECT from a schema-qualified source after oracle_mes_schema evidence. Enforces source-scope exclusions (including Material Readiness); never executes SQL. Execute only through the approved unified MES MCP read-only query tool.",
         )
         def sql_builder(
             intent: str,

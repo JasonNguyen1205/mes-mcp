@@ -6,6 +6,17 @@ version: 1
 
 # MES MCP — Evidence-Gated Read-Only Workflow
 
+## Canonical agent/tool map
+- Use `docs/MES_AGENT_MODULE_CATALOG.md` as the module-role catalog. It distinguishes the existing P7 runtime from logical agent roles proposed for incremental implementation; do not claim separate agents exist without code/test evidence.
+- For SAP SD–PP–MM, BOM and stock reference material, consult `rag/sap/SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md`. Treat its claims as user-provided reference, not live verification.
+- The proposed PDF tool names are not registered-tool guarantees. Map them to existing unified MES MCP semantic tools before adding anything.
+
+## Skill routing
+- Use `.cline/skills/sap/SKILL.md` and `.cline/skills/sap/SAP_SKILL_CATALOG.md` to route SAP domain questions to installed SAP skills and project RAG; these never authorize an alternate live-data path.
+- Use `.cline/skills/oracle/SKILL.md` for Oracle SQL/database concepts and `.cline/skills/oracle/ORACLE_SKILL_CATALOG.md` to locate all Oracle reference topics. The full Oracle library is under `.agents/skills/db/`.
+- Use `.cline/skills/material-readiness/SKILL.md` for readiness evidence gates. Use installed Cline agent/tool/MCP/testing skills when available for bounded execution, tool verification and regression tests.
+- Generic skill instructions never override MES MCP Admin Rules: live SAP/MES reads must use only `mes-mcp__oracle_mes_read_only_query`.
+
 ## Source boundaries
 - Curated RAG defines documented terminology, schema meaning, relationships, routing, station semantics, genealogy and reporting caveats.
 - Current facts, quantities, statuses, timestamps and deployed metadata must come from live unified MES MCP queries.
@@ -37,4 +48,4 @@ version: 1
 For every material claim, include status, RAG file/section, live MCP source/scope, key/grain, filters, timestamp, row count, pagination status, uncertainty and next validation. Empty results mean NOT FOUND IN THIS SCOPE. Candidate joins are not verified until live validation. FPY requires documented station-specific definition, grain, retest treatment and denominator; otherwise report raw indicators.
 
 ## MES/SAP boundary
-SAP is system of record for procurement and pre-release supply; MES owns shop-floor execution, staging, traceability and destination receipt. Keep MES `ORDER_NO` distinct from SAP `AUFNR`, bridging only through verified mapping. Material-number match alone does not prove order-component-to-PR/PO allocation. Demand, allocation, issue/withdrawal, transfer, GR, QM release, eligible stock and final MES receipt are separate states.
+SAP is system of record for procurement and pre-release supply; MES owns shop-floor execution, staging, traceability and destination receipt. Admin Rule: MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences (typically leading zeroes); normalize for comparison and do not require a bridge mapping. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones: `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish. Keep material-number matching distinct from proof of order-component-to-PR/PO allocation. Demand, allocation, eligible stock, GR/reversals, QM release, UOM and need-date coverage remain separate evidence gates.

@@ -1,3 +1,6 @@
+> **Admin Rule correction (2026-10-18):** Any conclusion in this historical artifact that MES SO/`ORDER_NO` and SAP `AUFNR` are distinct identities or require an identity bridge is superseded. They are the same production-order identifier with formatting differences. Historical claims about source-specific material-allocation `ORDER_NO` columns remain source/grain-specific and must not be generalized to SO/AUFNR identity. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones (`GSTRP`, `GLTRP`, `GSTRS`, `GLTRS`).
+>
+
 # SAP → MES Production Material Readiness Mining — 2026-10-03
 
 ## Objective and evidence policy

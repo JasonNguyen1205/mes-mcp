@@ -1,5 +1,14 @@
 # Current Material Readiness Source Exclusions — 2026-10-17
 
+## Current Admin Rule — SO/AUFNR identity and production dates (2026-10-18)
+
+- MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier; formatting may differ because SAP AUFNR is zero-padded. Normalize leading zeroes for comparison, preserve original values, and do not require a separate bridge or `TRACE.SAP_SHOP_ORDERS` lookup to establish identity.
+- `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones: `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish. Do not replace those dates with values from `TRACE.SAP_SHOP_ORDERS` or infer them from unverified projections.
+- Older identity/bridge analyses later in this file are retained as historical audit context only and are superseded wherever they contradict this Admin Rule. They do not authorize treating SO and AUFNR as separate identities. Distinguish this identity rule from other source-specific `ORDER_NO` fields (for example, material-allocation grain), which still require verified semantics.
+
+---
+
+
 **Current Admin Rule:** Do not query or use `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, transfer/issue history, MES staging/fulfillment views, or MI sources as Material Readiness evidence. Historical sections below are audit context only and must not be surfaced as current readiness instructions. Continue to exclude all IFS-named objects and `TRACE.COMPONENT_USED`. The current MCP readiness tool uses SAP production-order demand and candidate procurement only, and remains `UNVERIFIED` until order allocation, eligible stock, GR/reversals, IQC usage decision, UOM and supply-by-need-date are independently verified.
 
 ---

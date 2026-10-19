@@ -167,3 +167,16 @@ SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence
 
 ## Cross-domain Material Readiness learning
 - [../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific lesson that zero issue quantities and an empty local PO projection do not establish overall readiness.
+
+## MES Anything consolidated knowledge import (2026-10-18)
+
+Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available under `rag/mes-anything/`. Start with `rag/mes-anything/README.md` for source provenance, document scope, and precedence rules. The current `ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md` is authoritative for SO/ORDER_NO ↔ SAP AUFNR identity and the confirmed `TRACE.MV_PP_ORDER` date fields; older bridge-required conclusions are superseded. Imported historical samples are not current live production evidence.
+
+## Canonical production-order identity and date milestones (Admin Rule, 2026-10-18)
+
+- Source: `ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md`. MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identity after leading-zero normalization; a separate `TRACE.SAP_SHOP_ORDERS` bridge is not required.
+- Confirmed production-order dates: `TRACE.MV_PP_ORDER.GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish.
+- This Admin Rule supersedes older bridge-required identity notes. Demand, plant/allocation, stock, GR/reversals, QM, UOM and need-date coverage remain separate readiness evidence gates.
+
+## Supplementary SAP SD–PP–MM RAG and agent design (2026-10-18)
+- [SD_PP_MM_RAG_AGENTS_AND_TOOLS.md](../mes-anything/SD_PP_MM_RAG_AGENTS_AND_TOOLS.md): source-labeled design for three-layer SAP knowledge, hybrid dense/sparse retrieval, proposed specialist agents, stock/BOM/document-flow/CO24/schema tools, and an illustrative workflow. Proposed tools are not asserted to be registered runtime tools; example values are not live production evidence.

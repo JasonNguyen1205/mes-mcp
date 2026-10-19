@@ -35,7 +35,7 @@ ORDER BY GSTRP ASC, AUFNR ASC
 FETCH FIRST 100 ROWS ONLY
 ```
 
-This query finds **production orders with a future Basic Start Date** in the local projection. It does **not** by itself identify Sales Orders. To produce an SO result, first verify the order-to-SO relationship and key grain from the current local `TRACE.MV_PP_REL`/`ZFW_SO_REL_DATE` definitions and bounded live rows; do not invent a join from assumed `KDAUF/KDPOS` columns.
+This query finds **production orders with a future Basic Start Date** in the local projection. Under the project Admin Rule, MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences, not separate entities requiring an identity bridge. Normalize leading zeroes for comparison. The dates shown here are the confirmed milestones from `TRACE.MV_PP_ORDER`; do not replace them with dates from `TRACE.SAP_SHOP_ORDERS`.
 
 ## SAP metadata and query workflow based on the supplied reference
 
@@ -56,11 +56,11 @@ This query finds **production orders with a future Basic Start Date** in the loc
 - For bounded Oracle dictionary discovery through the approved S4 database link, use SELECT * FROM ALL_TAB_COLUMNS@S4 with bound OWNER and TABLE_NAME filters and deterministic COLUMN_ID pagination. SELECT * requests the complete exposed metadata row; it does not bypass row caps or timeouts.
 - Query ALL_COL_COMMENTS@S4 separately with SELECT * rather than joining two dictionary views with duplicate column names. If comments time out, preserve successfully returned technical columns and label comments unavailable.
 - Metadata timeout is not proof of object absence. All live queries must use unified oracle_mes_read_only_query.
-- TRACE.MV_ORDER_PP was not found in the live TRACE.ALL_OBJECTS check on 2026-10-17. TRACE.MV_PP_ORDER is visible and returns SAP production-order fields such as AUFNR, AUART, GSTRP and GLTRP; this is not a verified MES ORDER_NO bridge.
+- TRACE.MV_ORDER_PP was not found in the live TRACE.ALL_OBJECTS check on 2026-10-17. TRACE.MV_PP_ORDER is the confirmed local source for production-order date milestones. Admin Rule: SO / `ORDER_NO` and `AUFNR` are the same order identifier; do not describe `MV_PP_ORDER` as needing to serve as an SO/AUFNR bridge.
 
 ## 2026-10-17 material-readiness implementation alignment
 - The reference query pack is a discovery/traceability plan, not a complete readiness formula. It covers SD schedule lines, production-order linkage, RESB, PR/PO schedules, MATDOC and MARD. Keep all live columns and relationships evidence-backed.
-- MES MCP now resolves ORDER_NO through the custom TRACE.SAP_SHOP_ORDERS bridge before querying SAPSR3.RESB@S4. The bridge is not assumed to exist for every order; ambiguous or missing bridge prevents the RESB query.
+- Historical implementation notes that resolve ORDER_NO through `TRACE.SAP_SHOP_ORDERS` as a required bridge are superseded by the 2026-10-18 Admin Rule. Normalize SO/`ORDER_NO` to SAP `AUFNR` formatting directly; missing bridge rows are not an identity blocker. Demand query completeness remains a separate gate.
 - Historical custom TRACE.MV_MATERIAL_ISSUE, TRACE.V_MATERIAL_FULFILL_FG_STATUS, and TRACE.V_MATERIAL_FULFILL_MI_STATUS findings are retained for audit only and are excluded from current Material Readiness evidence by the 2026-10-17 Admin Rule. TRACE.MV_PURCHASE_ORDERS remains candidate procurement evidence only; a material match does not prove order allocation.
 - Corrected field: use RESB.WERKS, not RESB.ENWRK (live ORA-00904 on ENWRK). Current bounded live sample returned RESB rows for AUFNR 000001027475.
 - overall_material_readiness must remain UNVERIFIED until supply allocation, stock type, batch/expiry, GR/reversal, IQC, UOM and need-date coverage are proven. Empty result, timeout or a missing custom projection row is not evidence of zero demand/stock/procurement.

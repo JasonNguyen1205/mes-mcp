@@ -71,6 +71,8 @@ class SmokeTests(unittest.TestCase):
         self.assertIn("list_audit_events", getattr(server, "_tool_manager")._tools)
         registered_tools = getattr(server, "_tool_manager")._tools
         for tool_name in (
+            "oracle_mes_program_inventory",
+            "oracle_mes_source_search",
             "oracle_mes_connection_status",
             "oracle_mes_semantic_objects",
             "oracle_mes_semantic_sample",
@@ -85,6 +87,12 @@ class SmokeTests(unittest.TestCase):
             "sap_allowed_objects",
             "sap_order_component_requirements",
             "sap_material_procurement_evidence",
+            "sap_material_stock",
+            "sap_bom_assignments",
+            "sap_verify_reference_schema",
+            "sap_bom_structure_evidence",
+            "sap_material_document_evidence",
+            "sap_order_shortage_evidence_check",
             "sap_material_readiness_evidence",
             "sap_order_material_staging_readiness",
         ):

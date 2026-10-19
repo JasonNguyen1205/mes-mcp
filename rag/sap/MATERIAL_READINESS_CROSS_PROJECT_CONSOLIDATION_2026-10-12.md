@@ -23,10 +23,14 @@ This document consolidates relevant knowledge from:
 
 All live MES→SAP reads must use unified MES MCP tool `oracle_mes_read_only_query` with SELECT/WITH and verified columns. No direct Oracle clients, SQL*Plus, SAP clients, shells, or `sap_query` wrappers. Production is read-only. Worker dispatch and output must be independently verified; a submitted task is not proof of execution.
 
+## Current Admin Rule correction (2026-10-18)
+
+SO / MES `ORDER_NO` and SAP `AUFNR` are the same production-order identifier, with leading-zero formatting differences only; no identity bridge is required. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones (`GSTRP`, `GLTRP`, `GSTRS`, `GLTRS`). The older identity paragraph below records a prior analysis and is superseded on this point; retain it only for audit/history, not as active guidance. Source-specific order keys for material-allocation rows must still be interpreted at their own verified grain.
+
 ## 3. Canonical terms and identity rules
 
 - SAP is the current ERP system of record. The legacy physical object `previous-ERP material allocation object` means **material information loaded into MES**, not an assertion that previous ERP is the current ERP.
-- Keep MES `ORDER_NO` separate from SAP `AUFNR`; bridge only where an explicit verified mapping exists. One documented limited bridge uses `previous-ERP production-plan object.ORDER_NO` to the loaded-material order key and `previous-ERP production-plan object.AUFNR` to `MV_PP_ORDER.AUFNR`; captured analysis matched only a subset (416 orders), so do not generalize it to every row.
+- **SUPERSEDED for SO/AUFNR identity (historical 2026-10-12 note):** prior analysis treated MES `ORDER_NO` and SAP `AUFNR` as distinct and proposed a limited bridge. The 2026-10-18 Admin Rule states they are the same production-order identifier with formatting differences; do not require that bridge for identity. Any other `ORDER_NO` column from a material-allocation object remains source/grain-specific and must be interpreted separately.
 - Preserve SAP material zero-padding (often 18 characters). The code/test record for SO 1029957 documents a normalization fix that left-pads numeric material keys to 18 characters while preserving original codes for traceability. This is a lookup normalization, not proof that similarly named materials or units are equivalent.
 - Never allocate a PO to an SO/order component by material number alone. Require a validated allocation/requirement chain and preserve PO item, PR item, plant, order/component, quantity and UOM.
 - Preserve UOM exactly. Do not compare `G` with `KG`, `MM` with `M`, or unlike UOM quantities without a verified conversion and packaging/price-unit interpretation.

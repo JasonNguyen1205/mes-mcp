@@ -66,6 +66,13 @@ def _mes_rag_search(query: str, limit: int = 8) -> dict:
             safe_section = _sanitize_public_knowledge(section)
             haystack = safe_text.lower()
             score = sum(1 for term in terms if term in haystack)
+            if path.name == "ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md":
+                identity_terms = terms & {"aufnr", "order_no", "bridge", "identity"}
+                date_terms = terms & {"gstrp", "gltrp", "gstrs", "gltrs", "mv_pp_order"}
+                identity_paragraph = "AUFNR" in safe_text.upper() and bool(identity_terms)
+                date_paragraph = "MV_PP_ORDER" in safe_text.upper() and bool(date_terms)
+                if identity_paragraph or date_paragraph:
+                    score += 12  # current Admin Rule outranks conflicting historical notes
             if score:
                 relative = path.relative_to(rag_root / domain).as_posix()
                 source = relative if domain == "mes" else f"sap/{relative}"
@@ -304,6 +311,23 @@ def build_oracle_mes_bundle() -> ToolBundle:
         @server.tool(name="oracle_mes_materialized_view_ddl", description="Return DBMS_METADATA DDL and Oracle refresh/validity metadata for a local materialized view.")
         def oracle_mes_materialized_view_ddl(owner: str, view_name: str) -> dict:
             return materialized_view_ddl(owner=owner, view_name=view_name)
+
+        @server.tool(name="oracle_mes_program_inventory", description="Query live Oracle ALL_OBJECTS for bounded TRACE/LINECONTROL package, package body, procedure and function inventory. Read-only; local snapshots and RAG are not current database truth.")
+        def oracle_mes_program_inventory_tool(owner: str | None = None, include_standalone: bool = True) -> dict:
+            return oracle_mes_program_inventory(owner=owner, include_standalone=include_standalone)
+
+        @server.tool(name="oracle_mes_source_search", description="Search live Oracle ALL_SOURCE for PL/SQL text using a bounded term and optional TRACE/LINECONTROL owner/object filters. Read-only; result limit is enforced by the connector.")
+        def oracle_mes_source_search_tool(
+            query: str,
+            owner: str | None = None,
+            object_name: str | None = None,
+            object_types: list[str] | None = None,
+            limit: int = 300,
+        ) -> dict:
+            return oracle_mes_source_search(
+                query=query, owner=owner, object_name=object_name,
+                object_types=object_types, limit=limit,
+            )
 
         @server.tool(name="oracle_mes_connection_status", description="Report whether Oracle and pseudonym configuration are present without returning secret values.")
         def oracle_mes_connection_status() -> dict:

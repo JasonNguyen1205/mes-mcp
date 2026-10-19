@@ -41,6 +41,19 @@ class MesRagSearchTests(unittest.TestCase):
                 sources = {item["source"] for item in result["results"]}
                 self.assertIn(expected_source, sources)
 
+    def test_current_so_aufnr_admin_rule_is_retrievable(self):
+        result = _mes_rag_search(
+            "SO ORDER_NO AUFNR leading zeros no bridge identity MV_PP_ORDER GSTRP GLTRP GSTRS GLTRS",
+            limit=20,
+        )
+        sources = [item["source"] for item in result["results"]]
+        self.assertIn("ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md", sources)
+        rule = next(item for item in result["results"] if item["source"] == "ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md")
+        rule_texts = [item["text"].lower() for item in result["results"]
+                      if item["source"] == "ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md"]
+        self.assertTrue(any("supersedes older knowledge" in text for text in rule_texts))
+        self.assertTrue(any("trace.mv_pp_order" in text for text in rule_texts))
+
     def test_sap_uom_semantics_are_retrievable(self):
         result = _mes_rag_search(
             "SAP unit of measure T006 T006A MARM ST ST3 1000 pieces gram G conversion",

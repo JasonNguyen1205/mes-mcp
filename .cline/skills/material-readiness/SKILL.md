@@ -6,6 +6,12 @@ version: 1
 
 # Material Readiness — Multi-Case Evidence Mining
 
+## Operator hold and current source policy (2026-10-17)
+- Do not start, resume, dispatch or auto-retry Material Readiness knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them. This skill describes policy for authorized future work; it does not authorize starting a cycle.
+- Current readiness evidence excludes material-issue projections, transfer/issue history, MES staging/fulfillment views, MI sources, all IFS-named objects and TRACE.COMPONENT_USED. Historical sections below are audit context, not current source instructions.
+- SAP demand/procurement evidence and MES execution/destination evidence are separate contracts. Do not use staging/transfer/MI/issue evidence to upgrade pre-release readiness.
+- Reference `rag/sap/SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md` for the new user-provided SD–PP–MM/BOM/stock material. All table, field, movement and join claims there remain reference-only until verified through the unified MES MCP workflow.
+
 ## Canonical knowledge and authority
 Read `rag/sap/MATERIAL_READINESS_CONSOLIDATED_2026-10-09.md`, `rag/sap/MATERIAL_READINESS_CROSS_PROJECT_CONSOLIDATION_2026-10-12.md`, `rag/sap/SAP_MATERIAL_READINESS.md`, `rag/mes/MATERIAL_DATA_TERMINOLOGY.md` and `rag/mes/ORACLE_LIVE_SOURCE_POLICY.md` when present. Historical cases guide discovery but are not current state. SAP is ERP system of record for procurement/pre-release supply; MES owns shop-floor execution, staging, traceability and final receipt. RAG/AnythingLLM is not production truth.
 
@@ -18,18 +24,19 @@ Read `rag/sap/MATERIAL_READINESS_CONSOLIDATED_2026-10-09.md`, `rag/sap/MATERIAL_
 - If fewer than 2 independent live-verified cases support a rule, label it SINGLE-CASE OBSERVATION / HYPOTHESIS and do not promote it.
 - Use candidate → validation → approved → promoted. Workers propose; supervisor independently validates, deduplicates and approves before canonical RAG/AnythingLLM changes.
 
-## End-to-end evidence chain
-Evaluate at order-component + plant + need-date grain; add batch, storage location and stock category where relevant:
-1. Demand identity and verified MES ORDER_NO ↔ SAP AUFNR bridge.
-2. Component population: reconcile MES-loaded material information against live SAP components/reservations.
-3. Remaining demand: required, issued/withdrawn, cancelled, zero, duplicate, storage-location and reversal rows.
-4. Procurement: requirement/component → PR item → PO item → schedule line/confirmation. Material-only match is not allocation.
-5. Delivery/material documents: verified document/item links; full movements, reversals, signs, quantities, batches, storage locations and dates.
-6. QM inspection lot and usage decision/release using verified keys. GR or lot creation alone does not prove usable stock.
-7. Eligible stock by plant, storage location, batch, stock category, special stock, reservations, consumption, reversals and snapshot time.
-8. MES preparation/kanban, warehouse transfer and final destination receipt. Intermediate transfer is progress, not fulfillment.
-9. Need-date coverage with eligible stock and validated incoming supply allocated to the same component/order, compatible UOM and freshness.
-10. Return component evidence, missing gates and reason codes; keep pre-release readiness distinct from MES execution/destination readiness.
+## Evidence chain and readiness boundaries
+Evaluate SAP pre-release readiness at order-component + plant + need-date grain; add batch, storage location and stock category where relevant:
+1. Apply the Admin Rule: MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier; normalize leading zeroes for comparison and preserve original values. Do not require a bridge or use missing `TRACE.SAP_SHOP_ORDERS` rows as an identity blocker. Never use OEE-sourced `RELEASE_NO`/`SEQUENCE_NO`.
+2. Use `TRACE.MV_PP_ORDER` as the confirmed source for production-order dates: `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish. Do not replace these with dates from `TRACE.SAP_SHOP_ORDERS`.
+3. Establish component demand from an approved, schema-verified SAP source (candidate `SAPSR3.RESB@S4`); verify live metadata, keys, units and bounded result completeness. This demand-evidence verification is separate from order identity.
+4. Reconcile required demand and relevant SAP-side cancellation/deletion/reversal semantics only from approved sources. Do not use material-issue projections, transfer/issue history, MES staging/fulfillment, MI, IFS-named sources or TRACE.COMPONENT_USED as readiness evidence.
+5. Procurement: requirement/component → PR item → PO item → schedule line/confirmation. Verify document/item relationships and allocation; material-only match is not allocation.
+6. Delivery/material documents: use approved, verified document/item links; interpret movement signs, reversals, quantities, batches, storage locations and dates. GR or delivery evidence alone does not prove usable stock.
+7. QM inspection lot and usage decision/release using verified keys. A created lot or GR does not itself prove unrestricted usable stock.
+8. Eligible stock by plant, storage location, batch, stock category, special stock, reservations and snapshot time; reconcile UOM and avoid double-counting supply.
+9. Compute need-date coverage only from eligible stock and validated incoming supply allocated to the same component/order, with compatible UOM and freshness. If a required gate is missing, return UNVERIFIED.
+10. Keep MES preparation/Kanban, warehouse transfer, MI and final destination receipt in a separate post-release execution/destination-readiness report. These are not inputs to the current pre-release SAP Material Readiness result.
+11. Return evidence, provenance, missing gates, contradictions and reason codes. Never turn a candidate join or incomplete page into an operational conclusion.
 
 ## Status contract
 - `READY_FOR_RELEASE`: all mandatory components covered by eligible stock and/or validated allocated supply by need date, required GR/QM and UOM checks satisfied.

@@ -164,7 +164,7 @@ _ALLOWED_EXACT_TABLES: frozenset[str] = frozenset({
     "MV_MATERIAL_ISSUE",
     "MV_MATERIAL_ISSUE_SMT",
     "MV_PURCHASE_ORDERS",
-    "SAP_SHOP_ORDERS",  # verified MES ORDER_NO <-> SAP AUFNR bridge
+    "SAP_SHOP_ORDERS",  # legacy projection; not required for SO/AUFNR identity (Admin Rule 2026-10-18)
     "COMPONENT_USED",  # genealogy/traceability only; blocked for MATERIAL_READINESS scope
 })
 

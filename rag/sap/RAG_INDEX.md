@@ -1,6 +1,7 @@
 # SAP Knowledge Index
 
 ## Recent case learning
+- **Admin Rule correction (2026-10-18):** MES SO/`ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences; no bridge is required. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones (`GSTRP`, `GLTRP`, `GSTRS`, `GLTRS`). See `.clinerules/99-builder-sql-admin-rule.md`, `.cline/memory/material-readiness.md`, and `SAP_SQL_QUERY_CORRECTIONS.md`.
 - [MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific failure learning; zero issue quantities and an empty PO projection do not establish global readiness.
 
 ## Mandatory terminology and presentation policy
@@ -16,8 +17,9 @@ Purpose: canonical curated knowledge for the SAP domain tools hosted by the unif
 - `SAP_S4.md` — OEE Oracle DB link `S4`, SAPSR3 visibility and local SAP-derived projections.
 - `SAP_SQL_QUERY_CORRECTIONS.md` — corrections for SO vs production-order dates, SQL*Plus sample pitfalls, verified local `TRACE.MV_PP_ORDER` query, and evidence-gated SAP metadata workflow.
 - `SAP_S4_TABLE_FIELD_REFERENCE.md` — source-derived table/field reference for SD/PP/MM/IM/FI-CO; table existence and field visibility are explicitly unverified until live metadata is returned.
+- `SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md` — user-provided PDF synthesis for SD–PP–MM, ATP/CO24, BOM, stock buckets, movement types, proposed agent roles and tool contracts; reference hypotheses only, with explicit validation and current readiness exclusions.
 - `SAP_CUSTOM_PO_TABLES.md` — custom PO schedule/confirmation source objects, field mapping and query boundaries.
-- `SAP_MATERIAL_READINESS.md` — component demand, procurement evidence, MES staging, readiness semantics and unresolved GR/IQC/logistics gaps.
+- `SAP_MATERIAL_READINESS.md` — approved SAP demand/procurement evidence, conservative pre-release readiness gates and unresolved stock/GR/IQC/UOM/date gaps; MES staging/fulfillment is a separate post-release execution/destination-readiness domain and is excluded from current readiness evidence.
 - `../outputs/mes-learning/20261009T-material-readiness-1029957-normalization-and-chain.md` — latest SO 1029957 MATNR-normalization fix/tests, candidate PO evidence, query-timeout classification and PR→delivery→GR→IQC→stock verification plan.
 - `SAP_SHIPMENT_TRACEABILITY.md` — Box-HU/Pallet-HU to SAP shipment verification; key mappings remain evidence-gated.
 - `SAP_HANA_REMOTE_ACCESS_REFERENCE.md` — Architecture reference (Oracle DB Link S4 vs HANA SDA), SD/MM/PP object families, unverified join hypotheses, safe query patterns, learning workflow gates, and readiness sequencing. Reference only — no configuration instructions.
@@ -55,3 +57,16 @@ Purpose: canonical curated knowledge for the SAP domain tools hosted by the unif
 
 - `MATERIAL_READINESS_CROSS_PROJECT_CONSOLIDATION_2026-10-12.md` — curated cross-project synthesis of MES MCP + MES Anything material-readiness knowledge: system-of-record boundaries, order/component/procurement/GR/QM/stock/staging chain, multi-case patterns, case-specific contradictions, evidence policy, downstream knowledge-sync flow, and unresolved verification backlog. Historical case artifacts are linked; revalidate before current operational decisions.
 - [Material Readiness Implementation Alignment (2026-10-17)](SAP_MATERIAL_READINESS.md) — SAP RESB demand bridge, candidate procurement evidence and conservative readiness semantics. Historical issue/staging/MI content is excluded from current readiness use.
+
+## MES Anything consolidated knowledge import (2026-10-18)
+
+Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available under `rag/mes-anything/`. Start with `rag/mes-anything/README.md` for source provenance, document scope, and precedence rules. The current `ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md` is authoritative for SO/ORDER_NO ↔ SAP AUFNR identity and the confirmed `TRACE.MV_PP_ORDER` date fields; older bridge-required conclusions are superseded. Imported historical samples are not current live production evidence.
+
+## Canonical production-order identity and date milestones (Admin Rule, 2026-10-18)
+
+- Source: `../mes/ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md` (retrievable through `sap_knowledge_search`). MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identity after leading-zero normalization; no separate bridge is required.
+- Date source: `TRACE.MV_PP_ORDER` — `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish.
+- Current Admin Rule takes precedence over older bridge-required notes; readiness still requires independent evidence gates.
+
+## Supplementary SAP SD–PP–MM knowledge architecture (2026-10-18)
+- [SD_PP_MM_RAG_AGENTS_AND_TOOLS.md](../mes-anything/SD_PP_MM_RAG_AGENTS_AND_TOOLS.md): PDF-derived design proposal covering SAP knowledge layers, hybrid retrieval, agent responsibilities, proposed stock/BOM/document-flow/CO24/schema tools, and a clearly illustrative workflow. Verify schema and runtime registration before operational use.
