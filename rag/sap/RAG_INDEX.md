@@ -10,7 +10,7 @@
 
 Purpose: canonical curated knowledge for the SAP domain tools hosted by the unified MES MCP. These documents describe verified source lineage, evidence boundaries and investigation workflows; they do not replace live checks.
 
-**Source-exclusion gate (2026-10-17):** historical references to IFS-named legacy planning/demand objects are deprecated audit context only. Material-issue projections, transfer/issue history, MES staging/fulfillment views, and MI sources are also excluded from current Material Readiness evidence. Current tools use SAP production-order demand and candidate procurement only; unresolved allocation, stock, GR/reversal, IQC, UOM and need-date gates keep the result `UNVERIFIED`.
+**Source-exclusion gate (2026-10-17):** historical references to previous-ERP-named legacy planning/demand objects are deprecated audit context only. Material-issue projections, transfer/issue history, MES staging/fulfillment views, and MI sources are also excluded from current Material Readiness evidence. Current tools use SAP production-order demand and candidate procurement only; unresolved allocation, stock, GR/reversal, IQC, UOM and need-date gates keep the result `UNVERIFIED`.
 
 ## Domain map
 - `SAP_UOM_SEMANTICS.md` — SAP unit definitions, language-dependent display codes, material-specific conversion factors, and local ST/ST3/G conventions with evidence boundaries.

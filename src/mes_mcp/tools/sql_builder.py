@@ -32,7 +32,7 @@ def build_sql_query(
     """Build one bounded SELECT using caller-supplied schema evidence; never execute it."""
     warnings = [
         "Schema columns are caller-supplied. Verify them with oracle_mes_schema before execution.",
-        "SQL generation and SQL execution are separate operations; execute only via oracle_mes_read_only_query.",
+        "SQL generation and execution are separate operations; this builder never executes SQL. Use approved domain-specific MES tools; general-purpose SQL execution is not exposed in the MCP tool list.",
         "source must be a valid schema-qualified table/view from oracle_mes_schema.",
         "TRACE.COMPONENT_USED is excluded from Material Readiness calculations (Admin Rule 99-builder-sql-admin-rule).",
         "Material-issue projections (MV_MATERIAL_ISSUE and MV_MATERIAL_ISSUE_SMT), transfer/issue history, MES staging/fulfillment, and MI sources are excluded from Material Readiness evidence; source scope is enforced by validate_table_reference.",

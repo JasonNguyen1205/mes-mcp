@@ -68,3 +68,9 @@ The PDF describes a hypothetical request to explode product `FERT_01` at plant `
 - This document is supplementary architectural knowledge, not a verified runtime-tool inventory or live data snapshot.
 - For live MES/SAP research, use the authenticated unified MES MCP read-only query tool and verified columns. Do not use direct Oracle clients, SQL*Plus, SAP clients, database shells, or unapproved query wrappers.
 - Treat missing metadata as `GAP`, incomplete evidence as `UNVERIFIED`, and example values as illustrative.
+
+## 2026-10-20 — Make/buy-aware BOM exploration rule
+
+For Material Readiness, inspect live `MARC-BESKZ` and `MARC-SOBSL` before expecting purchasing documents. SAP procurement type `E` means in-house production, `F` external procurement, `X` both. A missing PO/PR is not a failure for a component classified for in-house production: trace its own planned/production order, output/confirmation and RESB demand instead. For `F`, follow PR → PO/account assignment → schedule/history → GR/reversal and stock/QM checks.
+
+Live BOM evidence for plant 6730: parent `20007574` uses `STLAN=3`, `STLAL=01`, BOM `00008738`; it includes `20004576`, `20004579`, `20007573` as in-house-type components. Their current orders use `VERID=1X01`, matching `MKAL.STLAN=3`, `MKAL.STLAL=01`. `20004575`, `20004578`, `20007572` are also `BESKZ=E` with `SOBSL=50`, requiring special-procurement configuration validation. Keep master BOM, production-version selection, order-specific RESB demand, actual production output and purchasing evidence distinct. Current BOM tool output is single-level evidence, not a validated recursive explosion.

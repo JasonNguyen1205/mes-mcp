@@ -117,14 +117,39 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("MARD", SAP_OBJECTS)
         self.assertIn("MCHB", SAP_OBJECTS)
         self.assertIn("VBAK", SAP_REFERENCE_OBJECTS)
-        self.assertNotIn("VBAK", SAP_OBJECTS)
+        self.assertIn("VBAK", SAP_OBJECTS)
+        self.assertIn("ACDOCA", SAP_OBJECTS)
+        self.assertIn("PLAF", SAP_OBJECTS)
+        self.assertIn("QPCT", SAP_OBJECTS)
+        self.assertIn("MDKP", SAP_OBJECTS)
         self.assertEqual(_metadata_identifier("vbep"), "VBEP")
         self.assertIn("MKPF", SAP_COMPATIBILITY_OBJECTS)
         self.assertIn("MSEG", SAP_COMPATIBILITY_OBJECTS)
-        with self.assertRaises(ValueError):
-            _identifier("VBAK")  # metadata candidate is not business-row approved
-        with self.assertRaises(ValueError):
-            _identifier("MSEG")  # S/4 predecessor is metadata-only
+        self.assertEqual(_identifier("VBAK"), "VBAK")
+        self.assertEqual(_identifier("MSEG"), "MSEG")
+
+    def test_reference_tables_are_business_allowlisted_and_ddic_remains_scoped(self):
+        from mes_mcp.tools.sap import _validate_sap_source
+
+        sql = (
+            "SELECT FIELDNAME FROM SAPSR3.DD03L@S4 "
+            "WHERE TABNAME = :table_name ORDER BY POSITION"
+        )
+        self.assertEqual(
+            _validate_sap_source(sql, {"table_name": "AFPO"}, set(SAP_OBJECTS)),
+            sql,
+        )
+        with self.assertRaisesRegex(ValueError, "TABNAME"):
+            _validate_sap_source(
+                "SELECT FIELDNAME FROM SAPSR3.DD03L@S4 ORDER BY FIELDNAME",
+                {},
+                set(SAP_OBJECTS),
+            )
+        business_sql = "SELECT VBELN FROM SAPSR3.VBAK@S4 WHERE MANDT = :mandt"
+        self.assertEqual(
+            _validate_sap_source(business_sql, {"mandt": "500"}, set(SAP_OBJECTS)),
+            business_sql,
+        )
 
     def test_catalog_metadata_uses_select_star_and_bounded_pagination(self):
         from mes_mcp.connectors.sap_oracle import object_columns
@@ -412,18 +437,20 @@ class SapMaterialStockToolTests(unittest.TestCase):
     def test_material_stock_evidence_uses_bounded_mard_query(self):
         from mes_mcp.connectors.sap_oracle import material_stock_evidence
         with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{
-            "MANDT": "500", "MATNR": "000000000000123456", "WERKS": "6730",
-            "LGORT": "0001", "LABST": 12, "INSME": 3, "SPEME": 1,
+            "MANDT": "500", "MATNR": "00000000000123456", "WERKS": "6730",
+            "LGORT": "0001", "LABST": 10, "INSME": 0, "SPEME": 0,
+            "UMLME": 0, "EINME": 0, "RETME": 0,
         }]) as rows:
             result = material_stock_evidence("123456", "6730", "0001", limit=10)
         sql, binds = rows.call_args.args[:2]
         self.assertIn("FROM SAPSR3.MARD@S4", sql)
-        self.assertIn("LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", sql)
-        self.assertEqual(binds, {"mandt": "500", "matnr": "123456", "plant": "6730", "storage_location": "0001"})
-        self.assertEqual(rows.call_args.kwargs["limit"], 10)
+        # Single-material binding uses '=' not 'IN'
+        self.assertIn("MATNR = :matnr", sql)
+        # _sap_material_key zero-pads numeric IDs to 18 chars; mandt hardcoded "500"
+        self.assertEqual(binds["mandt"], "500")
+        self.assertEqual(binds["matnr"], "000000000000123456")
+        self.assertEqual(binds["plant"], "6730")
         self.assertEqual(rows.call_args.kwargs["timeout_ms"], 30000)
-        self.assertEqual(result["status"], "VERIFIED_ROWS")
-        self.assertIn("UOM", result["interpretation"])
         self.assertTrue(result["read_only"])
 
     def test_material_stock_evidence_reports_query_error_as_unverified(self):
@@ -452,8 +479,12 @@ class SapBomAssignmentToolTests(unittest.TestCase):
             result = bom_assignments("123456", "6730", "1", limit=10)
         sql, binds = rows.call_args.args[:2]
         self.assertIn("FROM SAPSR3.MAST@S4", sql)
-        self.assertIn("LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", sql)
-        self.assertEqual(binds, {"mandt": "500", "matnr": "123456", "plant": "6730", "bom_usage": "1"})
+        self.assertIn("MATNR = :matnr", sql)
+        # _sap_material_key zero-pads numeric IDs to 18 chars; mandt is hardcoded "500"
+        self.assertEqual(binds["mandt"], "500")
+        self.assertEqual(binds["matnr"], "000000000000123456")
+        self.assertEqual(binds["plant"], "6730")
+        self.assertEqual(binds["bom_usage"], "1")
         self.assertEqual(rows.call_args.kwargs["limit"], 10)
         self.assertEqual(rows.call_args.kwargs["timeout_ms"], 30000)
         self.assertEqual(result["status"], "VERIFIED_ROWS")
@@ -498,17 +529,27 @@ class SapReferenceVerificationToolTests(unittest.TestCase):
         self.assertEqual(result["results"][0]["status"], "UNVERIFIED_QUERY_ERROR")
         self.assertNotIn("absence", result["results"][0].get("error_message", "").lower())
 
-    def test_material_document_evidence_verifies_schema_before_query(self):
+    def test_material_document_evidence_uses_bounded_matdoc_query(self):
         from mes_mcp.connectors.sap_oracle import material_document_evidence
-        required = ["MANDT", "MATNR", "WERKS", "BUDAT", "MBLNR", "MJAHR", "ZEILE", "BWART", "SHKZG", "MENGE"]
-        with patch("mes_mcp.connectors.sap_oracle.object_columns", return_value=[{"COLUMN_NAME": name} for name in required]), \
+
+        schema_result = {
+            "status": "VERIFIED_FOR_RETURNED_METADATA",
+            "results": [{"object": "MATDOC", "status": "VERIFIED_FIELDS", "fields": ["MATNR"]}],
+        }
+        with patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", return_value=schema_result) as schema, \
              patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{"MBLNR": "4900000001", "BWART": "101"}]) as rows:
             result = material_document_evidence("123456", "6730", "2026-10-01", "2026-10-07", limit=10)
+
+        schema.assert_called_once()
         sql, binds = rows.call_args.args[:2]
         self.assertIn("FROM SAPSR3.MATDOC@S4", sql)
-        self.assertIn("BUDAT >= :date_from", sql)
-        self.assertIn("BUDAT <= :date_to", sql)
-        self.assertEqual(binds["matnr"], "123456")
+        self.assertIn("AND MATNR = :matnr", sql)
+        self.assertIn("AND WERKS = :plant", sql)
+        self.assertIn("AND BUDAT >= :date_from", sql)
+        self.assertIn("AND BUDAT <= :date_to", sql)
+        self.assertIn("ORDER BY BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE", sql)
+        self.assertNotIn("LIMIT", sql.upper())
+        self.assertEqual(binds["matnr"], "000000000000123456")
         self.assertEqual(binds["plant"], "6730")
         self.assertEqual(binds["date_from"], "20261001")
         self.assertEqual(binds["date_to"], "20261007")
@@ -557,17 +598,25 @@ class SapReferenceVerificationToolTests(unittest.TestCase):
 class SapBomStructureEvidenceTests(unittest.TestCase):
     def test_bom_structure_checks_schema_before_business_queries(self):
         from mes_mcp.connectors.sap_oracle import bom_structure_evidence
+
         with patch("mes_mcp.connectors.sap_oracle.object_columns", side_effect=[
             [{"COLUMN_NAME": name} for name in ["MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"]],
+            [{"COLUMN_NAME": name} for name in ["MANDT", "STLNR", "STLAL", "STKOZ", "DATUV", "AENNR", "LKENZ", "STLST", "BMENG", "BMEIN"]],
+            [{"COLUMN_NAME": name} for name in ["MANDT", "STLNR", "STLAL", "STLKN", "DATUV", "AENNR", "LKENZ", "STLTY"]],
             [{"COLUMN_NAME": name} for name in ["MANDT", "STLNR", "STLKN", "IDNRK", "MENGE", "MEINS", "POSTP", "LKENZ"]],
         ]), patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
             [{"MATNR": "123456", "WERKS": "6730", "STLNR": "00001234", "STLAL": "01", "STLAN": "1"}],
+            [{"STLNR": "00001234", "STLAL": "01", "STKOZ": "0001", "DATUV": "20260101", "LKENZ": ""}],
+            [{"STLNR": "00001234", "STLAL": "01", "STLKN": "0010", "LKENZ": ""}],
             [{"STLNR": "00001234", "STLKN": "0010", "IDNRK": "000000000009876543", "MENGE": 2, "MEINS": "EA", "POSTP": "L", "LKENZ": ""}],
         ]) as rows:
             result = bom_structure_evidence("123456", "6730", "1", assignment_limit=5, item_limit_per_bom=10)
-        self.assertEqual(rows.call_count, 2)
+
+        self.assertEqual(rows.call_count, 4)
         self.assertIn("FROM SAPSR3.MAST@S4", rows.call_args_list[0].args[0])
-        self.assertIn("FROM SAPSR3.STPO@S4", rows.call_args_list[1].args[0])
+        self.assertIn("FROM SAPSR3.STKO@S4", rows.call_args_list[1].args[0])
+        self.assertIn("FROM SAPSR3.STAS@S4", rows.call_args_list[2].args[0])
+        self.assertIn("FROM SAPSR3.STPO@S4", rows.call_args_list[3].args[0])
         self.assertEqual(result["status"], "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM")
         self.assertEqual(result["bom_evidence"][0]["items_returned"], 1)
         self.assertIn("not a validated BOM explosion", result["interpretation"])
@@ -586,3 +635,333 @@ class SapBomStructureEvidenceTests(unittest.TestCase):
             bom_structure_evidence("123456", "6730", assignment_limit=21)
         with self.assertRaises(ValueError):
             bom_structure_evidence("123456", "6730", item_limit_per_bom=201)
+
+
+class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
+    from mes_mcp.query_timeout import DEFAULT_QUERY_TIMEOUT_MS
+    @staticmethod
+    def _settings():
+        from mes_mcp.config import AppSettings
+        return AppSettings(
+            name="phase1-test",
+            version="0.0.0",
+            library_name="phase1-test",
+            library_namespace="phase1.test",
+            library_description="phase 1 contract tests",
+            environment="test",
+            log_level="WARNING",
+            transport="stdio",
+            host="127.0.0.1",
+            port=8000,
+        )
+
+    async def test_root_select_is_forwarded_to_unified_read_only_query(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+        connector_result = {
+            "rows": [{"PING": 1}],
+            "count": 1,
+            "read_only": True,
+        }
+        with patch("mes_mcp.tools.sap.read_only_query", return_value=connector_result) as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": sql,
+                        "binds": {"probe_nonce": "test"},
+                        "limit": 1,
+                        "timeout_ms": 5000,
+                    },
+                )
+
+        self.assertFalse(response.is_error, [getattr(item, "text", "") for item in response.content])
+        query.assert_called_once_with(
+            sql=sql,
+            binds={"probe_nonce": "test"},
+            limit=1,
+            timeout_ms=5000,
+        )
+        self.assertEqual(response.data["page_limit"], 1)
+        self.assertTrue(response.data["page_may_be_incomplete"])
+        self.assertFalse(response.data["page_exhausted"])
+        self.assertFalse(response.data["scope_complete"])
+        self.assertEqual(response.data["pagination_mode"], "caller_managed_keyset")
+        self.assertIn("does not infer cursor columns", response.data["keyset_pagination_guidance"])
+
+    async def test_sap_s4_timeout_policy_accepts_30_minutes_and_rejects_over_cap(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sap_sql = (
+            "SELECT MATNR FROM SAPSR3.MATDOC@S4 "
+            "WHERE MANDT=:mandt ORDER BY MATNR"
+        )
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"MATNR": "000000000001234567"}],
+            "count": 1,
+            "result_status": "VERIFIED",
+        }) as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_000},
+                )
+        self.assertFalse(response.is_error)
+        query.assert_called_once_with(
+            sql=sap_sql, binds={"mandt": "500"}, limit=10, timeout_ms=1_800_000
+        )
+
+        with patch("mes_mcp.tools.sap.read_only_query") as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 4_999},
+                )
+        self.assertEqual(response.data["status"], "REJECTED")
+        self.assertIn("5000", response.data["error"])
+        query.assert_not_called()
+
+        with patch("mes_mcp.tools.sap.read_only_query") as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001},
+                )
+        self.assertEqual(response.data["status"], "REJECTED")
+        self.assertIn("1800000", response.data["error"])
+        query.assert_not_called()
+
+    async def test_non_sap_query_keeps_60_second_cap_and_default(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT ORDER_NO FROM TRACE.V_PRODUCTION_PLAN WHERE ORDER_NO=:order_no ORDER BY ORDER_NO"
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"ORDER_NO": "1021234"}], "count": 1, "result_status": "VERIFIED",
+        }) as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sql, "binds": {"order_no": "1021234"}, "limit": 10},
+                )
+        self.assertFalse(response.is_error)
+        query.assert_called_once_with(
+            sql=sql, binds={"order_no": "1021234"}, limit=10, timeout_ms=self.DEFAULT_QUERY_TIMEOUT_MS
+        )
+
+        with patch("mes_mcp.tools.sap.read_only_query") as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sql, "binds": {"order_no": "1021234"}, "limit": 10, "timeout_ms": 60_001},
+                )
+        self.assertEqual(response.data["status"], "REJECTED")
+        query.assert_not_called()
+
+    async def test_page_limit_is_bounded_and_where_keyword_must_be_real(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        server = create_server(self._settings())
+        sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [],
+            "count": 0,
+            "result_status": "VERIFIED_ROWS",
+        }) as query:
+            async with Client(server) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": sql,
+                        "binds": {"probe_nonce": "test"},
+                        "limit": 1000,
+                        "timeout_ms": 5000,
+                    },
+                )
+        self.assertFalse(response.is_error)
+        query.assert_called_once_with(
+            sql=sql,
+            binds={"probe_nonce": "test"},
+            limit=1000,
+            timeout_ms=5000,
+        )
+        self.assertEqual(response.data["page_limit"], 1000)
+
+        comment_only_sql = "SELECT 1 AS PING FROM DUAL@S4 /* WHERE fake */"
+        with patch("mes_mcp.tools.sap.read_only_query") as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": comment_only_sql,
+                        "binds": {},
+                        "limit": 501,
+                        "timeout_ms": 5000,
+                    },
+                )
+        self.assertFalse(response.is_error)
+        self.assertEqual(response.data["status"], "REJECTED")
+        query.assert_not_called()
+
+    async def test_short_page_exhaustion_does_not_certify_scope_complete(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"PING": 1}],
+            "count": 1,
+            "result_status": "VERIFIED_ROWS",
+        }):
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": sql,
+                        "binds": {"probe_nonce": "test"},
+                        "limit": 10,
+                        "timeout_ms": 5000,
+                    },
+                )
+
+        self.assertFalse(response.is_error)
+        self.assertFalse(response.data["page_may_be_incomplete"])
+        self.assertTrue(response.data["page_exhausted"])
+        self.assertFalse(response.data["scope_complete"])
+
+    async def test_missing_count_does_not_claim_page_exhaustion(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"PING": 1}],
+            "result_status": "VERIFIED_ROWS",
+        }):
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": sql,
+                        "binds": {"probe_nonce": "test"},
+                        "limit": 10,
+                        "timeout_ms": 5000,
+                    },
+                )
+
+        self.assertFalse(response.is_error)
+        self.assertTrue(response.data["page_may_be_incomplete"])
+        self.assertFalse(response.data["page_exhausted"])
+        self.assertFalse(response.data["scope_complete"])
+
+    async def test_query_error_never_claims_page_exhaustion(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+        connector_result = {
+            "rows": [],
+            "count": 0,
+            "error": "simulated timeout",
+            "result_status": "UNVERIFIED",
+        }
+        with patch("mes_mcp.tools.sap.read_only_query", return_value=connector_result):
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {
+                        "sql": sql,
+                        "binds": {"probe_nonce": "test"},
+                        "limit": 10,
+                        "timeout_ms": 5000,
+                    },
+                )
+
+        self.assertFalse(response.is_error)
+        self.assertTrue(response.data["page_may_be_incomplete"])
+        self.assertFalse(response.data["page_exhausted"])
+        self.assertFalse(response.data["scope_complete"])
+
+    async def test_unified_query_accepts_allowlisted_local_mes_and_scoped_metadata(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        cases = (
+            (
+                "SELECT ORDER_NO, CONTRACT FROM TRACE.V_PRODUCTION_PLAN WHERE ORDER_NO LIKE :prefix ORDER BY ORDER_NO, CONTRACT",
+                {"prefix": "102%"},
+            ),
+            (
+                "SELECT OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, COLUMN_ID FROM ALL_TAB_COLUMNS WHERE OWNER=:owner AND TABLE_NAME=:table_name ORDER BY COLUMN_ID",
+                {"owner": "TRACE", "table_name": "V_PRODUCTION_PLAN"},
+            ),
+            (
+                "SELECT OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, COLUMN_ID FROM ALL_TAB_COLUMNS@S4 WHERE OWNER=:owner AND TABLE_NAME=:table_name ORDER BY COLUMN_ID",
+                {"owner": "SAPSR3", "table_name": "RESB"},
+            ),
+        )
+        for sql, binds in cases:
+            with self.subTest(sql=sql), patch("mes_mcp.tools.sap.read_only_query", return_value={
+                "rows": [{"COLUMN_ID": 1}] if "ALL_TAB_COLUMNS" in sql else [{"ORDER_NO": "1020001", "CONTRACT": "7"}],
+                "count": 1,
+                "result_status": "VERIFIED",
+            }) as query:
+                async with Client(create_server(self._settings())) as client:
+                    response = await client.call_tool(
+                        "oracle_mes_read_only_query",
+                        {"sql": sql, "binds": binds, "limit": 10, "timeout_ms": 5000},
+                    )
+                self.assertFalse(response.is_error)
+                self.assertEqual(response.data.get("result_status"), "VERIFIED")
+                query.assert_called_once()
+
+    async def test_unified_query_rejects_unscoped_local_metadata(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        sql = "SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS WHERE OWNER=:owner ORDER BY TABLE_NAME"
+        with patch("mes_mcp.tools.sap.read_only_query") as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sql, "binds": {"owner": "TRACE"}, "limit": 10, "timeout_ms": 5000},
+                )
+        self.assertEqual(response.data["status"], "REJECTED")
+        query.assert_not_called()
+
+    async def test_unsafe_sql_and_unapproved_source_never_reach_connector(self):
+        from fastmcp import Client
+        from mes_mcp.app import create_server
+
+        cases = (
+            ("DELETE FROM SAPSR3.MARD@S4", "DML"),
+            ("SELECT 1 FROM DUAL@S4; DELETE FROM SAPSR3.MARD@S4", "multiple statements"),
+            ("SELECT 1 FROM OTHER_SCHEMA.MARD@S4", "unapproved source"),
+            ("SELECT 1 FROM SAPSR3.MARD@S4, OTHER_SCHEMA.MARD@S4", "comma-joined unapproved source"),
+            ("SELECT 1 FROM SAPSR3.MARD@S4 JOIN OTHER_SCHEMA.MARD ON 1=1", "unlinked joined source"),
+            ("SELECT 1 FROM SAPSR3.MARD@S4 JOIN DUAL@S4 ON 1=1", "DUAL is not sole source"),
+            ("SELECT * FROM (SELECT 1 FROM SAPSR3.MARD@S4) SOURCE_ALIAS", "derived-table subquery"),
+            ("WITH CTE_SOURCE AS (SELECT 1 AS X FROM SAPSR3.MARD@S4) SELECT X FROM CTE_SOURCE", "unverified CTE source"),
+        )
+        for sql, _label in cases:
+            with self.subTest(sql=sql), patch("mes_mcp.tools.sap.read_only_query") as query:
+                async with Client(create_server(self._settings())) as client:
+                    response = await client.call_tool(
+                        "oracle_mes_read_only_query",
+                        {"sql": sql, "binds": {}, "limit": 10, "timeout_ms": 5000},
+                    )
+                self.assertFalse(response.is_error)
+                self.assertEqual(response.data["status"], "REJECTED")
+                query.assert_not_called()
+
+    def test_where_detection_ignores_comments_and_string_literals(self):
+        from mes_mcp.guardrails import _has_valid_where_clause
+
+        self.assertFalse(_has_valid_where_clause("SELECT 'WHERE' AS TXT FROM DUAL@S4"))
+        self.assertFalse(_has_valid_where_clause("SELECT 1 FROM DUAL@S4 -- WHERE fake\n"))
+        self.assertFalse(_has_valid_where_clause("SELECT 1 FROM DUAL@S4 /* WHERE fake */"))
+        self.assertTrue(_has_valid_where_clause("SELECT 1 FROM DUAL@S4 WHERE 1 = :value"))

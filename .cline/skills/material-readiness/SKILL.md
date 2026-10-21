@@ -6,6 +6,12 @@ version: 1
 
 # Material Readiness — Multi-Case Evidence Mining
 
+## Skill routing
+- Use .cline/skills/mr-schema-discovery/SKILL.md to verify schema, columns, keys, relationships and page/checkpoint completeness before designing business joins.
+- Use .cline/skills/mr-production-orders/SKILL.md for bounded production-order discovery, SO/AUFNR identity normalization and confirmed date milestones.
+- The pagination helper at src/mes_mcp/pagination.py validates caller-supplied keyset page streams; the caller must supply a verified SQL fetcher and durable checkpoint store. Its existence does not itself authorize live mining or prove a live data scope complete.
+- The operator hold below remains in force for knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them.
+
 ## Operator hold and current source policy (2026-10-17)
 - Do not start, resume, dispatch or auto-retry Material Readiness knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them. This skill describes policy for authorized future work; it does not authorize starting a cycle.
 - Current readiness evidence excludes material-issue projections, transfer/issue history, MES staging/fulfillment views, MI sources, all IFS-named objects and TRACE.COMPONENT_USED. Historical sections below are audit context, not current source instructions.
@@ -65,4 +71,4 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 - Do not select, filter, join, group, rank, correlate, or infer order identity/readiness using OEE-sourced `RELEASE_NO` or `SEQUENCE_NO`. Do not use them as fallback keys when another source is missing or ambiguous.
 - Build and verify order identity only from approved, schema-verified MES/SAP sources and their validated relationships. Do not silently substitute OEE values for missing keys.
 - If the order cannot be uniquely resolved without OEE-sourced release/sequence values, report the identity/linkage as `UNVERIFIED` and state the evidence gap.
-- This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.
+- This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.\n\n### SAP S/4 DB-link timeout policy (2026-10-21)\n\n- For a narrowly scoped SAPSR3.<OBJECT>@S4 read-only query, an explicit timeout_ms may be set from 5,000 through 1,800,000 (30 minutes) when remote connection/query latency justifies it. The default remains 30,000 ms.\n- Non-SAP/MES queries and DUAL@S4 connectivity probes remain capped at 60,000 ms. The extended ceiling is source-specific, not a global timeout increase.\n- Every query must retain narrow predicates, binds, deterministic ordering/keyset pagination when scanning a scope, and a bounded page/result size. A longer timeout never authorizes an unbounded query.\n- Oracle call_timeout, the result-cache single-flight wait, and authenticated MCP transport must allow the selected timeout plus a small cleanup margin. Timeout remains part of the result-cache key.\n

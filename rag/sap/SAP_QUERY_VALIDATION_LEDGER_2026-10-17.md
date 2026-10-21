@@ -8,7 +8,7 @@ This ledger records prior query executions that can be supported by Local Cline 
 - Do not use SQL*Plus, direct Oracle clients, alternate database paths, or production writes.
 - The SQL reference file `sap_s4_mrp_sqlplus_queries.sql` has numbered sections `00–14`. The executable-statement count has not been independently verified, and there is no evidence that every section was run successfully. There is also no evidence that 14 separate MCP tools were created. Current evidence supports use of the unified read-only query tool and several existing domain tools.
 - Missing SQL/task ID, errors, timeouts, empty responses, or unresolved relationships are `UNVERIFIED`, not zero or absent.
-- Do not use `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, transfer/issue history, MES staging/fulfillment/MI, `TRACE.COMPONENT_USED`, or OEE-derived fields as Material Readiness evidence. Never query objects whose name contains `IFS`, case-insensitively.
+- Do not use `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, transfer/issue history, MES staging/fulfillment/MI, `TRACE.COMPONENT_USED`, or OEE-derived fields as Material Readiness evidence. Never query objects whose name contains the restricted legacy ERP token, case-insensitively.
 
 ## Verified query executions
 

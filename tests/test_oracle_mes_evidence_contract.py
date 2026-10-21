@@ -54,7 +54,7 @@ class OracleMesEvidenceContractTests(unittest.TestCase):
         self.assertEqual(contract["confidence"], "strong")
         self.assertEqual(
             contract["provenance"][0]["source"],
-            "TRACE.V_PPRODUCTION_PLAN",
+            "TRACE.V_PRODUCTION_PLAN",
         )
 
 

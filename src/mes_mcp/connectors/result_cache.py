@@ -418,7 +418,12 @@ class ResultCache:
 
         if not is_winner:
             try:
-                outcome = future.result(timeout=max(timeout_ms / 1000 + 5, 5))
+                # Preserve the normal five-second margin; long SAP @S4 calls
+                # receive a larger handoff margin after their explicit DB timeout.
+                wait_margin_seconds = 30 if timeout_ms > 60_000 else 5
+                outcome = future.result(
+                    timeout=max(timeout_ms / 1000 + wait_margin_seconds, 5)
+                )
             except Exception as exc:
                 return False, {"error": str(exc), "cache_status": "miss_error", "compute_error": True}
             return False, outcome

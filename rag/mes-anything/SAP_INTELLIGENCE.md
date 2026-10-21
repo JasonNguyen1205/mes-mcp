@@ -60,3 +60,13 @@ These are local TRACE objects; their names do not prove the live SAP source tabl
 - At this snapshot, the MES MCP S4 database-link status reported `reachable=false` with `DatabaseError`. A separate bounded `SELECT 1 FROM DUAL@S4` timed out after 10 seconds. These are failed probe results at that time; they do not establish a permanent outage or its cause.
 - DDL metadata requests for `TRACE.MV_PP_ORDER` and `TRACE.MV_PURCHASE_ORDERS` reported `VALID`; both definitions reference remote objects through `@S4`. DDL validity does not establish current SAP reachability or local data freshness.
 - Last-refresh timestamps were not retrieved, so materialized-view freshness is unverified. Do not infer stale local data, failed scheduled refresh, or a permanent remote outage from these probes alone.
+
+## 2026-10-20 — Live BOM and make/buy evidence for Material Readiness
+
+User correction: do not expect purchase orders for in-house manufactured materials. Select the supply path from plant-level `MARC-BESKZ` and `MARC-SOBSL` before querying purchasing.
+
+Live MES MCP evidence (client 500, plant 6730): `MAST` assignments for `20007574`, `20004576`, `20004579`, `20007573` are `STLAN=3`, `STLAL=01`; `STLAN=1` returned no rows and must not be treated as universal BOM absence. Parent `20007574` BOM `00008738` contains in-house components `20004576`, `20004579`, `20007573` at 1 ST each and external-type leaves `1825591` (10 G), `1847650` (50 MM), `1855711` (5.5 MM), plus non-material document nodes. Child BOMs are `00007846` (`20004576`), `00007843` (`20004579`), and `00008737` (`20007573`). Full effective recursive explosion remains unvalidated; preserve item-node/effectivity semantics.
+
+Exact MARC rows show `BESKZ=E` for the parent and three child assemblies; `BESKZ=F` for the individually listed external-type leaves in `SAP_MATERIAL_READINESS.md`. Lower-level `20004575`, `20004578`, `20007572` show `BESKZ=E`, `SOBSL=50`, a special-procurement/phantom candidate pending configuration verification. Current child orders match `VERID=1X01`, `MKAL.STLAN=3`, `MKAL.STLAL=01`.
+
+Rule: in-house components are tracked via their own planned/production orders, output/confirmations and order-specific RESB demand; absent PO/PR is not a supply failure. External components follow PR/PO/schedule/history/GR/reversal evidence. Candidate production orders are not pegged to a parent without allocation evidence. BOM evidence is single-level and not a validated recursive explosion; overall readiness remains `UNVERIFIED` until effectivity, order phase/output, eligible stock, QM, UOM and need-date gates close.

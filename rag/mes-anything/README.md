@@ -3,6 +3,7 @@
 This directory holds curated, human-readable knowledge artifacts imported from `/home/jason_nguyen/mes-anything`. The source workspace is not a Git repository. Source files were copied without overwriting existing MES MCP files.
 
 ## Contents
+- ../mes/MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md — user-confirmed order identity, routing separation, genealogy priority and material-transfer contracts; implementation and live-verification state are labeled explicitly.
 
 - `ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md` — current user-confirmed Admin Rule; authoritative for order identity and production-order date milestones.
 - `MES_INTELLIGENCE.md` — promoted MES consolidated knowledge generated 2026-10-15.

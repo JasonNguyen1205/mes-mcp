@@ -141,3 +141,10 @@ No code change should invent a new vector pipeline or modify DB schemas/services
 - Add regression tests in `tests/` mirroring sync behavior (idempotent upsert, stale invalidation, drift detection).
 - Keep RAG documents as the source of truth; vectors derive from them.
 - Maintain backward compatibility with existing lexical retrieval during transition.
+
+### SAP S/4 DB-link timeout policy (2026-10-21)
+
+- For a narrowly scoped SAPSR3.<OBJECT>@S4 read-only query, an explicit timeout_ms may be set from 5,000 through 1,800,000 (30 minutes) when remote connection/query latency justifies it. The default remains 30,000 ms.
+- Non-SAP/MES queries and DUAL@S4 connectivity probes remain capped at 60,000 ms. The extended ceiling is source-specific, not a global timeout increase.
+- Every query must retain narrow predicates, binds, deterministic ordering/keyset pagination when scanning a scope, and a bounded page/result size. A longer timeout never authorizes an unbounded query.
+- Oracle call_timeout, the result-cache single-flight wait, and authenticated MCP transport must allow the selected timeout plus a small cleanup margin. Timeout remains part of the result-cache key.

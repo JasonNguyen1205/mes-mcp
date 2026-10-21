@@ -2,7 +2,7 @@
 
 Enforces safety boundaries:
 - Blocks standalone SAP MCP and legacy aliases that bypass the unified MES runtime
-- Blocks SAP-specific tool namespaces; SAP live reads use oracle_mes_read_only_query
+- Requires live MES/SAP reads to use oracle_mes_read_only_query through the unified MES MCP; blocks legacy SAP query wrappers.
 - Enforces read-only SQL, approved @S4 link, and SAP object allowlist
 - Maintains a denylist of forbidden tool names and an allowlist pattern for schemas
 """
@@ -21,17 +21,18 @@ from typing import Any, Callable
 FORBIDDEN_TOOL_NAMES: frozenset[str] = frozenset((
     "sap_mcp",                  # raw SAP MCP — never allowed
     "oracle_mes_sap_query",     # legacy alias that bypasses the unified MES runtime
+    "sap_query",                # legacy wrapper bypasses unified query-tool policy
+    "sap_query_metadata",       # legacy wrapper bypasses unified query-tool policy
+    "sap_query_allowed_objects",# legacy wrapper bypasses unified query-tool policy
 ))
 
-# SAP domain and compatibility tools hosted inside the unified MES MCP. Live
-# SAP reads still use the bounded oracle_mes_read_only_query path.
+# Tool names retained for non-query orchestration compatibility. Live production data
+# must be read through oracle_mes_read_only_query, not through these wrappers.
 APPROVED_SAP_MCP_TOOLS: frozenset[str] = frozenset({
-    "sap_knowledge_search", "sap_link_health", "sap_connection_status",
-    "sap_object_inventory", "sap_sample_row", "sap_object_columns",
-    "sap_custom_po_source_metadata", "sap_allowed_objects",
-    "sap_order_component_requirements", "sap_material_procurement_evidence",
-    "sap_material_readiness_evidence", "sap_order_material_staging_readiness",
-    "sap_query", "sap_query_metadata", "sap_query_allowed_objects",
+    # Non-production context only. All live MES/SAP data reads must use the
+    # unified oracle_mes_read_only_query tool with verified SQL and binds.
+    "sap_knowledge_search",
+    "sap_allowed_objects",
 })
 
 # ---------------------------------------------------------------------------
@@ -42,8 +43,9 @@ ALLOWED_SCHEMAS: frozenset[str] = frozenset(("TRACE", "LINECONTROL", "SAPSR3"))
 
 ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     # TRACE standard
-    "DATA_", "LINK_ORDER_PCB", "LINKED_ORDER_NO", "GSID_SERIAL_ID",
-    "HUID_SERIAL", "MV_PP_ORDER", "ROUTING_STATION", "SI_STATION",
+    "DATA_", "LINK_ORDER_PCB", "LINKED_ORDER_NO", "LINK_BARCODE_HOUSING",
+    "LINK_BARCODE_PANEL", "MES_INTERNAL_UID", "GSID_SERIAL_ID",
+    "HUID_SERIAL", "MV_PP_ORDER", "ROUTING", "ROUTING_STATION", "SI_STATION",
     "STATION", "MATERIAL_TRANSFER", "SHOP_ORDER_HISTORY",
     "V_PRODUCTION_PLAN", "V_PPRODUCTION_PLAN", "FINISHED_GOOD_PS",
     # LINECONTROL
@@ -80,6 +82,23 @@ def _sql_without_comments_and_literals(sql: str) -> str:
     )
 
 
+# ---------------------------------------------------------------------------
+# Conditional limit-lift support (Admin Rule companion)
+# ---------------------------------------------------------------------------
+
+_HAS_WHERE_RE = re.compile(r"\bWHERE\b", re.IGNORECASE | re.DOTALL)
+
+
+def _has_valid_where_clause(sql: str) -> bool:
+    """Return True when the query contains a standalone WHERE clause.
+
+    Uses the same masking as validate_read_only_sql so comments and string
+    literals are ignored — only real keywords are scanned.
+    """
+    masked = _sql_without_comments_and_literals(sql)
+    return bool(_HAS_WHERE_RE.search(masked))
+
+
 def validate_read_only_sql(sql: str) -> str:
     """Validate a single read-only SELECT/WITH statement.
 
@@ -111,13 +130,30 @@ def validate_read_only_sql(sql: str) -> str:
         inspected,
         flags=re.IGNORECASE,
     )
-    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_OBJECTS", "ALL_COL_COMMENTS"}
+    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_OBJECTS", "ALL_COL_COMMENTS"}
     sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
     for raw_source, raw_link in remote_refs:
         source = raw_source.replace('"', "").replace(" ", "").upper()
         link = raw_link.upper()
+        if link == "DWH_PROD":
+            # DWH_PROD is an explicitly approved supplementary research link.
+            # Keep it restricted to the known SAP reporting schema and metadata
+            # discovery; it is never authoritative over live SAPSR3@S4 evidence.
+            if source in {"DUAL", "DUMMY", *metadata_sources}:
+                continue
+            if source.startswith("SAP."):
+                table_name = source.split(".", 1)[1]
+                approved_dwh_objects = {
+                    "MATERIAL", "MATERIAL_PLANT", "BATCH_STOCKS",
+                    "INVENTORY", "MATERIAL_ALLOCATION", "PURCHASE_ORDERS",
+                    "PURCHASE_ORDER_ITEMS", "PURCHASE_ORDER_SCHEDULES",
+                    "GOODS_RECEIPTS", "MATERIAL_DOCUMENTS",
+                }
+                if table_name in approved_dwh_objects:
+                    continue
+            raise ValueError("DWH_PROD is restricted to approved SAP reporting objects and metadata probes")
         if link != "S4":
-            raise ValueError("Only the approved SAP database link @S4 is allowed")
+            raise ValueError("Only the approved SAP database links @S4 and supplementary @DWH_PROD are allowed")
         if source in {"DUAL", "DUMMY", *metadata_sources}:
             continue
         if source.startswith("SAPSR3."):
@@ -300,7 +336,7 @@ def validate_tool_call(tool_name: str, params: dict[str, Any] | None = None) -> 
     if tool_lower in {f.lower() for f in FORBIDDEN_TOOL_NAMES}:
         raise GuardrailViolationError(
             f"Forbidden tool: '{tool_name}'. "
-            "Use oracle_mes_read_only_query with @S4 for SAP access instead.",
+            "Use oracle_mes_read_only_query through the unified MES MCP with verified sources, bind variables, row limits and timeout.",
             tool_name=tool_name,
         )
 
@@ -311,8 +347,8 @@ def validate_tool_call(tool_name: str, params: dict[str, Any] | None = None) -> 
         and tool_lower not in APPROVED_SAP_MCP_TOOLS
     ):
         raise GuardrailViolationError(
-            f"SAP access via '{tool_name}' blocked. Use approved MES MCP SAP domain tools "
-            "or execute live business SQL through oracle_mes_read_only_query with @S4.",
+            f"SAP access via '{tool_name}' blocked. Use oracle_mes_read_only_query through the unified MES MCP "
+            "with verified sources, bind variables, row limits and timeout.",
             tool_name=tool_name,
         )
 
@@ -389,7 +425,7 @@ def get_guardrail_report() -> dict[str, Any]:
         "forbidden_tools": sorted(FORBIDDEN_TOOL_NAMES),
         "allowed_schemas": sorted(ALLOWED_SCHEMAS),
         "allowed_table_prefixes": list(ALLOWED_TABLE_PREFIXES),
-        "sap_access_policy": "oracle_mes_read_only_query with @S4 SELECT/WITH only",
+        "sap_access_policy": "oracle_mes_read_only_query only for live MES/SAP data; SAPSR3 sources require @S4; legacy sap_query wrappers are forbidden",
         "dml_ddl_blocked": True,
         "for_update_blocked": True,
         "multi_statement_blocked": True,

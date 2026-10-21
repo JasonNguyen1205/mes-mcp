@@ -21,10 +21,10 @@ class ShopOrderSourceRulesTests(unittest.TestCase):
 
         identity, source, fallback_reason = _shop_order_identity("100", "P1")
 
-        self.assertEqual(source, "TRACE.V_PPRODUCTION_PLAN")
+        self.assertEqual(source, "TRACE.V_PRODUCTION_PLAN")
         self.assertIsNone(fallback_reason)
         self.assertEqual(identity[0]["ORDER_NO"], "100")
-        self.assertIn("V_PPRODUCTION_PLAN", rows.call_args.args[0])
+        self.assertIn("V_PRODUCTION_PLAN", rows.call_args.args[0])
         self.assertEqual(rows.call_count, 1)
 
     @patch("mes_mcp.connectors.oracle_mes._rows")
@@ -37,16 +37,27 @@ class ShopOrderSourceRulesTests(unittest.TestCase):
         identity, source, fallback_reason = _shop_order_identity("100", "P1")
 
         self.assertEqual(source, "TRACE.SHOP_ORDER_HISTORY")
-        self.assertEqual(fallback_reason, "no_matching_record")
+        self.assertEqual(fallback_reason, "no_matching_record_in_v_production_plan")
         self.assertEqual(identity[0]["IFS_VERSION"], 2)
-        self.assertIn("V_PPRODUCTION_PLAN", rows.call_args_list[0].args[0])
+        self.assertIn("V_PRODUCTION_PLAN", rows.call_args_list[0].args[0])
         self.assertIn("SHOP_ORDER_HISTORY", rows.call_args_list[1].args[0])
+
+    @patch("mes_mcp.connectors.oracle_mes._rows")
+    def test_shop_order_does_not_fallback_when_primary_query_errors(self, rows):
+        rows.side_effect = RuntimeError("view unavailable")
+
+        with self.assertRaisesRegex(RuntimeError, "view unavailable"):
+            _shop_order_identity("100", "P1")
+
+        self.assertEqual(rows.call_count, 1)
+        self.assertIn("TRACE.V_PRODUCTION_PLAN", rows.call_args.args[0])
+        self.assertNotIn("V_PPRODUCTION_PLAN", rows.call_args.args[0])
 
     @patch("mes_mcp.connectors.oracle_mes._rows")
     def test_order_research_does_not_use_packing_history(self, rows):
         def fake_rows(sql, binds=None, limit=100, **kwargs):
             statement = str(sql).upper()
-            if "V_PPRODUCTION_PLAN" in statement:
+            if "V_PRODUCTION_PLAN" in statement:
                 return []
             if "SHOP_ORDER_HISTORY" in statement:
                 return [{"CONTRACT": "FRIWO", "ORDER_NO": "100", "PART_NO": "P1", "IFS_VERSION": 2}]
@@ -72,7 +83,7 @@ class ShopOrderSourceRulesTests(unittest.TestCase):
         self.assertTrue(all("FINISHED_GOOD_PS_HISTORY" not in sql for sql in packing_queries))
         self.assertEqual(result["packing"][0]["SOURCE"], "TRACE.FINISHED_GOOD_PS")
         self.assertEqual(result["identity_source"], "TRACE.SHOP_ORDER_HISTORY")
-        self.assertEqual(result["identity_fallback_reason"], "no_matching_record")
+        self.assertEqual(result["identity_fallback_reason"], "no_matching_record_in_v_production_plan")
 
 
 if __name__ == "__main__":

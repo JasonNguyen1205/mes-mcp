@@ -18,7 +18,6 @@ from .tools.library import build_library_bundle
 from .tools.models import build_model_bundle
 from .tools.oracle_mes import build_oracle_mes_bundle
 from .tools.sap import build_sap_bundle
-from .tools.sap_query import build_sap_query_bundle
 from .tools.sql_builder import build_sql_builder_bundle
 from .tools.traceability import build_traceability_bundle
 
@@ -98,6 +97,5 @@ def build_default_library(settings: AppSettings) -> ToolLibrary:
             build_oracle_mes_bundle(),
             build_sql_builder_bundle(),
             build_sap_bundle(),
-            build_sap_query_bundle(),
         ),
     )

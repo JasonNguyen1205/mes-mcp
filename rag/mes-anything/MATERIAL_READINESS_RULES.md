@@ -35,6 +35,7 @@ Each must be verified separately; none is interchangeable proof:
 
 ## Query & Analysis Rules
 
+- **Explicit approval is required for every live SQL execution.** Before execution, show the exact SQL/template, source objects, bind values, plant/order/material/date scope, deterministic ordering, row/page bounds, timeout, and purpose. This includes metadata/schema probes, connectivity checks, diagnostics, and SQL embedded in fixed-purpose MCP tools. Approval is query- and parameter-specific; changed SQL or binds require renewed approval. If approval is absent, do not execute; continue only with non-live code review, tests, and query preparation. Record approval and results in the durable checkpoint.
 - **Zero QTY_ISSUED in MES allocation** ≠ zero demand; means nothing issued yet.
 - **Zero MARD stock per storage location** ≠ zero availability (could be in transit, QC, or allocated).
 - **PO presence alone** ≠ available supply; must reconcile against EINDT, received quantity, and GR status.

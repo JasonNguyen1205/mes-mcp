@@ -11,6 +11,7 @@ Use these files as operational context, not as a substitute for live validation.
 - [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md): Order No-level routing resolution. Prefer `V_PRODUCTION_PLAN`; use `AUFNR/AUFPL` and operation/work-center context for SAP routing; keep MES routing separate and require genealogy/Unit Serial for production evidence.
 - [MATERIAL_TRANSFER_SCHEMA.md](MATERIAL_TRANSFER_SCHEMA.md): live Oracle dictionary contract for `TRACE.MATERIAL_TRANSFER` and `TRACE.MATERIAL_TRANSFER_BB`; confirms the component/lot/quantity/date/line/status fields used by material-transfer evidence. This validates schema shape only, not consumption/readiness semantics.
 ## Files
+- [MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md](MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md): user-confirmed SAP product → AUFNR → MES ORDER_NO identity, V_PRODUCTION_PLAN primary, separate SAP/MES routing, MES_INTERNAL_UID genealogy priority, and per-table material-transfer columns; see its verification-status section before treating physical joins as established.
 - [ORACLE_SQL_PLSQL_ENGINEERING.md](ORACLE_SQL_PLSQL_ENGINEERING.md): Oracle SQL correctness, schema discovery, PL/SQL comprehension, execution-plan analysis, query optimization, and evidence-gated self-learning.
 - [MES_DATABASE_CATALOG.md](MES_DATABASE_CATALOG.md): Oracle database, schemas, key objects and column-level observations.
 - [MES_CORE.md](MES_CORE.md): MES application entry point and traceability domain.

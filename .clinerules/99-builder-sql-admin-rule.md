@@ -34,6 +34,7 @@ This Admin Rule applies to:
 2. Use schema metadata when available, but metadata lookup failure or an incomplete repository allowlist is not a hard gate for attempting a narrowly scoped query from the supplied reference. Record schema status as `UNVERIFIED` until live evidence returns; never infer object absence from metadata errors or timeouts.
 3. `mes-mcp__oracle_mes_read_only_query` is the unified execution path. Legacy compatibility tools may be invoked only when exposed by the same MES MCP runtime and must preserve the same protections. Do not let a repository business-object allowlist silently suppress a bounded, reference-driven query attempt; retain valid identifiers, mandatory `@S4`, binds, row/result limits, timeouts, and IFS exclusion.
 4. No agent may use direct database clients, Oracle SQL*Plus, SAP SE16/ADT, tnsping, or any non-MCP execution path for production data.
+5. **Per-query approval is mandatory.** Before each live SQL execution, including metadata/schema and connectivity queries or SQL invoked by a fixed-purpose tool, obtain explicit approval for the exact statement/template and exact bind values/scope, source objects, ordering, pagination/row cap, timeout, and purpose. A tool/workflow approval is not blanket approval for every invocation; changed SQL or parameters require new approval. Log the approval and execution result. If approval is missing, do not execute; continue with code review, tests, and query preparation only.
 
 ### Code Path Requirements
 - The canonical unified path for read-only Oracle MES/SAP queries is `src/mes_mcp/tools/oracle_mes.py::oracle_mes_read_only_query`.
@@ -131,3 +132,10 @@ RAG must always be synchronized with embedded vector memory in Cline. See `00-co
 - Build and verify order identity only from approved, schema-verified MES/SAP sources and their validated relationships. Do not silently substitute OEE values for missing keys.
 - If the order cannot be uniquely resolved without OEE-sourced release/sequence values, report the identity/linkage as `UNVERIFIED` and state the evidence gap.
 - This is source-specific: it does not prohibit use of same-named fields from an independently verified, approved non-OEE source when needed and authorized. Record source provenance for every identity key.
+
+### SAP S/4 DB-link timeout policy (2026-10-21)
+
+- For a narrowly scoped SAPSR3.<OBJECT>@S4 read-only query, an explicit timeout_ms may be set from 5,000 through 1,800,000 (30 minutes) when remote connection/query latency justifies it. The default remains 30,000 ms.
+- Non-SAP/MES queries and DUAL@S4 connectivity probes remain capped at 60,000 ms. The extended ceiling is source-specific, not a global timeout increase.
+- Every query must retain narrow predicates, binds, deterministic ordering/keyset pagination when scanning a scope, and a bounded page/result size. A longer timeout never authorizes an unbounded query.
+- Oracle call_timeout, the result-cache single-flight wait, and authenticated MCP transport must allow the selected timeout plus a small cleanup margin. Timeout remains part of the result-cache key.

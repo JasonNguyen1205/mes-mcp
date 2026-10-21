@@ -4,27 +4,36 @@ import datetime
 import re
 from typing import Any
 
-# Explicitly approved SAP objects only. Add objects after validating purpose and access.
-# Explicitly approved SAP business-query objects. This list controls row-level
-# SELECT access; only add after project-specific verification and approval.
+from ..query_timeout import is_sap_s4_db_link_query, validate_query_timeout_ms
+
+# SAP business-row query allowlist. The user explicitly authorized promotion of
+# every SAP business table named in the project reference documents. Inclusion
+# permits bounded read-only SELECTs only; it does not assert live existence,
+# field compatibility, business semantics, or readiness evidence. IFS-named
+# objects remain excluded by Admin Rule 99-ifs-exclusion.
 SAP_OBJECTS = frozenset({
-    "AUFK", "AFKO", "AFPO", "RESB", "EBAN", "EKKO", "EKPO", "EKET", "EKES",
-    "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC",
-    "MARA", "MARC", "MARD", "MCHB", "MBEW", "MSKU", "MSLB",
+    "AUFK", "AFKO", "AFPO", "AFRU", "AFVC", "RESB", "EBAN", "EBKN", "EKKO", "EKPO", "EKET", "EKES", "EKKN",
+    "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC", "MKPF", "MSEG", "T156T", "T006", "T006A", "TQ07",
+    "MARA", "MAKT", "MARC", "MARD", "MARM", "MCHB", "MBEW", "MSKU", "MSLB", "MSKA", "MSPR", "MKOL",
+    "MAST", "MKAL", "STKO", "STAS", "STPO",
+    "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
+    "QPCT", "QPAC", "QPAM", "QAMB",
+    "MDKP", "MDTB", "MDVM", "MDVL", "PBED", "PBIM",
     "ZFW_SO_REL_DATE", "ZFWVN_PO_SCHED", "ZFWVN_PO_CONF",
     "ZFWVN_PP_WT_PSA3", "ZFWVN_PP_WT_PSA4",
 })
 
-# Objects named by the supplied SAP S/4HANA table/field reference. They are
-# enabled for bounded metadata discovery only; their live existence, columns,
-# compatibility-view behavior and business-row access are not thereby verified.
+# Provenance sets retain which candidates came from the supplied reference and
+# which are S/4 compatibility predecessors. These are now also enabled for
+# bounded business-row SELECTs per the user's explicit allowlist instruction;
+# live existence and columns still require query-scoped verification.
 SAP_REFERENCE_OBJECTS = frozenset({
-    "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
-    "MAST", "STKO", "STAS", "STPO",
+    "AFRU", "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
+    "QPCT", "QPAC", "QPAM", "TQ07", "QAMB",
 })
-# S/4 material-document predecessors are discoverable as metadata only; MATDOC
-# remains the preferred S/4 source until the live system proves otherwise.
 SAP_COMPATIBILITY_OBJECTS = frozenset({"MKPF", "MSEG"})
+# Metadata helpers have a separate, stricter allowlist; dictionary/catalog
+# sources remain metadata-only and require table/object-name binds.
 SAP_METADATA_OBJECTS = SAP_OBJECTS | SAP_REFERENCE_OBJECTS | SAP_COMPATIBILITY_OBJECTS
 
 # Local OEE/TRACE projections whose lineage/columns were inspected in RAG evidence.
@@ -51,6 +60,14 @@ def _query_identifier(value: str) -> str:
     if "IFS" in name:
         raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
     return name
+
+def _sap_material_key(value: str) -> str:
+    """Normalize numeric SAP material IDs to the live 18-character internal key."""
+    material = str(value or "").strip()
+    if material.isdigit() and len(material) < 18:
+        return material.zfill(18)
+    return material
+
 
 def _metadata_identifier(value: str) -> str:
     """Validate a SAP object name for dictionary-only metadata discovery."""
@@ -103,7 +120,11 @@ def _sap_rows(
     """
     if not 1 <= limit <= 500:
         raise ValueError("limit must be between 1 and 500")
-    effective_timeout_ms = min(max(int(timeout_ms), 5000), 60000)
+    if is_sap_s4_db_link_query(sql):
+        effective_timeout_ms = validate_query_timeout_ms(sql, timeout_ms)
+    else:
+        # Preserve the legacy 60-second clamp for DUAL probes and local projections.
+        effective_timeout_ms = min(max(int(timeout_ms), 5000), 60000)
     from .oracle_mes import read_only_query
 
     result = read_only_query(
@@ -371,7 +392,6 @@ def object_columns(
                        AND ft.FIELDNAME = f.FIELDNAME
                        AND ft.DDLANGUAGE = 'E'
                        AND ft.AS4LOCAL = 'A'
-                       AND ft.AS4VERS = f.AS4VERS
                       WHERE f.TABNAME = :name
                         AND f.AS4LOCAL = 'A'
                         AND f.POSITION > :after_column_id
@@ -448,6 +468,80 @@ def object_inventory(names: list[str] | None = None, timeout_ms: int = 60000) ->
                     "not_returned": sum(x["status"] == "not_returned" for x in results),
                     "errors": sum(x["status"] == "error" for x in results)},
         "note": "not_returned is inconclusive; remote dictionary visibility may be restricted."}
+
+def material_readiness_order_discovery(
+    order_prefix: str = "102%",
+    limit: int = 100,
+    explicit_orders: list[str] | None = None,
+    page_offset: int = 0,
+) -> dict[str, Any]:
+    """Discover bounded MES production-order candidates without OEE identity keys.
+
+    Uses TRACE.V_PRODUCTION_PLAN through the unified MES read-only query path.
+    Grouping is by contract, MES ORDER_NO, part and plant; RELEASE_NO and
+    SEQUENCE_NO are deliberately excluded from identity and grouping.
+    """
+    prefix = str(order_prefix or "").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_%.-]{1,32}", prefix):
+        raise ValueError("order_prefix contains unsupported characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500")
+    if isinstance(page_offset, bool) or not isinstance(page_offset, int) or page_offset < 0:
+        raise ValueError("page_offset must be a non-negative integer")
+    selected = list(dict.fromkeys(str(value).strip() for value in (explicit_orders or []) if str(value).strip()))
+    if len(selected) > 100 or any(not re.fullmatch(r"[0-9]{1,12}", value) for value in selected):
+        raise ValueError("explicit_orders must contain at most 100 numeric MES order identifiers")
+
+    binds: dict[str, Any] = {"order_prefix": prefix}
+    explicit_filter = ""
+    if selected:
+        placeholders = []
+        for index, order_no in enumerate(selected):
+            bind_name = f"order_{index}"
+            placeholders.append(f":{bind_name}")
+            binds[bind_name] = order_no
+        explicit_filter = f" AND ORDER_NO IN ({', '.join(placeholders)})"
+    sql = f"""SELECT CONTRACT, ORDER_NO, PART_NO, WERKS,
+                       REVISED_QTY_DUE, NEED_DATE, PLAN_START_TIME,
+                       PLAN_FINISHED_TIME, MATERIAL_STATE, ROUTING_ROW_COUNT
+                FROM (
+                    SELECT CONTRACT, ORDER_NO, PART_NO, WERKS,
+                           REVISED_QTY_DUE, NEED_DATE, PLAN_START_TIME,
+                           PLAN_FINISHED_TIME, MATERIAL_STATE,
+                           COUNT(*) OVER (PARTITION BY CONTRACT, ORDER_NO, PART_NO, WERKS) AS ROUTING_ROW_COUNT,
+                           ROW_NUMBER() OVER (
+                               PARTITION BY CONTRACT, ORDER_NO, PART_NO, WERKS
+                               ORDER BY PLAN_START_TIME DESC NULLS LAST,
+                                        NEED_DATE DESC NULLS LAST,
+                                        PLAN_FINISHED_TIME DESC NULLS LAST
+                           ) AS RN
+                    FROM TRACE.V_PRODUCTION_PLAN
+                    WHERE ORDER_NO LIKE :order_prefix
+                      AND LENGTH(ORDER_NO) <> 6
+                      AND ORDER_NO NOT LIKE '02%'
+                      {explicit_filter}
+                )
+                WHERE RN = 1
+                ORDER BY PLAN_START_TIME DESC NULLS LAST,
+                         NEED_DATE DESC NULLS LAST,
+                         ORDER_NO DESC, CONTRACT, PART_NO, WERKS
+                OFFSET :page_offset ROWS FETCH NEXT :page_size ROWS ONLY"""
+    binds["page_offset"] = page_offset
+    binds["page_size"] = limit
+    rows = _rows(sql, binds, limit=limit, timeout_ms=60000)
+    return {
+        "status": "LIMITED" if len(rows) >= limit else "VERIFIED_QUERY",
+        "source": "TRACE.V_PRODUCTION_PLAN",
+        "rows": rows,
+        "count": len(rows),
+        "limit": limit,
+        "truncated_or_limited": len(rows) >= limit,
+        "identity_fields": ["CONTRACT", "ORDER_NO", "PART_NO", "WERKS"],
+        "excluded_identity_fields": ["RELEASE_NO", "SEQUENCE_NO"],
+        "read_only": True,
+        "note": "A limit-reached result may have more order groups; use deterministic continuation or a narrower explicit order scope before treating discovery as exhaustive.",
+    }
+
 
 def _normalize_aufnr(order_no: str) -> str | None:
     """Normalize a numeric MES ORDER_NO/SO to SAP AUFNR's 12-character form.
@@ -560,6 +654,7 @@ def order_component_requirements(
     sql = """SELECT MANDT, AUFNR, RSNUM, RSPOS, MATNR,
                       LTRIM(MATNR, '0') AS COMP_PART_NO,
                       WERKS AS PLANT, BDTER AS NEED_DATE,
+                      EBELN, EBELP, BANFN, BNFPO, CHARG, LGORT, SOBKZ, PLNUM,
                       BDMNG AS REQUIRED_QTY, ENMNG AS WITHDRAWN_QTY,
                       GREATEST(NVL(BDMNG, 0) - NVL(ENMNG, 0), 0) AS OPEN_QTY,
                       MEINS AS UOM, XLOEK AS DELETION_FLAG,
@@ -569,6 +664,28 @@ def order_component_requirements(
                ORDER BY AUFNR, BDTER, MATNR, RSNUM, RSPOS"""
     rows = _sap_rows(sql, binds, limit=limit, timeout_ms=30000)
     active = [row for row in rows if str(row.get("DELETION_FLAG") or "").strip() == ""]
+    procurement_references = []
+    for row in active:
+        po_no = str(row.get("EBELN") or "").strip()
+        po_item = str(row.get("EBELP") or "").strip()
+        pr_no = str(row.get("BANFN") or "").strip()
+        pr_item = str(row.get("BNFPO") or "").strip()
+        if po_no and po_item:
+            allocation_status = "DIRECT_PO_ITEM_REFERENCE"
+        elif pr_no and pr_item:
+            allocation_status = "DIRECT_PR_ITEM_REFERENCE"
+        else:
+            allocation_status = "NO_DIRECT_PROCUREMENT_REFERENCE_IN_RESB"
+        procurement_references.append({
+            "aufnr": row.get("AUFNR"), "reservation": row.get("RSNUM"),
+            "reservation_item": row.get("RSPOS"), "component_material": row.get("COMP_PART_NO"),
+            "plant": row.get("PLANT"), "required_qty": row.get("REQUIRED_QTY"),
+            "uom": row.get("UOM"), "purchase_order": po_no or None,
+            "purchase_order_item": po_item or None, "purchase_requisition": pr_no or None,
+            "purchase_requisition_item": pr_item or None, "batch": row.get("CHARG"),
+            "storage_location": row.get("LGORT"), "special_stock": row.get("SOBKZ"),
+            "planned_order": row.get("PLNUM"), "evidence_status": allocation_status,
+        })
     summaries: dict[tuple[str, str, str], dict[str, Any]] = {}
     totals_by_uom: dict[str, dict[str, float]] = {}
     for row in active:
@@ -610,11 +727,527 @@ def order_component_requirements(
         "truncated_or_limited": len(rows) == limit,
         "evidence_status": "VERIFIED_LIVE_RESB_ROWS" if rows else "VERIFIED_QUERY_NO_ROWS",
         "component_demand_summary": component_summary,
+        "procurement_references": procurement_references,
+        "procurement_reference_summary": {
+            "direct_po_item_references": sum(item["evidence_status"] == "DIRECT_PO_ITEM_REFERENCE" for item in procurement_references),
+            "direct_pr_item_references": sum(item["evidence_status"] == "DIRECT_PR_ITEM_REFERENCE" for item in procurement_references),
+            "no_direct_reference_in_resb": sum(item["evidence_status"] == "NO_DIRECT_PROCUREMENT_REFERENCE_IN_RESB" for item in procurement_references),
+            "note": "Direct RESB references are allocation evidence candidates at reservation-item grain; validate PO item status, quantities, dates and receipts before counting supply coverage.",
+        },
         "demand_totals_by_uom": [{"uom": uom, **totals_by_uom[uom]} for uom in sorted(totals_by_uom)],
         "quantity_semantics": "One production order is queried directly by normalized AUFNR. BDMNG=required; ENMNG=withdrawn; OPEN_QTY=max(BDMNG-ENMNG,0). Never sum unlike UOMs.",
         "excluded_rows": len(rows) - len(active),
         "interpretation": "Demand completeness depends on the bounded RESB result, not a separate SO/AUFNR bridge. Zero open quantity is not proof of material readiness.",
     }
+
+
+
+def _diagnose_pr_scope_mismatch(rows: list[dict[str, Any]], plant: str, limit: int = 10) -> dict[str, Any]:
+    """Compare exact known EBAN keys with the exact broad-query predicates."""
+    keys = sorted({
+        (str(r.get("BANFN") or "").strip(), str(r.get("BNFPO") or "").strip(),
+         _sap_matnr_lookup(str(r.get("MATNR") or "").strip()), str(r.get("LFDAT") or "").strip())
+        for r in rows
+        if r.get("BANFN") and r.get("BNFPO") and r.get("MATNR")
+    })
+    if not keys:
+        return {"status": "NOT_RUN_NO_EXACT_KEYS", "exact_keys": [], "rows": []}
+    key_binds: dict[str, Any] = {"mandt": "500"}
+    key_predicates = []
+    for i, (pr, item, _material, _date) in enumerate(keys):
+        key_binds[f"pr{i}"] = pr
+        key_binds[f"item{i}"] = item
+        key_predicates.append(f"(BANFN=:pr{i} AND BNFPO=:item{i})")
+    key_sql = (
+        "SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LFDAT,LOEKZ "
+        "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND (" + " OR ".join(key_predicates) + ") "
+        "ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
+    )
+    case_binds = {**key_binds, "plant": str(plant).strip(), "date_from": "20261001"}
+    case_material_terms = []
+    for i, (pr, item, material, _date) in enumerate(keys):
+        case_binds[f"case_pr{i}"] = pr
+        case_binds[f"case_item{i}"] = item
+        case_binds[f"case_mat{i}"] = material
+        case_material_terms.append(
+            f"(BANFN=:case_pr{i} AND BNFPO=:case_item{i} AND MATNR=:case_mat{i})"
+        )
+    case_sql = (
+        "SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LFDAT,LOEKZ,"
+        "CASE WHEN (" + " OR ".join(case_material_terms) + ") THEN 1 ELSE 0 END AS SQL_MATERIAL_MATCH,"
+        "CASE WHEN WERKS=:plant THEN 1 ELSE 0 END AS SQL_PLANT_MATCH,"
+        "CASE WHEN LFDAT >= :date_from THEN 1 ELSE 0 END AS SQL_DATE_MATCH,"
+        "CASE WHEN (LOEKZ IS NULL OR LOEKZ <> 'X') THEN 1 ELSE 0 END AS SQL_ACTIVE_MATCH "
+        "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND (" + " OR ".join(key_predicates) + ") "
+        "ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
+    )
+    query_errors = []
+    try:
+        found = _sap_rows(key_sql, key_binds, limit=min(max(limit, len(keys)), 20), timeout_ms=20000)
+    except Exception as exc:
+        return {
+            "status": "PARTIAL_DIAGNOSTIC",
+            "exact_keys": [{"BANFN": pr, "BNFPO": item, "MATNR": material, "LFDAT": date}
+                           for pr, item, material, date in keys],
+            "rows": [], "query_errors": [{"stage": "exact_keys", "error_type": type(exc).__name__, "message": str(exc)[:250]}],
+        }
+    filtered = []
+    per_key_filter_results = []
+    for pr, item, material, _date in keys:
+        filtered_binds = {
+            "mandt": "500", "banfn": pr, "bnfpo": item, "material": material,
+            "plant": str(plant).strip(), "date_from": "20261001",
+        }
+        filtered_sql = (
+            "SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LFDAT,LOEKZ "
+            "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND BANFN=:banfn AND BNFPO=:bnfpo "
+            "AND MATNR=:material AND WERKS=:plant AND LFDAT >= :date_from "
+            "AND (LOEKZ IS NULL OR LOEKZ <> 'X') ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
+        )
+        try:
+            key_rows = _sap_rows(filtered_sql, filtered_binds, limit=10, timeout_ms=20000)
+            filtered.extend(key_rows)
+            per_key_filter_results.append({
+                "BANFN": pr, "BNFPO": item, "MATNR": material,
+                "returned": len(key_rows), "status": "MATCHED" if key_rows else "NO_MATCH_UNDER_FILTERS",
+            })
+        except Exception as exc:
+            query_errors.append({
+                "stage": f"exact_key_with_filters:{pr}/{item}",
+                "error_type": type(exc).__name__, "message": str(exc)[:250],
+            })
+            per_key_filter_results.append({
+                "BANFN": pr, "BNFPO": item, "MATNR": material,
+                "returned": 0, "status": "UNVERIFIED_QUERY_ERROR",
+            })
+    try:
+        sql_flags = _sap_rows(case_sql, case_binds, limit=min(max(limit, len(keys)), 20), timeout_ms=20000)
+    except Exception as exc:
+        sql_flags = []
+        query_errors.append({"stage": "exact_keys_predicate_flags", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+    expected = {(pr, item): (material, date) for pr, item, material, date in keys}
+    checked = []
+    found_keys = set()
+    for row in found:
+        key = (str(row.get("BANFN") or "").strip(), str(row.get("BNFPO") or "").strip())
+        found_keys.add(key)
+        material, expected_date = expected.get(key, (None, None))
+        actual_material = str(row.get("MATNR") or "").strip()
+        actual_plant = str(row.get("WERKS") or "").strip()
+        actual_date = str(row.get("LFDAT") or "").strip()
+        deletion = str(row.get("LOEKZ") or "").strip().upper()
+        checked.append({
+            **row, "EXPECTED_MATNR": material, "EXPECTED_LFDAT": expected_date,
+            "MATNR_MATCH": actual_material == material, "PLANT_MATCH": actual_plant == str(plant).strip(),
+            "DATE_MATCH": actual_date >= "20261001", "ACTIVE_ITEM_MATCH": deletion not in {"X", "L"},
+            "MATCHES_BROAD_FILTERS": (
+                actual_material == material and actual_plant == str(plant).strip()
+                and actual_date >= "20261001" and deletion not in {"X", "L"}
+            ),
+        })
+    filtered_keys = {(str(r.get("BANFN") or "").strip(), str(r.get("BNFPO") or "").strip()) for r in filtered}
+    missing = [
+        {"BANFN": pr, "BNFPO": item, "MATNR": material, "LFDAT": date}
+        for pr, item, material, date in keys if (pr, item) not in found_keys
+    ]
+    filtered_missing = [
+        {"BANFN": pr, "BNFPO": item, "MATNR": material, "LFDAT": date}
+        for pr, item, material, date in keys if (pr, item) in found_keys and (pr, item) not in filtered_keys
+    ]
+    return {
+        "status": "VERIFIED_DIAGNOSTIC" if not missing else "PARTIAL_DIAGNOSTIC",
+        "exact_keys": [{"BANFN": pr, "BNFPO": item, "MATNR": material, "LFDAT": date}
+                       for pr, item, material, date in keys],
+        "rows": checked, "exact_key_rows_returned": len(found),
+        "filtered_exact_key_rows_returned": len(filtered),
+        "per_key_filter_results": per_key_filter_results,
+        "sql_predicate_flags": sql_flags,
+        "missing_exact_keys": missing, "missing_under_broad_predicates": filtered_missing,
+        "query_count": 2 + len(keys), "query_errors": query_errors,
+        "interpretation": "The identity query fetches known PR keys, separate single-key queries apply the exact broad-query material/plant/date/active-item predicates, and a CASE query evaluates individual predicates on the exact rows. This distinguishes bind/key-composition issues from absent PR identity; it does not establish allocation or readiness.",
+    }
+
+
+def sap_pr_scope_diagnostic_evidence(
+    exact_keys: list[dict[str, Any]],
+    plant: str,
+    date_from: str = "20261001",
+) -> dict[str, Any]:
+    """Diagnose exact EBAN PR items against broad material/plant/date/active filters.
+
+    This is a bounded, read-only diagnostic only. It does not infer PO allocation
+    or material readiness. At most ten caller-supplied keys are queried together.
+    """
+    if not isinstance(exact_keys, list) or not 1 <= len(exact_keys) <= 10:
+        raise ValueError("exact_keys must contain 1..10 items")
+    plant_value = str(plant or "").strip()
+    if not plant_value or len(plant_value) > 4:
+        raise ValueError("plant must contain 1..4 characters")
+    date_value = str(date_from or "").strip()
+    if not re.fullmatch(r"\d{8}", date_value):
+        raise ValueError("date_from must use YYYYMMDD format")
+
+    keys: list[dict[str, str]] = []
+    seen: set[tuple[str, str]] = set()
+    for index, item in enumerate(exact_keys):
+        if not isinstance(item, dict):
+            raise ValueError(f"exact_keys[{index}] must be an object")
+        banfn = str(item.get("BANFN") or "").strip()
+        bnfpo = str(item.get("BNFPO") or "").strip()
+        matnr = _sap_matnr_lookup(str(item.get("MATNR") or "").strip())
+        if not re.fullmatch(r"\d{1,10}", banfn):
+            raise ValueError(f"exact_keys[{index}].BANFN must be numeric")
+        if not re.fullmatch(r"\d{1,5}", bnfpo):
+            raise ValueError(f"exact_keys[{index}].BNFPO must be numeric")
+        if not matnr or len(matnr) > 40:
+            raise ValueError(f"exact_keys[{index}].MATNR must contain 1..40 characters")
+        if (banfn, bnfpo) in seen:
+            raise ValueError("exact_keys must not contain duplicate BANFN/BNFPO pairs")
+        seen.add((banfn, bnfpo))
+        keys.append({"BANFN": banfn, "BNFPO": bnfpo, "MATNR": matnr})
+
+    expected_fields = ["MANDT", "BANFN", "BNFPO", "MATNR", "WERKS", "LFDAT", "LOEKZ"]
+    try:
+        schema = verify_sap_reference_schema(
+            objects=["EBAN"], expected_fields={"EBAN": expected_fields}, timeout_ms=30000
+        )
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_SCHEMA", "diagnostic_status": "SKIPPED_SCHEMA_FAILURE",
+            "schema_error": {"type": type(exc).__name__, "message": str(exc)[:500]},
+            "query_count": 0, "read_only": True,
+        }
+    meta = next((row for row in schema.get("results", [])
+                 if str(row.get("object", "")).upper() == "EBAN"), None)
+    if (not meta or meta.get("status") != "VERIFIED_FIELDS"
+            or set(expected_fields) - {str(field).upper() for field in meta.get("fields", [])}):
+        return {
+            "status": "UNVERIFIED_SCHEMA", "diagnostic_status": "SKIPPED_SCHEMA_FAILURE",
+            "schema_gate": meta or {"object": "EBAN", "status": "UNVERIFIED_NO_METADATA"},
+            "query_count": 0, "read_only": True,
+        }
+
+    binds: dict[str, Any] = {"mandt": "500", "plant": plant_value, "date_from": date_value}
+    key_predicates: list[str] = []
+    case_flags: list[str] = []
+    for index, key in enumerate(keys):
+        binds[f"banfn_{index}"] = key["BANFN"]
+        binds[f"bnfpo_{index}"] = key["BNFPO"]
+        binds[f"matnr_{index}"] = key["MATNR"]
+        pair = f"(BANFN = :banfn_{index} AND BNFPO = :bnfpo_{index})"
+        key_predicates.append(pair)
+        case_flags.extend([
+            f"CASE WHEN MATNR = :matnr_{index} THEN 1 ELSE 0 END AS MATNR_MATCH_{index}",
+            "CASE WHEN WERKS = :plant THEN 1 ELSE 0 END AS PLANT_MATCH_" + str(index),
+            "CASE WHEN LFDAT >= :date_from THEN 1 ELSE 0 END AS DATE_MATCH_" + str(index),
+            "CASE WHEN LOEKZ IS NULL OR UPPER(TRIM(LOEKZ)) NOT IN ('X', 'L') THEN 1 ELSE 0 END AS ACTIVE_ITEM_MATCH_" + str(index),
+        ])
+    sql = (
+        "SELECT BANFN, BNFPO, MATNR, WERKS, LFDAT, LOEKZ, " + ", ".join(case_flags)
+        + " FROM SAPSR3.EBAN@S4 WHERE MANDT = :mandt AND ("
+        + " OR ".join(key_predicates)
+        + ") ORDER BY LFDAT DESC, BANFN DESC, BNFPO DESC"
+    )
+    try:
+        rows = _sap_rows(sql, binds, limit=10, timeout_ms=20000)
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_QUERY_ERROR", "diagnostic_status": "QUERY_ERROR",
+            "query_error": {"type": type(exc).__name__, "message": str(exc)[:500]},
+            "query_count": 1, "schema_gate": {"object": "EBAN", "status": "VERIFIED_FIELDS"},
+            "read_only": True,
+        }
+
+    requested = {(key["BANFN"], key["BNFPO"]): key for key in keys}
+    returned: set[tuple[str, str]] = set()
+    classified: list[dict[str, Any]] = []
+    for row in rows:
+        banfn = str(row.get("BANFN") or "").strip()
+        bnfpo = str(row.get("BNFPO") or "").strip()
+        key = requested.get((banfn, bnfpo))
+        if key is None:
+            continue
+        returned.add((banfn, bnfpo))
+        flags = {
+            "MATNR_MATCH": bool(row.get(f"MATNR_MATCH_{keys.index(key)}")),
+            "PLANT_MATCH": bool(row.get(f"PLANT_MATCH_{keys.index(key)}")),
+            "DATE_MATCH": bool(row.get(f"DATE_MATCH_{keys.index(key)}")),
+            "ACTIVE_ITEM_MATCH": bool(row.get(f"ACTIVE_ITEM_MATCH_{keys.index(key)}")),
+        }
+        classification = "MATCHED_UNDER_BROAD_FILTERS" if all(flags.values()) else "FILTERED_BY_PREDICATES"
+        classified.append({**row, "expected_MATNR": key["MATNR"], "predicate_flags": flags,
+                           "categorization": classification})
+    missing = [key for key in keys if (key["BANFN"], key["BNFPO"]) not in returned]
+    return {
+        "status": "VERIFIED_DIAGNOSTIC" if not missing else "PARTIAL_DIAGNOSTIC",
+        "diagnostic_status": "COMPLETE" if not missing else "MISSING_EXACT_KEYS",
+        "schema_gate": {"object": "EBAN", "status": "VERIFIED_FIELDS"},
+        "plant": plant_value, "date_from": date_value, "exact_keys_requested": keys,
+        "rows": classified, "missing_exact_keys": missing,
+        "rows_matched_under_filters": sum(row["categorization"] == "MATCHED_UNDER_BROAD_FILTERS" for row in classified),
+        "rows_present_but_filtered": sum(row["categorization"] == "FILTERED_BY_PREDICATES" for row in classified),
+        "exact_key_rows_returned": len(classified), "query_count": 1,
+        "read_only": True,
+        "interpretation": "Exact EBAN key evidence and predicate flags only; no allocation or readiness verdict is inferred.",
+    }
+
+def component_supply_pipeline_evidence(order_no: str, plant: str | None = None, limit: int = 100) -> dict[str, Any]:
+    order = str(order_no or "").strip()
+    if not re.fullmatch(r"\d{1,12}", order):
+        raise ValueError("order_no must be numeric")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("limit must be between 1 and 200")
+    demand = order_component_requirements(order, limit=limit)
+    demand_rows = demand.get("rows", [])
+    if not demand_rows or len(demand_rows) >= limit:
+        return {"status": "UNVERIFIED_DEMAND_SCOPE", "order_no": order, "demand_rows": len(demand_rows), "read_only": True}
+    plants = sorted({str(r.get("PLANT") or "").strip() for r in demand_rows if r.get("PLANT")})
+    requested_plant = str(plant or "").strip()
+    plant_value = plants[0] if len(plants) == 1 else requested_plant
+    if not plant_value or (plants and plant_value != plants[0]):
+        return {"status": "UNVERIFIED_PLANT_SCOPE", "order_no": order, "demand_plants": plants, "read_only": True}
+    materials = sorted({_sap_matnr_lookup(str(r.get("MATNR") or r.get("COMP_PART_NO") or "")) for r in demand_rows if r.get("MATNR") or r.get("COMP_PART_NO")})
+    expected = {
+        "EBAN": ["MANDT", "BANFN", "BNFPO", "MATNR", "WERKS", "LGORT", "MENGE", "MEINS", "LFDAT", "FRGKZ", "LOEKZ", "EBELN", "EBELP", "STATU", "BANPR"],
+        "EBKN": ["MANDT", "BANFN", "BNFPO", "ZEBKN", "AUFNR", "PS_PSP_PNR", "KOSTL", "SAKTO"],
+        "EKKO": ["MANDT", "EBELN", "BSART", "BSTYP", "LOEKZ", "FRGKE", "AEDAT", "LIFNR"],
+        "EKPO": ["MANDT", "EBELN", "EBELP", "MATNR", "WERKS", "LGORT", "MENGE", "MEINS", "LOEKZ", "ELIKZ", "RETPO", "PSTYP", "BANFN", "BNFPO", "KNTTP", "INSMK"],
+        "EKET": ["MANDT", "EBELN", "EBELP", "ETENR", "EINDT", "MENGE", "WEMNG", "DABMG"],
+        "EKES": ["MANDT", "EBELN", "EBELP", "ETENS", "EBTYP", "EINDT", "MENGE", "DABMG", "ERDAT", "EZEIT", "LOEKZ", "KZDIS", "XBLNR", "VBELN", "VBELP"],
+        "EKBE": ["MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI", "BUDAT", "MENGE", "SHKZG", "BWART"],
+        "EKKN": ["MANDT", "EBELN", "EBELP", "ZEKKN", "AUFNR", "PS_PSP_PNR", "KOSTL", "SAKTO", "MENGE", "VPROZ"],
+    }
+    schema = verify_sap_reference_schema(objects=list(expected), expected_fields=expected, timeout_ms=30000)
+    sr = schema.get("results", [])
+    sm = {r.get("object"): r for r in sr}
+    failures = [name for name in expected if sm.get(name, {}).get("status") != "VERIFIED_FIELDS"]
+    base = {"order_no": order, "plant": plant_value, "source": "SAPSR3.*@S4", "demand_rows": len(demand_rows), "materials": materials, "schema_evidence": [{"object": n, "status": sm.get(n, {}).get("status"), "missing": sm.get(n, {}).get("missing_expected_fields", [])} for n in expected], "read_only": True}
+    if failures:
+        return {**base, "status": "UNVERIFIED_SCHEMA", "schema_failures": failures, "evidence": {}}
+    evidence = {}
+    errors = []
+    common = {"mandt": "500", "plant": plant_value}
+    pr_rows_all = []
+    pr_truncated = False
+    pr_pagination_complete = True
+    pr_page_stats = []
+    pr_page_size = min(limit, 100)
+    for material in materials:
+        cursor = None
+        material_count = 0
+        raw_count = 0
+        page_count = 0
+        scope_cutoff_reached = False
+        seen_cursors = set()
+        try:
+            while True:
+                cursor_predicate = ""
+                page_binds = {"mandt": "500", "material": material}
+                if cursor is not None:
+                    if cursor[0]:
+                        cursor_predicate = (
+                            " AND (LFDAT < :cursor_date OR "
+                            "(LFDAT = :cursor_date AND BANFN < :cursor_banfn) OR "
+                            "(LFDAT = :cursor_date AND BANFN = :cursor_banfn AND BNFPO < :cursor_item) "
+                            "OR LFDAT IS NULL)"
+                        )
+                        page_binds.update({
+                            "cursor_date": cursor[0], "cursor_banfn": cursor[1], "cursor_item": cursor[2]
+                        })
+                    else:
+                        cursor_predicate = (
+                            " AND LFDAT IS NULL AND (BANFN < :cursor_banfn OR "
+                            "(BANFN = :cursor_banfn AND BNFPO < :cursor_item))"
+                        )
+                        page_binds.update({"cursor_banfn": cursor[1], "cursor_item": cursor[2]})
+                sql = (
+                    "SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LGORT,MENGE,MEINS,LFDAT,FRGKZ,LOEKZ,EBELN,EBELP,STATU,BANPR "
+                    "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND MATNR=:material" + cursor_predicate +
+                    " ORDER BY LFDAT DESC NULLS LAST,BANFN DESC,BNFPO DESC"
+                )
+                page = _sap_rows(sql, page_binds, limit=pr_page_size, timeout_ms=20000)
+                page_count += 1
+                raw_count += len(page)
+                scoped_page = [
+                    row for row in page
+                    if str(row.get("WERKS") or "").strip() == plant_value
+                    and str(row.get("LFDAT") or "").strip() >= "20261001"
+                    and str(row.get("LOEKZ") or "").strip().upper() not in {"X", "L"}
+                ]
+                material_count += len(scoped_page)
+                pr_rows_all.extend(scoped_page)
+                if len(page) < pr_page_size:
+                    break
+                last = page[-1]
+                last_date = str(last.get("LFDAT") or "").strip()
+                # Pages are ordered newest-first. Once the oldest row on a page
+                # is before the research date floor (or has no delivery date),
+                # every later row is outside the defined scope.
+                if not last_date or last_date < "20261001":
+                    scope_cutoff_reached = True
+                    break
+                next_cursor = (
+                    last_date,
+                    str(last.get("BANFN") or "").strip(),
+                    str(last.get("BNFPO") or "").strip(),
+                )
+                if not next_cursor[1] or not next_cursor[2] or next_cursor in seen_cursors or next_cursor == cursor:
+                    pr_pagination_complete = False
+                    errors.append({
+                        "source": f"purchase_requisitions:{material}",
+                        "error_type": "PaginationProgressError",
+                        "message": "EBAN keyset cursor missing or failed to advance; scope remains incomplete.",
+                    })
+                    break
+                seen_cursors.add(next_cursor)
+                cursor = next_cursor
+            pr_page_stats.append({
+                "material_no": material, "page_size": pr_page_size,
+                "page_count": page_count, "rows_scanned": raw_count,
+                "rows_returned_in_scope": material_count,
+                "scope_exhausted": page_count > 0 and (len(page or []) < pr_page_size or scope_cutoff_reached),
+                "date_cutoff_reached": scope_cutoff_reached,
+                "last_cursor": list(cursor) if cursor else None,
+            })
+        except Exception as exc:
+            pr_pagination_complete = False
+            errors.append({"source": f"purchase_requisitions:{material}", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            pr_page_stats.append({
+                "material_no": material, "page_size": pr_page_size,
+                "page_count": page_count, "rows_scanned": raw_count,
+                "rows_returned_in_scope": material_count,
+                "scope_exhausted": False, "error": str(exc)[:250],
+            })
+    pr_truncated = not pr_pagination_complete
+    active_pr_rows = [r for r in pr_rows_all if str(r.get("LOEKZ") or "").strip().upper() not in {"X", "L"}]
+    evidence["purchase_requisitions"] = {
+        "status": "UNVERIFIED_QUERY_ERROR" if any(e["source"].startswith("purchase_requisitions:") for e in errors) else ("ROWS_RETURNED" if pr_rows_all else "NO_ROWS_IN_DATE_SCOPE"),
+        "rows": pr_rows_all, "active_rows": active_pr_rows, "returned": len(pr_rows_all), "active_returned": len(active_pr_rows),
+        "truncated_or_limited": pr_truncated, "pagination_complete": pr_pagination_complete,
+        "pages_by_material": pr_page_stats,
+        "scope": "exact component materials and plant with PR delivery date >= 2026-10-01; newest-first keyset pagination stops once the oldest row on a page is before the date floor. Plant/date/deletion predicates are applied per page in Python because the live EBAN DB-link query returned zero under combined SQL predicates despite exact-key rows satisfying each predicate individually.",
+    }
+    try:
+        rows = _sap_rows(
+            "SELECT B.MANDT,B.BANFN,B.BNFPO,B.ZEBKN,B.AUFNR,B.PS_PSP_PNR,B.KOSTL,B.SAKTO "
+            "FROM SAPSR3.EBAN@S4 A JOIN SAPSR3.EBKN@S4 B ON B.MANDT=A.MANDT AND B.BANFN=A.BANFN AND B.BNFPO=A.BNFPO "
+            "WHERE B.MANDT=:mandt AND B.AUFNR=:aufnr ORDER BY B.BANFN,B.BNFPO,B.ZEBKN",
+            {"mandt": "500", "aufnr": order.zfill(12)}, limit=min(limit, 200), timeout_ms=20000)
+        evidence["pr_account_assignments"] = {"status": "ROWS_RETURNED" if rows else "NO_ROWS_IN_FILTERED_SCOPE", "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) >= min(limit, 200)}
+    except Exception as exc:
+        errors.append({"source": "pr_account_assignments", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+        evidence["pr_account_assignments"] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]}
+    all_po_rows = []
+    po_truncated = False
+    for material in materials:
+        try:
+            rows = _sap_rows(
+                "SELECT MANDT,EBELN,EBELP,MATNR,WERKS,LGORT,MENGE,MEINS,LOEKZ,ELIKZ,RETPO,PSTYP,BANFN,BNFPO,KNTTP,INSMK "
+                "FROM SAPSR3.EKPO@S4 WHERE MANDT=:mandt AND WERKS=:plant AND MATNR=:material ORDER BY EBELN DESC,EBELP",
+                {**common, "material": material}, limit=min(limit, 100), timeout_ms=20000)
+            all_po_rows.extend(rows)
+            po_truncated = po_truncated or len(rows) >= min(limit, 100)
+        except Exception as exc:
+            errors.append({"source": f"purchase_orders:{material}", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+    po_rows = [r for r in all_po_rows if str(r.get("LOEKZ") or "").strip().upper() not in {"X", "L"} and str(r.get("ELIKZ") or "").strip().upper() != "X"]
+    evidence["purchase_order_items_all"] = {"status": "ROWS_RETURNED" if all_po_rows else "NO_ROWS_IN_FILTERED_SCOPE", "rows": all_po_rows, "returned": len(all_po_rows), "truncated_or_limited": po_truncated, "scope": "all exact component material/plant PO items; newest PO numbers first per material"}
+    evidence["purchase_orders"] = {"status": "UNVERIFIED_QUERY_ERROR" if any(e["source"].startswith("purchase_orders:") for e in errors) else ("ROWS_RETURNED" if po_rows else "NO_OPEN_ROWS_IN_FILTERED_SCOPE"), "rows": po_rows, "returned": len(po_rows), "truncated_or_limited": po_truncated, "query_grain": "Python-filtered non-deleted, not delivery-completed items from complete direct PO item result"}
+    projection = material_readiness_evidence(order, plant_value, limit=limit)
+    candidate_rows = projection.get("candidate_procurement", {}).get("rows", [])
+    evidence["local_projection_candidates"] = {"status": projection.get("candidate_procurement", {}).get("status", "UNVERIFIED"), "source": projection.get("candidate_procurement", {}).get("source"), "rows": candidate_rows, "returned": len(candidate_rows), "truncated_or_limited": projection.get("candidate_procurement", {}).get("truncated_or_limited", True), "allocation_status": projection.get("candidate_procurement", {}).get("allocation_status", "NOT_PROVEN_TO_PRODUCTION_ORDER")}
+    candidate_keys = sorted({(str(r.get("PURCHASENO") or ""), str(r.get("ITEM") or "")) for r in candidate_rows if r.get("PURCHASENO") and r.get("ITEM")})
+    exact_candidate_rows = []
+    if candidate_keys:
+        cb = {"mandt": "500"}
+        cpreds = []
+        for i, (po, item) in enumerate(candidate_keys[:100]):
+            cb[f"po{i}"] = po
+            cb[f"item{i}"] = item
+            cpreds.append(f"(EBELN=:po{i} AND EBELP=:item{i})")
+        try:
+            exact_candidate_rows = _sap_rows("SELECT MANDT,EBELN,EBELP,MATNR,WERKS,LGORT,MENGE,MEINS,LOEKZ,ELIKZ,RETPO,PSTYP,BANFN,BNFPO,KNTTP,INSMK FROM SAPSR3.EKPO@S4 WHERE MANDT=:mandt AND ("+" OR ".join(cpreds)+") ORDER BY EBELN,EBELP", cb, limit=100, timeout_ms=20000)
+            evidence["candidate_po_direct_items"] = {"status": "ROWS_RETURNED" if exact_candidate_rows else "NO_ROWS_FOR_PROJECTION_PO_KEYS", "rows": exact_candidate_rows, "returned": len(exact_candidate_rows), "candidate_po_keys": candidate_keys, "truncated_or_limited": len(exact_candidate_rows) >= 100}
+        except Exception as exc:
+            errors.append({"source": "candidate_po_direct_items", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            evidence["candidate_po_direct_items"] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "candidate_po_keys": candidate_keys, "error_type": type(exc).__name__, "message": str(exc)[:250]}
+    else:
+        evidence["candidate_po_direct_items"] = {"status": "NOT_QUERIED_NO_PROJECTION_PO_KEYS", "rows": [], "returned": 0}
+    candidate_pr_keys = sorted({(str(r.get("BANFN") or ""), str(r.get("BNFPO") or "")) for r in exact_candidate_rows if r.get("BANFN") and r.get("BNFPO") and str(r.get("BNFPO")) not in ("00000", "0")})
+    if candidate_pr_keys:
+        pb = {"mandt": "500"}
+        ppreds = []
+        for i, (pr, item) in enumerate(candidate_pr_keys[:100]):
+            pb[f"pr{i}"] = pr
+            pb[f"pri{i}"] = item
+            ppreds.append(f"(BANFN=:pr{i} AND BNFPO=:pri{i})")
+        try:
+            pr_details = _sap_rows("SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LGORT,MENGE,MEINS,LFDAT,FRGKZ,LOEKZ,EBELN,EBELP,STATU,BANPR FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND ("+" OR ".join(ppreds)+") ORDER BY BANFN,BNFPO", pb, limit=100, timeout_ms=20000)
+            evidence["candidate_pr_direct_items"] = {"status": "ROWS_RETURNED" if pr_details else "NO_EBAN_ROW_FOR_PO_PR_REFERENCE", "rows": pr_details, "returned": len(pr_details), "candidate_pr_keys": candidate_pr_keys, "truncated_or_limited": len(pr_details) >= 100}
+        except Exception as exc:
+            errors.append({"source": "candidate_pr_direct_items", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            evidence["candidate_pr_direct_items"] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "candidate_pr_keys": candidate_pr_keys, "error_type": type(exc).__name__, "message": str(exc)[:250]}
+    else:
+        evidence["candidate_pr_direct_items"] = {"status": "NOT_QUERIED_NO_PO_PR_REFERENCES", "rows": [], "returned": 0}
+    linked_po_rows = po_rows + exact_candidate_rows
+    po_numbers = sorted({str(r.get("EBELN") or "") for r in linked_po_rows if r.get("EBELN")})
+    po_keys = sorted({(str(r.get("EBELN") or ""), str(r.get("EBELP") or "")) for r in linked_po_rows if r.get("EBELN") and r.get("EBELP")})
+    if po_numbers:
+        hb = {"mandt": "500"}
+        hslots = []
+        for i, po in enumerate(po_numbers[:100]):
+            hb[f"po{i}"] = po
+            hslots.append(f":po{i}")
+        try:
+            headers = _sap_rows("SELECT MANDT,EBELN,BSART,BSTYP,LOEKZ,FRGKE,AEDAT,LIFNR FROM SAPSR3.EKKO@S4 WHERE MANDT=:mandt AND EBELN IN ("+",".join(hslots)+") ORDER BY EBELN", hb, limit=min(limit, 200), timeout_ms=20000)
+            evidence["purchase_order_headers"] = {"status": "ROWS_RETURNED" if headers else "NO_ROWS_IN_FILTERED_SCOPE", "rows": headers, "returned": len(headers), "truncated_or_limited": len(headers) >= min(limit, 200)}
+        except Exception as exc:
+            errors.append({"source": "purchase_order_headers", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            evidence["purchase_order_headers"] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]}
+        if len(po_keys) <= 100:
+            kb = {"mandt": "500"}
+            preds = []
+            for i, (po, item) in enumerate(po_keys):
+                kb[f"po{i}"] = po
+                kb[f"item{i}"] = item
+                preds.append(f"(EBELN=:po{i} AND EBELP=:item{i})")
+            where = " OR ".join(preds)
+            for name, sql in {
+                "schedule_lines": "SELECT MANDT,EBELN,EBELP,ETENR,EINDT,MENGE,WEMNG,DABMG FROM SAPSR3.EKET@S4 WHERE MANDT=:mandt AND ("+where+") ORDER BY EBELN,EBELP,ETENR",
+                "supplier_confirmations": "SELECT MANDT,EBELN,EBELP,ETENS,EBTYP,EINDT,MENGE,DABMG,ERDAT,EZEIT,LOEKZ,KZDIS,XBLNR,VBELN,VBELP FROM SAPSR3.EKES@S4 WHERE MANDT=:mandt AND ("+where+") ORDER BY EBELN,EBELP,ETENS",
+                "purchase_order_history": "SELECT MANDT,EBELN,EBELP,ZEKKN,VGABE,GJAHR,BELNR,BUZEI,BUDAT,MENGE,SHKZG,BWART FROM SAPSR3.EKBE@S4 WHERE MANDT=:mandt AND ("+where+") ORDER BY EBELN,EBELP,BUDAT,GJAHR,BELNR,BUZEI",
+                "po_account_assignments": "SELECT MANDT,EBELN,EBELP,ZEKKN,AUFNR,PS_PSP_PNR,KOSTL,SAKTO,MENGE,VPROZ FROM SAPSR3.EKKN@S4 WHERE MANDT=:mandt AND ("+where+") ORDER BY EBELN,EBELP,ZEKKN",
+            }.items():
+                try:
+                    rows = _sap_rows(sql, kb, limit=min(limit, 200), timeout_ms=20000)
+                    evidence[name] = {"status": "ROWS_RETURNED" if rows else "NO_ROWS_IN_FILTERED_SCOPE", "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) >= min(limit, 200), "po_keys_queried": len(po_keys)}
+                except Exception as exc:
+                    errors.append({"source": name, "error_type": type(exc).__name__, "message": str(exc)[:250]})
+                    evidence[name] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]}
+        else:
+            for name in ("schedule_lines", "purchase_order_history", "po_account_assignments"):
+                evidence[name] = {"status": "UNVERIFIED_TOO_MANY_PO_KEYS", "rows": [], "returned": 0, "po_keys_found": len(po_keys)}
+    else:
+        for name in ("purchase_order_headers", "schedule_lines", "supplier_confirmations", "purchase_order_history", "po_account_assignments"):
+            evidence[name] = {"status": "NOT_QUERIED_NO_PO_KEYS", "rows": [], "returned": 0}
+    pr_scope = evidence.get("purchase_requisitions", {})
+    pr_keys_seen = {(str(r.get("BANFN") or ""), str(r.get("BNFPO") or "")) for r in pr_scope.get("rows", [])}
+    candidate_pr_rows = evidence.get("candidate_pr_direct_items", {}).get("rows", [])
+    exact_active_prs = [r for r in candidate_pr_rows if str(r.get("LOEKZ") or "").strip().upper() not in {"X", "L"}]
+    missing_from_material_scope = [
+        {"BANFN": str(r.get("BANFN") or ""), "BNFPO": str(r.get("BNFPO") or ""), "MATNR": str(r.get("MATNR") or ""), "LFDAT": str(r.get("LFDAT") or "")}
+        for r in exact_active_prs
+        if (str(r.get("BANFN") or ""), str(r.get("BNFPO") or "")) not in pr_keys_seen
+        and str(r.get("LFDAT") or "") >= "20261001"
+    ]
+    if missing_from_material_scope:
+        pr_scope["status"] = "UNVERIFIED_SCOPE_MISMATCH"
+        pr_scope["scope_mismatch_exact_candidate_prs"] = missing_from_material_scope
+        pr_scope["scope_mismatch_diagnostics"] = _diagnose_pr_scope_mismatch(
+            missing_from_material_scope, plant_value, limit=10
+        )
+        pr_scope["interpretation"] = "Exact EBAN keys linked from live EKPO exist in the requested date/material scope but are absent from the broad material query. The exact-key predicate ladder records which filter, if any, excludes them. Do not treat the broad query's empty result as proof of no PRs."
+    complete = not errors and not missing_from_material_scope and all(not v.get("truncated_or_limited") and not str(v.get("status","")).startswith("UNVERIFIED") for v in evidence.values())
+    return {**base, "status": "VERIFIED_EVIDENCE_SCOPE" if complete else "PARTIAL", "evidence": evidence, "query_errors": errors, "coverage_complete": complete, "interpretation": "Material match is not order allocation. Exact PR keys take precedence over a contradictory broad material query. Check EBKN/EKKN AUFNR for order assignment. EKET dates are scheduled dates; EKBE rows are raw history, not net stock. No readiness verdict is produced."}
 
 def material_procurement_evidence(material_no: str, plant: str = "6730", limit: int = 100) -> dict[str, Any]:
     """Read local PO schedule/confirmation projection; not an order allocation or shipment ledger."""
@@ -622,6 +1255,7 @@ def material_procurement_evidence(material_no: str, plant: str = "6730", limit: 
         raise ValueError("material_no must be non-empty")
     if not plant or len(plant) > 8:
         raise ValueError("plant must be non-empty")
+    material_key = _sap_matnr_lookup(material_no)
     rows = _rows("""SELECT SUPPLIERNO, SUPPLIERNAME, POTYPE, PURCHASENO, ITEM,
                            CONFIRM_CATEGORY, SEQUENCE, CREATED, MATERIALNO, DESCRIPTION,
                            QUANTITY, UNIT, NETPRICE, PLANT, CURRENCY, WANTEDDATE,
@@ -629,10 +1263,11 @@ def material_procurement_evidence(material_no: str, plant: str = "6730", limit: 
                     FROM TRACE.MV_PURCHASE_ORDERS
                     WHERE MATERIALNO = :material_no AND PLANT = :plant
                     ORDER BY WANTEDDATE, PURCHASENO, ITEM, CONFIRM_CATEGORY, SEQUENCE""",
-                 {"material_no": material_no, "plant": plant}, limit=limit, timeout_ms=30000)
+                 {"material_no": material_key, "plant": plant}, limit=limit, timeout_ms=30000)
     return {"source": "OEE.TRACE.MV_PURCHASE_ORDERS",
             "lineage": "SAPSR3.ZFWVN_PO_SCHED@S4 UNION ALL SAPSR3.ZFWVN_PO_CONF@S4",
             "grain": "PO item schedule/confirmation projection", "material_no": material_no,
+            "material_key_normalized": material_key,
             "plant": plant, "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) == limit,
             "date_semantics": "WANTEDDATE is PO projection date; do not label as ETD/ETA without source validation",
             "allocation_status": "NOT_PROVEN_TO_PRODUCTION_ORDER",
@@ -661,8 +1296,8 @@ def bom_assignments(
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
         raise ValueError("limit must be between 1 and 200")
 
-    predicates = ["MANDT = :mandt", "LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", "WERKS = :plant"]
-    binds: dict[str, Any] = {"mandt": "500", "matnr": material, "plant": plant_value}
+    predicates = ["MANDT = :mandt", "MATNR = :matnr", "WERKS = :plant"]
+    binds: dict[str, Any] = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value}
     if usage is not None:
         predicates.append("STLAN = :bom_usage")
         binds["bom_usage"] = usage
@@ -728,7 +1363,8 @@ def verify_sap_reference_schema(
                 "fields": field_names,
                 "expected_fields": required,
                 "missing_expected_fields": missing,
-                "metadata_rows": columns,
+                "metadata_rows_returned": len(columns),
+                "metadata_page_size": 300,
                 "read_only": True,
             })
         except Exception as exc:
@@ -778,9 +1414,11 @@ def bom_structure_evidence(
 
     expected = {
         "MAST": ["MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"],
+        "STKO": ["MANDT", "STLNR", "STLAL", "STKOZ", "DATUV", "AENNR", "LKENZ", "STLST", "BMENG", "BMEIN"],
+        "STAS": ["MANDT", "STLNR", "STLAL", "STLKN", "DATUV", "AENNR", "LKENZ", "STLTY"],
         "STPO": ["MANDT", "STLNR", "STLKN", "IDNRK", "MENGE", "MEINS", "POSTP", "LKENZ"],
     }
-    schema = verify_sap_reference_schema(objects=["MAST", "STPO"], expected_fields=expected, timeout_ms=30000)
+    schema = verify_sap_reference_schema(objects=["MAST", "STKO", "STAS", "STPO"], expected_fields=expected, timeout_ms=30000)
     schema_by_object = {item["object"]: item for item in schema["results"]}
     if any(schema_by_object[name]["status"] != "VERIFIED_FIELDS" for name in expected):
         return {
@@ -790,8 +1428,8 @@ def bom_structure_evidence(
             "interpretation": "Required MAST/STPO fields were not all verified; no BOM business-row query was executed.",
         }
 
-    predicates = ["MANDT = :mandt", "LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", "WERKS = :plant"]
-    binds: dict[str, Any] = {"mandt": "500", "matnr": material, "plant": plant_value}
+    predicates = ["MANDT = :mandt", "MATNR = :matnr", "WERKS = :plant"]
+    binds: dict[str, Any] = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value}
     if usage:
         predicates.append("STLAN = :bom_usage")
         binds["bom_usage"] = usage
@@ -807,24 +1445,67 @@ def bom_structure_evidence(
     results = []
     for assignment in assignments:
         bom_number = str(assignment.get("STLNR") or "").strip()
-        if not bom_number:
-            results.append({"assignment": assignment, "item_status": "UNVERIFIED_NO_BOM_NUMBER", "items": []})
+        alternative = str(assignment.get("STLAL") or "").strip()
+        if not bom_number or not alternative:
+            results.append({"assignment": assignment, "item_status": "UNVERIFIED_NO_BOM_NUMBER_OR_ALTERNATIVE", "items": [], "headers": [], "selection_nodes": []})
             continue
+        query_errors = []
+        headers: list[dict[str, Any]] = []
+        selection_nodes: list[dict[str, Any]] = []
+        items: list[dict[str, Any]] = []
+        try:
+            headers = _sap_rows(
+                "SELECT MANDT, STLNR, STLAL, STKOZ, DATUV, AENNR, LKENZ, STLST, BMENG, BMEIN "
+                "FROM SAPSR3.STKO@S4 WHERE MANDT = :mandt AND STLNR = :stlnr AND STLAL = :stlal "
+                "ORDER BY DATUV DESC, STKOZ DESC",
+                {"mandt": "500", "stlnr": bom_number, "stlal": alternative},
+                limit=50, timeout_ms=30000,
+            )
+        except Exception as exc:
+            query_errors.append({"source": "STKO", "type": type(exc).__name__, "message": str(exc)[:300]})
+        try:
+            selection_nodes = _sap_rows(
+                "SELECT MANDT, STLNR, STLAL, STLKN, DATUV, AENNR, LKENZ, STLTY "
+                "FROM SAPSR3.STAS@S4 WHERE MANDT = :mandt AND STLNR = :stlnr AND STLAL = :stlal "
+                "ORDER BY STLKN, DATUV DESC",
+                {"mandt": "500", "stlnr": bom_number, "stlal": alternative},
+                limit=item_limit_per_bom, timeout_ms=30000,
+            )
+        except Exception as exc:
+            query_errors.append({"source": "STAS", "type": type(exc).__name__, "message": str(exc)[:300]})
         try:
             items = _sap_rows(
-                "SELECT MANDT, STLNR, STLKN, IDNRK, MENGE, MEINS, POSTP, LKENZ "
+                "SELECT MANDT, STLNR, STLKN, STLTY, IDNRK, MENGE, MEINS, POSTP, LKENZ, DATUV "
                 "FROM SAPSR3.STPO@S4 WHERE MANDT = :mandt AND STLNR = :stlnr "
                 "ORDER BY STLKN, IDNRK",
                 {"mandt": "500", "stlnr": bom_number},
                 limit=item_limit_per_bom, timeout_ms=30000,
             )
-            results.append({"assignment": assignment, "item_status": "VERIFIED_ROWS" if items else "NOT_FOUND_IN_SCOPE",
-                            "items": items, "items_returned": len(items),
-                            "items_truncated_or_limited": len(items) == item_limit_per_bom})
         except Exception as exc:
-            results.append({"assignment": assignment, "item_status": "UNVERIFIED_QUERY_ERROR", "items": [],
-                            "error_type": type(exc).__name__, "error_message": str(exc)[:500]})
-    all_item_queries_ok = all(item["item_status"] in {"VERIFIED_ROWS", "NOT_FOUND_IN_SCOPE"} for item in results)
+            query_errors.append({"source": "STPO", "type": type(exc).__name__, "message": str(exc)[:300]})
+        non_deleted_nodes = {str(row.get("STLKN") or "").strip() for row in selection_nodes if not str(row.get("LKENZ") or "").strip()}
+        non_deleted_items = [row for row in items if not str(row.get("LKENZ") or "").strip()]
+        selected_items = [row for row in non_deleted_items if str(row.get("STLKN") or "").strip() in non_deleted_nodes]
+        item_status = "UNVERIFIED_QUERY_ERROR" if query_errors else "VERIFIED_ROWS" if items else "NOT_FOUND_IN_SCOPE"
+        results.append({
+            "assignment": assignment,
+            "header_status": "VERIFIED_ROWS" if headers else "NOT_FOUND_IN_SCOPE" if not query_errors else "UNVERIFIED_QUERY_ERROR",
+            "headers": headers,
+            "header_rows_returned": len(headers),
+            "selection_status": "VERIFIED_NONDELETED_NODE_MATCHES" if selection_nodes and selected_items else "VERIFIED_NO_NONDELETED_NODE_MATCHES" if selection_nodes else "UNVERIFIED_NO_SELECTION_ROWS",
+            "selection_nodes": selection_nodes,
+            "selection_nodes_returned": len(selection_nodes),
+            "non_deleted_selection_node_count": len(non_deleted_nodes),
+            "items": items,
+            "items_returned": len(items),
+            "non_deleted_items": non_deleted_items,
+            "selected_non_deleted_items": selected_items,
+            "selected_non_deleted_item_count": len(selected_items),
+            "items_truncated_or_limited": len(items) == item_limit_per_bom or len(selection_nodes) == item_limit_per_bom,
+            "item_status": item_status,
+            "query_errors": query_errors,
+        })
+    all_item_queries_ok = all(item["item_status"] in {"VERIFIED_ROWS", "NOT_FOUND_IN_SCOPE"} and item.get("header_status") in {"VERIFIED_ROWS", "NOT_FOUND_IN_SCOPE"} and item.get("selection_status") != "UNVERIFIED_NO_SELECTION_ROWS" for item in results)
     return {
         "status": "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM" if assignments and all_item_queries_ok else "UNVERIFIED",
         "source_assignments": "SAPSR3.MAST@S4", "source_items": "SAPSR3.STPO@S4",
@@ -838,12 +1519,637 @@ def bom_structure_evidence(
     }
 
 
+
+def production_version_evidence(
+    order_no: str,
+    plant: str,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Read order-level AFPO production-version and matching MKAL evidence.
+
+    This fixed-purpose read-only tool is deliberately conservative: it reports
+    candidate/version metadata and does not claim that a BOM was selected unless
+    AFPO carries a matching VERID and the version is valid for the order context.
+    """
+    order_value = str(order_no or "").strip()
+    aufnr = _normalize_aufnr(order_value)
+    plant_value = str(plant or "").strip().upper()
+    if not aufnr:
+        raise ValueError("order_no must be a numeric production-order identifier of at most 12 digits")
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+
+    expected = {
+        "AFPO": ["MANDT", "AUFNR", "POSNR", "MATNR", "DWERK", "PWERK", "VERID", "PSMNG", "MEINS"],
+        "MKAL": ["MANDT", "MATNR", "WERKS", "VERID", "ADATU", "BDATU", "BSTMI", "BSTMA", "STLAN", "STLAL"],
+    }
+    schema = verify_sap_reference_schema(
+        objects=["AFPO", "MKAL"], expected_fields=expected, timeout_ms=30000
+    )
+    schema_by_object = {item["object"]: item for item in schema["results"]}
+    if any(schema_by_object.get(name, {}).get("status") != "VERIFIED_FIELDS" for name in expected):
+        return {
+            "status": "UNVERIFIED_SCHEMA", "order_no": order_value,
+            "normalized_aufnr": aufnr, "plant": plant_value,
+            "order_items": [], "production_versions": [],
+            "schema_evidence": schema["results"], "read_only": True,
+            "missing_gates": ["AFPO/MKAL live field verification"],
+        }
+
+    try:
+        order_items = _sap_rows(
+            "SELECT MANDT, AUFNR, POSNR, MATNR, DWERK, PWERK, VERID, PSMNG, MEINS "
+            "FROM SAPSR3.AFPO@S4 WHERE MANDT = :mandt AND AUFNR = :aufnr "
+            "ORDER BY POSNR",
+            {"mandt": "500", "aufnr": aufnr},
+            limit=min(limit, 20), timeout_ms=30000,
+        )
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_QUERY_ERROR", "order_no": order_value,
+            "normalized_aufnr": aufnr, "plant": plant_value,
+            "order_items": [], "production_versions": [],
+            "schema_evidence": schema["results"], "error_type": type(exc).__name__,
+            "error_message": str(exc)[:500], "read_only": True,
+        }
+
+    order_date_evidence: dict[str, Any] = {
+        "source": "TRACE.MV_PP_ORDER",
+        "status": "UNVERIFIED_NOT_QUERIED",
+        "basic_start_date": None, "basic_finish_date": None,
+        "scheduled_start_date": None, "scheduled_finish_date": None,
+    }
+    try:
+        date_rows = _rows(
+            "SELECT AUFNR, GSTRP, GLTRP, GSTRS, GLTRS FROM TRACE.MV_PP_ORDER "
+            "WHERE AUFNR = :aufnr AND ROWNUM <= :row_limit",
+            {"aufnr": aufnr, "row_limit": 2}, limit=2, timeout_ms=15000,
+        )
+        if len(date_rows) == 1:
+            row = date_rows[0]
+            order_date_evidence.update({
+                "status": "VERIFIED",
+                "basic_start_date": row.get("GSTRP"),
+                "basic_finish_date": row.get("GLTRP"),
+                "scheduled_start_date": row.get("GSTRS"),
+                "scheduled_finish_date": row.get("GLTRS"),
+            })
+        else:
+            order_date_evidence["status"] = "UNVERIFIED_AMBIGUOUS_ROWS" if date_rows else "UNVERIFIED_NO_ORDER_DATE_ROW"
+    except Exception as exc:
+        order_date_evidence.update({"status": "UNVERIFIED_QUERY_ERROR", "error_type": type(exc).__name__})
+
+    version_results: list[dict[str, Any]] = []
+    query_errors: list[dict[str, str]] = []
+    for item in order_items:
+        material = str(item.get("MATNR") or "").strip()
+        verid = str(item.get("VERID") or "").strip()
+        item_plant = str(item.get("DWERK") or item.get("PWERK") or plant_value).strip().upper()
+        if not material:
+            version_results.append({
+                "order_item": item, "status": "UNVERIFIED_NO_MATERIAL",
+                "versions": [], "selected_version": None,
+            })
+            continue
+        predicates = ["MANDT = :mandt", "MATNR = :matnr", "WERKS = :werks"]
+        binds: dict[str, Any] = {
+            "mandt": "500", "matnr": material, "werks": plant_value or item_plant
+        }
+        if verid:
+            predicates.append("VERID = :verid")
+            binds["verid"] = verid
+        sql = (
+            "SELECT MANDT, MATNR, WERKS, VERID, ADATU, BDATU, BSTMI, BSTMA, "
+            "STLAN, STLAL, PLNTY, PLNNR, ALNAL "
+            "FROM SAPSR3.MKAL@S4 WHERE " + " AND ".join(predicates) +
+            " ORDER BY VERID, ADATU, BDATU"
+        )
+        try:
+            versions = _sap_rows(sql, binds, limit=limit, timeout_ms=30000)
+            selected_version = versions[0] if verid and len(versions) == 1 else None
+            validity_check: dict[str, Any] = {"status": "UNVERIFIED"}
+            if selected_version is not None and order_date_evidence.get("status") == "VERIFIED":
+                explosion_date = str(order_date_evidence.get("basic_start_date") or "").replace("-", "")
+                valid_from = str(selected_version.get("ADATU") or "").replace("-", "")
+                valid_to = str(selected_version.get("BDATU") or "").replace("-", "")
+                if all(re.fullmatch(r"\d{8}", value) for value in (explosion_date, valid_from, valid_to)):
+                    validity_check = {
+                        "status": "BASIC_START_DATE_WITHIN_VERSION_VALIDITY" if valid_from <= explosion_date <= valid_to else "BASIC_START_DATE_OUTSIDE_VERSION_VALIDITY",
+                        "comparison_date": explosion_date,
+                        "valid_from": valid_from,
+                        "valid_to": valid_to,
+                        "note": "Uses production-order basic start date as a comparison proxy; the actual BOM explosion date/revision status must still be confirmed.",
+                    }
+                else:
+                    validity_check = {"status": "UNVERIFIED_INVALID_OR_MISSING_DATE"}
+            lot_size_check: dict[str, Any] = {"status": "UNVERIFIED"}
+            if selected_version is not None:
+                try:
+                    order_qty = float(item.get("PSMNG"))
+                    min_qty = float(selected_version.get("BSTMI"))
+                    max_qty = float(selected_version.get("BSTMA"))
+                    lot_size_check = {
+                        "status": "NUMERIC_RANGE_CHECK_ONLY",
+                        "order_quantity": order_qty,
+                        "order_uom": item.get("MEINS"),
+                        "minimum_quantity": min_qty,
+                        "maximum_quantity": max_qty,
+                        "within_numeric_range": min_qty <= order_qty <= max_qty,
+                        "note": "Numerical comparison only; confirm SAP production-version lot-size UOM semantics before treating as a closed gate.",
+                    }
+                except (TypeError, ValueError):
+                    lot_size_check = {"status": "UNVERIFIED_MISSING_OR_NONNUMERIC_QUANTITY"}
+            version_results.append({
+                "order_item": item,
+                "order_item_plant": item_plant,
+                "order_verid": verid or None,
+                "lot_size_check": lot_size_check,
+                "validity_check": validity_check,
+                "status": (
+                    "MATCHED_ORDER_PRODUCTION_VERSION"
+                    if verid and len(versions) == 1
+                    else "AMBIGUOUS_MATCHING_VERSION_ROWS"
+                    if verid and len(versions) > 1
+                    else "CANDIDATE_VERSIONS_ONLY"
+                    if versions
+                    else "UNVERIFIED_NO_MATCHING_VERSION_ROWS"
+                ),
+                "versions": versions,
+                "selected_version": selected_version,
+                "truncated_or_limited": len(versions) == limit,
+            })
+        except Exception as exc:
+            query_errors.append({"source": "MKAL", "type": type(exc).__name__, "message": str(exc)[:300]})
+            version_results.append({
+                "order_item": item, "order_item_plant": item_plant,
+                "order_verid": verid or None, "status": "UNVERIFIED_QUERY_ERROR",
+                "versions": [], "selected_version": None,
+                "error_type": type(exc).__name__, "error_message": str(exc)[:300],
+            })
+
+    selected_count = sum(1 for row in version_results if row.get("status") == "MATCHED_ORDER_PRODUCTION_VERSION")
+    status = (
+        "VERIFIED_ORDER_PRODUCTION_VERSION_ROWS"
+        if order_items and selected_count == len(order_items) and not query_errors
+        else "UNVERIFIED_NO_AFPO_ROWS"
+        if not order_items and not query_errors
+        else "UNVERIFIED"
+    )
+    return {
+        "status": status, "source_order_items": "SAPSR3.AFPO@S4",
+        "source_production_versions": "SAPSR3.MKAL@S4",
+        "order_no": order_value, "normalized_aufnr": aufnr,
+        "plant": plant_value, "order_items": order_items,
+        "order_items_returned": len(order_items),
+        "order_items_truncated_or_limited": len(order_items) == min(limit, 20),
+        "production_versions": version_results,
+        "production_versions_matched": selected_count,
+        "order_date_evidence": order_date_evidence,
+        "schema_evidence": schema["results"], "query_errors": query_errors,
+        "read_only": True,
+        "missing_gates": [
+            "Confirm the actual BOM explosion date/revision status; basic start date is only a comparison proxy",
+            "Confirm production-version lot-size UOM semantics; numeric range check is not a complete UOM validation",
+            "Compare MKAL STLAN/STLAL to the effective MAST/STKO/STAS/STPO BOM",
+            "Verify no subsequent order master-data reread changed the selected components",
+        ],
+        "interpretation": (
+            "AFPO/MKAL row evidence only. A matching VERID identifies the order's referenced "
+            "production version, but does not by itself prove effective BOM selection or readiness."
+        ),
+    }
+
+
+def quality_release_evidence(
+    material_no: str,
+    plant: str,
+    po_number: str | None = None,
+    batch: str | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Collect bounded inspection-lot and usage-decision evidence without interpreting custom codes."""
+    material = str(material_no or "").strip()
+    plant_value = str(plant or "").strip().upper()
+    if not material or len(material) > 40:
+        raise ValueError("material_no must contain 1..40 characters")
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    po_value = str(po_number or "").strip()
+    batch_value = str(batch or "").strip()
+    if po_value and not re.fullmatch(r"[0-9A-Za-z]{1,20}", po_value):
+        raise ValueError("po_number contains unsupported characters")
+    if batch_value and not re.fullmatch(r"[0-9A-Za-z_$#.-]{1,40}", batch_value):
+        raise ValueError("batch contains unsupported characters")
+
+    required = {
+        "QALS": ["MANDANT", "PRUEFLOS", "MATNR", "WERK", "CHARG", "EBELN", "EBELP", "INSMK", "BWART", "ERSTELDAT", "ENSTEHDAT"],
+        "QAVE": ["MANDANT", "PRUEFLOS", "VCODEGRP", "VCODE", "VDATUM", "VAENAME", "VBEWERTUNG", "DBEWERTUNG", "VFOLGEAKTI", "VEZEITAEN", "VEZEITERF"],
+    }
+    schema = verify_sap_reference_schema(objects=["QALS", "QAVE"], expected_fields=required, timeout_ms=30000)
+    schema_by_object = {item["object"]: item for item in schema.get("results", [])}
+    if any(schema_by_object.get(name, {}).get("status") != "VERIFIED_FIELDS" for name in required):
+        return {"status": "UNVERIFIED_SCHEMA", "schema_evidence": schema_by_object, "inspection_lots": [], "usage_decisions": [], "read_only": True,
+                "interpretation": "Required QALS/QAVE metadata is incomplete; business-row queries were not executed."}
+
+    lot_binds: dict[str, Any] = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value}
+    lot_filters = ["MANDANT = :mandt", "MATNR = :matnr", "WERK = :plant"]
+    if po_value:
+        lot_filters.append("EBELN = :po_number")
+        lot_binds["po_number"] = po_value
+    if batch_value:
+        lot_filters.append("CHARG = :batch")
+        lot_binds["batch"] = batch_value
+    lot_sql = """SELECT MANDANT, PRUEFLOS, MATNR, WERK, CHARG, EBELN, EBELP,
+                        INSMK, BWART, ERSTELDAT, ENSTEHDAT
+                 FROM SAPSR3.QALS@S4
+                 WHERE """ + " AND ".join(lot_filters) + " ORDER BY PRUEFLOS"
+    try:
+        lots = _sap_rows(lot_sql, lot_binds, limit=limit, timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QUERY_ERROR", "source": "SAPSR3.QALS@S4", "inspection_lots": [], "usage_decisions": [],
+                "error_type": type(exc).__name__, "error_message": str(exc)[:500], "read_only": True}
+    if not lots:
+        return {"status": "NOT_FOUND_IN_SCOPE", "source": "SAPSR3.QALS/QAVE@S4", "inspection_lots": [], "usage_decisions": [],
+                "limit": limit, "read_only": True, "interpretation": "No matching inspection lot rows were returned in this filter scope; this does not prove no quality records exist elsewhere."}
+
+    lot_numbers = list(dict.fromkeys(str(row.get("PRUEFLOS") or "").strip() for row in lots if row.get("PRUEFLOS")))
+    decision_binds: dict[str, Any] = {"mandt": "500"}
+    placeholders = []
+    for index, lot_no in enumerate(lot_numbers):
+        bind_name = f"lot_{index}"
+        placeholders.append(f":{bind_name}")
+        decision_binds[bind_name] = lot_no
+    decisions: list[dict[str, Any]] = []
+    decision_error = None
+    if placeholders:
+        decision_sql = """SELECT MANDANT, PRUEFLOS, VCODEGRP, VCODE, VDATUM,
+                                  VAENAME, VBEWERTUNG, DBEWERTUNG, VFOLGEAKTI,
+                                  VEZEITAEN, VEZEITERF
+                           FROM SAPSR3.QAVE@S4
+                           WHERE MANDANT = :mandt AND PRUEFLOS IN (""" + ", ".join(placeholders) + ") ORDER BY PRUEFLOS, VDATUM DESC, VEZEITAEN DESC, VEZEITERF DESC"
+        try:
+            decisions = _sap_rows(decision_sql, decision_binds, limit=limit, timeout_ms=30000)
+        except Exception as exc:
+            decision_error = {"type": type(exc).__name__, "message": str(exc)[:500]}
+    limited = len(lots) == limit or len(decisions) == limit
+    status = "UNVERIFIED_QUERY_ERROR" if decision_error else "PARTIAL" if limited or not decisions else "VERIFIED_ROWS"
+    return {
+        "status": status,
+        "source": "SAPSR3.QALS + SAPSR3.QAVE@S4",
+        "material_no": material, "plant": plant_value, "po_number": po_value or None, "batch": batch_value or None,
+        "inspection_lots": lots, "inspection_lot_count": len(lots), "inspection_lots_limited": len(lots) == limit,
+        "usage_decisions": decisions, "usage_decision_count": len(decisions), "usage_decisions_limited": len(decisions) == limit,
+        "usage_decision_error": decision_error, "schema_evidence": {name: {"status": item.get("status"), "fields": item.get("fields")} for name, item in schema_by_object.items()},
+        "read_only": True,
+        "interpretation": "Returns inspection-lot links and raw usage-decision fields. Custom code meaning, decision recency/currentness and resulting eligible-stock posting must be independently verified; this tool does not certify quality release or readiness.",
+    }
+
+
+
+def qm_code_text_evidence(
+    code_group: str,
+    code: str,
+    language: str = "E",
+    limit: int = 20,
+) -> dict[str, Any]:
+    """Read SAP QM usage-decision catalog text for a specific code group/code."""
+    group_value = str(code_group or "").strip().upper()
+    code_value = str(code or "").strip().upper()
+    language_value = str(language or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,8}", group_value):
+        raise ValueError("code_group must contain 1..8 valid characters")
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", code_value):
+        raise ValueError("code must contain 1..4 valid characters")
+    if not re.fullmatch(r"[A-Z]", language_value):
+        raise ValueError("language must be a one-character SAP language key")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+
+    required = ["MANDT", "KATALOGART", "CODEGRUPPE", "CODE", "SPRACHE", "VERSION",
+                "GUELTIGAB", "KURZTEXT", "LTEXTV", "INAKTIV", "GELOESCHT"]
+    schema = verify_sap_reference_schema(
+        objects=["QPCT"], expected_fields={"QPCT": required}, timeout_ms=30000
+    )
+    schema_result = schema.get("results", [{}])[0]
+    if schema_result.get("status") != "VERIFIED_FIELDS":
+        return {
+            "status": "UNVERIFIED_SCHEMA", "code_group": group_value,
+            "code": code_value, "language": language_value,
+            "catalog_type": "3", "rows": [], "schema_evidence": schema_result,
+            "read_only": True,
+            "interpretation": "QPCT fields were not fully verified; no business-row query was executed.",
+        }
+    sql = (
+        "SELECT MANDT, KATALOGART, CODEGRUPPE, CODE, SPRACHE, VERSION, "
+        "GUELTIGAB, KURZTEXT, LTEXTV, INAKTIV, GELOESCHT "
+        "FROM SAPSR3.QPCT@S4 WHERE MANDT = :mandt AND KATALOGART = :catalog "
+        "AND CODEGRUPPE = :code_group AND CODE = :code AND SPRACHE = :language "
+        "ORDER BY GUELTIGAB DESC, VERSION DESC"
+    )
+    try:
+        rows = _sap_rows(sql, {
+            "mandt": "500", "catalog": "3", "code_group": group_value,
+            "code": code_value, "language": language_value,
+        }, limit=limit, timeout_ms=30000)
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_QUERY_ERROR", "code_group": group_value,
+            "code": code_value, "language": language_value, "catalog_type": "3",
+            "rows": [], "schema_evidence": schema_result,
+            "error_type": type(exc).__name__, "error_message": str(exc)[:500],
+            "read_only": True,
+        }
+    return {
+        "status": "VERIFIED_ROWS" if rows else "NOT_FOUND_IN_SCOPE",
+        "source": "SAPSR3.QPCT@S4", "catalog_type": "3",
+        "code_group": group_value, "code": code_value, "language": language_value,
+        "rows": rows, "returned": len(rows), "limit": limit,
+        "truncated_or_limited": len(rows) == limit,
+        "schema_evidence": {"status": schema_result.get("status"), "fields": schema_result.get("fields")},
+        "read_only": True,
+        "interpretation": "Catalog text/status evidence only. A code's short text does not establish configured automatic stock posting, custom follow-up-action behavior, or current stock eligibility.",
+    }
+
+
+
+
+
+def qm_material_document_link_evidence(inspection_lot: str, limit: int = 30) -> dict[str, Any]:
+    """Resolve inspection-lot material documents through SAP QAMB and MATDOC."""
+    lot = str(inspection_lot or "").strip()
+    if not re.fullmatch(r"\d{1,12}", lot):
+        raise ValueError("inspection_lot must be numeric")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    expected = {
+        "QAMB": ["MANDANT", "PRUEFLOS", "ZAEHLER", "TYP", "MBLNR", "MJAHR", "ZEILE", "CPUDT", "CPUTM"],
+        "MATDOC": ["MBLNR", "MJAHR", "ZEILE", "MATNR", "WERKS", "LGORT", "CHARG", "BWART", "STOCK_QTY", "RECORD_TYPE", "QINSPST", "INSMK", "CANCELLATION_TYPE", "SMBLN", "SJAHR", "SMBLP"],
+    }
+    schema = verify_sap_reference_schema(objects=list(expected), expected_fields=expected, timeout_ms=30000)
+    schema_rows = schema.get("results", [])
+    by_object = {row.get("object"): row for row in schema_rows}
+    failed = [name for name in expected if by_object.get(name, {}).get("status") != "VERIFIED_FIELDS"]
+    if failed:
+        return {"status": "UNVERIFIED_SCHEMA", "inspection_lot": lot, "schema_evidence": schema_rows, "schema_failures": failed, "read_only": True}
+    try:
+        links = _sap_rows(
+            "SELECT MANDANT, PRUEFLOS, ZAEHLER, TYP, MBLNR, MJAHR, ZEILE, CPUDT, CPUTM "
+            "FROM SAPSR3.QAMB@S4 WHERE MANDANT = :mandt AND PRUEFLOS = :lot ORDER BY ZAEHLER",
+            {"mandt": "500", "lot": lot}, limit=limit, timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QAMB_QUERY_ERROR", "inspection_lot": lot, "error_type": type(exc).__name__, "error_message": str(exc)[:300], "read_only": True}
+    documents = []
+    errors = []
+    for link in links:
+        binds = {"mblnr": str(link.get("MBLNR") or ""), "mjahr": str(link.get("MJAHR") or ""), "zeile": str(link.get("ZEILE") or "")}
+        doc = {"qamb_link": link, "matdoc_rows": []}
+        if not all(binds.values()):
+            doc["status"] = "UNVERIFIED_INCOMPLETE_DOCUMENT_KEY"
+            documents.append(doc)
+            continue
+        try:
+            doc["matdoc_rows"] = _sap_rows(
+                "SELECT MBLNR, MJAHR, ZEILE, MATNR, WERKS, LGORT, CHARG, BWART, STOCK_QTY, RECORD_TYPE, QINSPST, INSMK, CANCELLATION_TYPE, SMBLN, SJAHR, SMBLP "
+                "FROM SAPSR3.MATDOC@S4 WHERE MBLNR = :mblnr AND MJAHR = :mjahr "
+                "ORDER BY ZEILE, RECORD_TYPE",
+                {"mblnr": binds["mblnr"], "mjahr": binds["mjahr"]}, limit=10, timeout_ms=30000)
+            doc["status"] = "MATDOC_MATCHED" if doc["matdoc_rows"] else "NO_MATDOC_ROW_FOR_QAMB_KEY"
+        except Exception as exc:
+            doc["status"] = "UNVERIFIED_MATDOC_QUERY_ERROR"
+            doc["error_type"] = type(exc).__name__
+            doc["error_message"] = str(exc)[:300]
+            errors.append({"error_type": type(exc).__name__, "error_message": str(exc)[:300]})
+        documents.append(doc)
+    return {"status": "VERIFIED_ROWS" if links and not errors else ("NOT_FOUND_IN_SCOPE" if not links else "PARTIAL"), "source": ["SAPSR3.QAMB@S4", "SAPSR3.MATDOC@S4"], "inspection_lot": lot, "qamb_links_returned": len(links), "documents": documents, "query_errors": errors, "schema_evidence": [{"object": r.get("object"), "status": r.get("status")} for r in schema_rows], "read_only": True, "interpretation": "QAMB is the SAP QM inspection-lot to material-document link. QAMB TYP values should be interpreted using verified SAP reference semantics; MATDOC rows include complementary record types and must not be blindly summed."}
+
+
+def qm_selected_set_posting_evidence(inspection_lot: str, limit: int = 20) -> dict[str, Any]:
+    """Read QAVE and matching QM selected-set posting configuration without side effects."""
+    lot = str(inspection_lot or "").strip()
+    if not re.fullmatch(r"\d{1,12}", lot):
+        raise ValueError("inspection_lot must be a numeric SAP inspection lot identifier")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    expected = {
+        "QAVE": ["MANDANT", "PRUEFLOS", "ZAEHLER", "VKATART", "VWERKS", "VAUSWAHLMG", "VCODEGRP", "VCODE", "VBEWERTUNG", "DBEWERTUNG", "VFOLGEAKTI", "VDATUM", "QFOL_UP_EXE"],
+        "QPAC": ["MANDT", "WERKS", "KATALOGART", "AUSWAHLMGE", "CODEGRUPPE", "CODE", "VERSIONAM", "VERSIONCD", "GUELTIGAB", "BEWERTUNG", "FOLGEAKTI", "BB_VORSCH", "BB_DUNKEL", "FELDNAME", "GELOESCHT"],
+        "QPAM": ["MANDT", "WERKS", "KATALOGART", "AUSWAHLMGE", "STATUS", "DEFAULTCODEGR", "DEFAULTCODE", "VERWENDUNG"],
+        "TQ07": ["MANDT", "FOLGEAKTI", "QFOART", "FOLGEAKTI_EWM", "STATUS"],
+    }
+    schema = verify_sap_reference_schema(objects=list(expected), expected_fields=expected, timeout_ms=30000)
+    schema_results = schema.get("results", [])
+    by_object = {row.get("object"): row for row in schema_results}
+    failed = [name for name in expected if by_object.get(name, {}).get("status") != "VERIFIED_FIELDS"]
+    if failed:
+        return {"status": "UNVERIFIED_SCHEMA", "inspection_lot": lot, "schema_evidence": schema_results, "schema_failures": failed, "read_only": True, "interpretation": "Required live DDIC fields were not all verified; configuration rows were not queried."}
+    try:
+        decisions = _sap_rows(
+            "SELECT MANDANT, PRUEFLOS, ZAEHLER, VKATART, VWERKS, VAUSWAHLMG, VCODEGRP, VCODE, VBEWERTUNG, DBEWERTUNG, VFOLGEAKTI, VDATUM, QFOL_UP_EXE FROM SAPSR3.QAVE@S4 WHERE MANDANT = :mandt AND PRUEFLOS = :lot ORDER BY ZAEHLER DESC",
+            {"mandt": "500", "lot": lot}, limit=min(limit, 20), timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QAVE_QUERY_ERROR", "inspection_lot": lot, "error_type": type(exc).__name__, "error_message": str(exc)[:300], "schema_evidence": schema_results, "read_only": True}
+    details = []
+    errors = []
+    for decision in decisions:
+        binds = {"mandt": str(decision.get("MANDANT") or "500"), "plant": str(decision.get("VWERKS") or ""), "catalog": str(decision.get("VKATART") or "3"), "selected_set": str(decision.get("VAUSWAHLMG") or ""), "code_group": str(decision.get("VCODEGRP") or ""), "code": str(decision.get("VCODE") or "")}
+        detail = {"qave": decision, "selected_set": [], "selected_code": [], "follow_up_action": []}
+        if not all(binds[k] for k in ("plant", "selected_set", "code_group", "code")):
+            detail["status"] = "UNVERIFIED_INCOMPLETE_QAVE_KEY"
+            details.append(detail)
+            continue
+        try:
+            detail["selected_code"] = _sap_rows(
+                "SELECT MANDT, WERKS, KATALOGART, AUSWAHLMGE, CODEGRUPPE, CODE, VERSIONAM, VERSIONCD, GUELTIGAB, BEWERTUNG, FOLGEAKTI, BB_VORSCH, BB_DUNKEL, FELDNAME, GELOESCHT FROM SAPSR3.QPAC@S4 WHERE MANDT = :mandt AND WERKS = :plant AND KATALOGART = :catalog AND AUSWAHLMGE = :selected_set AND CODEGRUPPE = :code_group AND CODE = :code ORDER BY GUELTIGAB DESC, VERSIONAM DESC",
+                binds, limit=10, timeout_ms=30000)
+            detail["selected_set"] = _sap_rows(
+                "SELECT MANDT, WERKS, KATALOGART, AUSWAHLMGE, STATUS, DEFAULTCODEGR, DEFAULTCODE, VERWENDUNG FROM SAPSR3.QPAM@S4 WHERE MANDT = :mandt AND WERKS = :plant AND KATALOGART = :catalog AND AUSWAHLMGE = :selected_set",
+                {"mandt": binds["mandt"], "plant": binds["plant"], "catalog": binds["catalog"], "selected_set": binds["selected_set"]},
+                limit=5, timeout_ms=30000)
+            follow_codes = sorted({str(row.get("FOLGEAKTI")) for row in detail["selected_code"] if row.get("FOLGEAKTI")})
+            for follow_code in follow_codes[:5]:
+                detail["follow_up_action"].extend(_sap_rows(
+                    "SELECT MANDT, FOLGEAKTI, QFOART, FOLGEAKTI_EWM, STATUS FROM SAPSR3.TQ07@S4 WHERE MANDT = :mandt AND FOLGEAKTI = :follow_code",
+                    {"mandt": binds["mandt"], "follow_code": follow_code}, limit=5, timeout_ms=20000))
+            detail["status"] = "CONFIG_ROWS_RETURNED" if detail["selected_code"] else "NO_QPAC_MATCH_FOR_QAVE_KEY"
+        except Exception as exc:
+            detail["status"] = "UNVERIFIED_CONFIGURATION_QUERY_ERROR"
+            detail["error_type"] = type(exc).__name__
+            detail["error_message"] = str(exc)[:300]
+            errors.append({"error_type": type(exc).__name__, "error_message": str(exc)[:300]})
+        details.append(detail)
+    return {"status": "VERIFIED_ROWS" if decisions and not errors else ("NOT_FOUND_IN_SCOPE" if not decisions else "PARTIAL"), "source": ["SAPSR3.QAVE@S4", "SAPSR3.QPAC@S4", "SAPSR3.QPAM@S4", "SAPSR3.TQ07@S4"], "inspection_lot": lot, "qave_rows_returned": len(decisions), "decisions": details, "query_errors": errors, "schema_evidence": [{"object": r.get("object"), "status": r.get("status")} for r in schema_results], "read_only": True, "interpretation": "QPAC BB_VORSCH and BB_DUNKEL are raw selected-set stock-posting proposal/background-processing flags; values require local domain semantics. QAVE QFOL_UP_EXE and TQ07 follow-up metadata are separate evidence. This tool does not post stock or prove current stock eligibility."}
+
+
+def dwh_material_readiness_metadata_evidence(limit: int = 200) -> dict[str, Any]:
+    """Discover columns for the approved supplementary DWH_PROD material sources."""
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 300:
+        raise ValueError("limit must be between 1 and 300")
+    objects = [
+        "MATERIAL", "MATERIAL_PLANT", "BATCH_STOCKS", "INVENTORY",
+        "MATERIAL_ALLOCATION", "PURCHASE_ORDERS", "PURCHASE_ORDER_ITEMS",
+        "PURCHASE_ORDER_SCHEDULES", "GOODS_RECEIPTS", "MATERIAL_DOCUMENTS",
+    ]
+    try:
+        ping = _sap_rows(
+            "SELECT 1 AS DWH_LINK_OK FROM DUAL@DWH_PROD WHERE ROWNUM <= :row_limit",
+            {"row_limit": 1}, limit=1, timeout_ms=15000,
+        )
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_DWH_LINK_ERROR", "source": "DWH_PROD",
+            "objects": [], "columns": [], "error_type": type(exc).__name__,
+            "error_message": str(exc)[:300], "read_only": True,
+        }
+    try:
+        rows = _sap_rows(
+            "SELECT OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, DATA_LENGTH, "
+            "DATA_PRECISION, DATA_SCALE, NULLABLE, COLUMN_ID "
+            "FROM ALL_TAB_COLUMNS@DWH_PROD "
+            "WHERE OWNER = :owner AND TABLE_NAME IN ("
+            + ", ".join(f":obj{i}" for i in range(len(objects)))
+            + ") ORDER BY TABLE_NAME, COLUMN_ID",
+            {"owner": "SAP", **{f"obj{i}": name for i, name in enumerate(objects)}},
+            limit=limit, timeout_ms=30000,
+        )
+    except Exception as exc:
+        return {
+            "status": "UNVERIFIED_DWH_METADATA_ERROR", "source": "ALL_TAB_COLUMNS@DWH_PROD",
+            "dwh_link_reachable": bool(ping), "objects": objects, "columns": [],
+            "error_type": type(exc).__name__, "error_message": str(exc)[:300],
+            "read_only": True,
+        }
+    found = sorted({str(row.get("TABLE_NAME")) for row in rows if row.get("TABLE_NAME")})
+    catalog_rows: list[dict[str, Any]] = []
+    catalog_error: dict[str, str] | None = None
+    try:
+        catalog_rows = _sap_rows(
+            "SELECT OWNER, OBJECT_NAME, OBJECT_TYPE, STATUS, LAST_DDL_TIME "
+            "FROM ALL_OBJECTS@DWH_PROD "
+            "WHERE OBJECT_TYPE IN (:table_type, :view_type) "
+            "AND (UPPER(OBJECT_NAME) LIKE :material_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :stock_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :inventory_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :purchase_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :receipt_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :allocation_pattern "
+            "OR UPPER(OBJECT_NAME) LIKE :transfer_pattern) "
+            "ORDER BY OWNER, OBJECT_NAME, OBJECT_TYPE",
+            {"table_type": "TABLE", "view_type": "VIEW", "material_pattern": "%MATERIAL%",
+             "stock_pattern": "%STOCK%", "inventory_pattern": "%INVENTORY%",
+             "purchase_pattern": "%PURCH%", "receipt_pattern": "%RECEIPT%",
+             "allocation_pattern": "%ALLOC%", "transfer_pattern": "%TRANSFER%"},
+            limit=limit, timeout_ms=30000,
+        )
+    except Exception as exc:
+        catalog_error = {"error_type": type(exc).__name__, "error_message": str(exc)[:300]}
+    return {
+        "status": "VERIFIED_METADATA" if rows else "UNVERIFIED_NO_METADATA_ROWS",
+        "source": "ALL_TAB_COLUMNS@DWH_PROD", "owner": "SAP",
+        "dwh_link_reachable": bool(ping), "objects_requested": objects,
+        "objects_found": found, "columns": rows, "returned": len(rows),
+        "catalog_objects": catalog_rows, "catalog_objects_returned": len(catalog_rows),
+        "catalog_truncated_or_limited": len(catalog_rows) == limit,
+        "catalog_error": catalog_error,
+        "limit": limit, "truncated_or_limited": len(rows) == limit,
+        "read_only": True,
+        "interpretation": "Supplementary DWH metadata only; no row-level stock or supply conclusions are made. Follow with bounded, object-specific queries only after reviewing the returned columns.",
+    }
+
+
+
+def dwh_material_readiness_snapshot(
+    material_no: str,
+    plant: str,
+    batch: str | None = None,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """Read narrowly filtered supplementary DWH material, plant and batch-stock evidence."""
+    material = str(material_no or "").strip()
+    plant_value = str(plant or "").strip().upper()
+    batch_value = str(batch or "").strip()
+    if not material or len(material) > 40:
+        raise ValueError("material_no is required and must be <= 40 characters")
+    if not re.fullmatch(r"[A-Z0-9]{1,8}", plant_value):
+        raise ValueError("plant must be 1..8 alphanumeric characters")
+    if batch_value and len(batch_value) > 40:
+        raise ValueError("batch must be <= 40 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    material_padded = _sap_material_key(material)
+    common_binds = {"material": material, "material_padded": material_padded}
+    output: dict[str, Any] = {
+        "status": "PARTIAL", "source": "SAP.*@DWH_PROD",
+        "material_input": material, "material_padded_candidate": material_padded,
+        "plant": plant_value, "batch_filter": batch_value or None,
+        "read_only": True, "evidence": {},
+    }
+    queries = {
+        "material_master": (
+            "SELECT MATERIAL_NUMBER, DESCRIPTION_EN, MATERIAL_TYPE, MATERIAL_GROUP, "
+            "BASE_UNIT, ORDER_UNIT, MATERIAL_STATUS_CROSS_PLANT "
+            "FROM SAP.MATERIAL@DWH_PROD WHERE MATERIAL_NUMBER IN (:material, :material_padded) "
+            "ORDER BY MATERIAL_NUMBER",
+            common_binds,
+        ),
+        "material_plant": (
+            "SELECT MATERIAL_NUMBER, PLANT, PURCHASER_GROUP, MRP_TYPE, MRP_CONTROLLER, "
+            "PROCUREMENT_TYPE, SPECIAL_PROCUREMENT_TYPE, SAFETY_STOCK, MINIMUM_LOT_SIZE, "
+            "MAXIMUM_LOT_SIZE, MATERIAL_STATUS_PLANT_SPECIFIC "
+            "FROM SAP.MATERIAL_PLANT@DWH_PROD "
+            "WHERE MATERIAL_NUMBER IN (:material, :material_padded) AND PLANT = :plant "
+            "ORDER BY MATERIAL_NUMBER, PLANT",
+            {**common_binds, "plant": plant_value},
+        ),
+    }
+    stock_sql = (
+        "SELECT MATERIAL_NUMBER, BATCH_NUMBER, PLANT, STORAGE_LOCATION, "
+        "VALUATED_UNRESTRICTED_STOCK, STOCK_IN_TRANSFER, STOCK_IN_QUALITY_INSPECTION, "
+        "RESTRICTED_STOCK, BLOCKED_BATCH_STOCK, BLOCKED_RETURNS_STOCK "
+        "FROM SAP.BATCH_STOCKS@DWH_PROD "
+        "WHERE MATERIAL_NUMBER IN (:material, :material_padded) AND PLANT = :plant"
+    )
+    stock_binds = {**common_binds, "plant": plant_value}
+    if batch_value:
+        stock_sql += " AND BATCH_NUMBER = :batch"
+        stock_binds["batch"] = batch_value
+    stock_sql += " ORDER BY MATERIAL_NUMBER, BATCH_NUMBER, STORAGE_LOCATION"
+    queries["batch_stock"] = (stock_sql, stock_binds)
+    errors: list[dict[str, str]] = []
+    for key, (sql, binds) in queries.items():
+        try:
+            rows = _sap_rows(sql, binds, limit=limit, timeout_ms=20000)
+            output["evidence"][key] = {
+                "status": "ROWS_RETURNED" if rows else "NO_ROWS_IN_FILTERED_SCOPE",
+                "rows": rows, "returned": len(rows),
+                "truncated_or_limited": len(rows) == limit,
+            }
+        except Exception as exc:
+            errors.append({"source": key, "error_type": type(exc).__name__,
+                           "error_message": str(exc)[:300]})
+            output["evidence"][key] = {
+                "status": "UNVERIFIED_QUERY_ERROR", "rows": [],
+                "error_type": type(exc).__name__, "error_message": str(exc)[:300],
+            }
+    output["query_errors"] = errors
+    output["status"] = "VERIFIED_SNAPSHOT" if not errors else "PARTIAL"
+    output["interpretation"] = (
+        "DWH is supplementary and may be delayed relative to live SAP. Empty rows mean no rows in this exact material/plant/batch scope, not global absence. "
+        "Stock categories are returned separately; no netting across stock types or material-document records is performed."
+    )
+    return output
+
+
 def material_document_evidence(
     material_no: str,
     plant: str,
     posting_date_from: str,
     posting_date_to: str,
     limit: int = 100,
+    after_cursor: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """Query bounded MATDOC material-document rows only after live field verification."""
     material = str(material_no or "").strip()
@@ -865,8 +2171,18 @@ def material_document_evidence(
         raise ValueError("posting_date_from must be <= posting_date_to")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
         raise ValueError("limit must be between 1 and 200")
+    cursor = after_cursor or None
+    if cursor is not None:
+        expected_cursor_keys = {"BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"}
+        if set(cursor) != expected_cursor_keys:
+            raise ValueError("after_cursor must contain exactly BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID and RECORD_TYPE")
+        numeric_widths = {"BUDAT": 8, "MBLNR": 10, "MJAHR": 4, "ZEILE": 4, "LINE_ID": 6, "PARENT_ID": 6}
+        if any(not re.fullmatch(rf"\d{{{width}}}", str(cursor[key])) for key, width in numeric_widths.items()):
+            raise ValueError("after_cursor numeric fields must use SAP fixed-width keys")
+        if not re.fullmatch(r"[A-Z0-9_]{1,30}", str(cursor["RECORD_TYPE"])):
+            raise ValueError("after_cursor RECORD_TYPE contains unsupported characters")
 
-    required = ["MANDT", "MATNR", "WERKS", "BUDAT", "MBLNR", "MJAHR", "ZEILE", "BWART", "SHKZG", "MENGE"]
+    required = ["MANDT", "MATNR", "WERKS", "BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE", "BWART", "SHKZG", "MENGE", "STOCK_QTY", "SJAHR", "SMBLN", "SMBLP", "XSTOR", "CANCELLED", "CANCELLATION_TYPE", "REVERSAL_MOVEMENT", "CHARG", "LGORT", "INSMK", "BESTQ", "QINSPST", "EBELN", "EBELP", "AUFNR", "RSNUM", "RSPOS", "MEINS"]
     schema = verify_sap_reference_schema(objects=["MATDOC"], expected_fields={"MATDOC": required}, timeout_ms=30000)
     schema_result = schema["results"][0]
     if schema_result["status"] != "VERIFIED_FIELDS":
@@ -878,17 +2194,33 @@ def material_document_evidence(
             "read_only": True,
             "interpretation": "Required MATDOC fields were not all verified live; business-row query was not executed.",
         }
-    sql = """SELECT MANDT, MATNR, WERKS, BUDAT, MBLNR, MJAHR, ZEILE,
-                    BWART, SHKZG, MENGE
+    sql = """SELECT MANDT, MATNR, WERKS, LGORT, CHARG, BUDAT,
+                    MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE,
+                    BWART, SHKZG, MENGE, STOCK_QTY, MEINS, SJAHR, SMBLN, SMBLP,
+                    XSTOR, CANCELLED, CANCELLATION_TYPE, REVERSAL_MOVEMENT,
+                    INSMK, BESTQ, QINSPST, EBELN, EBELP, AUFNR, RSNUM, RSPOS
              FROM SAPSR3.MATDOC@S4
              WHERE MANDT = :mandt
-               AND LTRIM(MATNR, '0') = LTRIM(:matnr, '0')
+               AND MATNR = :matnr
                AND WERKS = :plant
                AND BUDAT >= :date_from
                AND BUDAT <= :date_to
-             ORDER BY BUDAT, MBLNR, MJAHR, ZEILE"""
-    binds = {"mandt": "500", "matnr": material, "plant": plant_value,
+             ORDER BY BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE"""
+    binds = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value,
              "date_from": start_date.replace("-", ""), "date_to": end_date.replace("-", "")}
+    if cursor:
+        sql = sql.replace(
+            " ORDER BY BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE",
+            " AND (BUDAT > :after_budat"
+            " OR (BUDAT = :after_budat AND MBLNR > :after_mblnr)"
+            " OR (BUDAT = :after_budat AND MBLNR = :after_mblnr AND MJAHR > :after_mjahr)"
+            " OR (BUDAT = :after_budat AND MBLNR = :after_mblnr AND MJAHR = :after_mjahr AND ZEILE > :after_zeile)"
+            " OR (BUDAT = :after_budat AND MBLNR = :after_mblnr AND MJAHR = :after_mjahr AND ZEILE = :after_zeile AND LINE_ID > :after_line_id)"
+            " OR (BUDAT = :after_budat AND MBLNR = :after_mblnr AND MJAHR = :after_mjahr AND ZEILE = :after_zeile AND LINE_ID = :after_line_id AND PARENT_ID > :after_parent_id)"
+            " OR (BUDAT = :after_budat AND MBLNR = :after_mblnr AND MJAHR = :after_mjahr AND ZEILE = :after_zeile AND LINE_ID = :after_line_id AND PARENT_ID = :after_parent_id AND RECORD_TYPE > :after_record_type))"
+            " ORDER BY BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE",
+        )
+        binds.update({f"after_{key.lower()}": value for key, value in cursor.items()})
     try:
         rows = _sap_rows(sql, binds, limit=limit, timeout_ms=30000)
     except Exception as exc:
@@ -906,9 +2238,12 @@ def material_document_evidence(
         "plant": plant_value, "posting_date_from": start_date,
         "posting_date_to": end_date, "rows": rows, "returned": len(rows),
         "limit": limit, "truncated_or_limited": len(rows) == limit,
+        "next_cursor": ({"BUDAT": str(rows[-1].get("BUDAT") or ""), "MBLNR": str(rows[-1].get("MBLNR") or ""), "MJAHR": str(rows[-1].get("MJAHR") or ""), "ZEILE": str(rows[-1].get("ZEILE") or ""), "LINE_ID": str(rows[-1].get("LINE_ID") or ""), "PARENT_ID": str(rows[-1].get("PARENT_ID") or ""), "RECORD_TYPE": str(rows[-1].get("RECORD_TYPE") or "")} if len(rows) == limit and rows else None),
+        "pagination": "Stable keyset pagination by BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID and RECORD_TYPE; pass next_cursor as after_cursor until a page returns fewer rows than limit.",
         "schema_evidence": {"status": schema_result["status"], "fields": schema_result["fields"]},
         "read_only": True,
-        "interpretation": "Bounded material-document evidence only. Movement reversal/cancellation, debit/credit, stock category, batch and usable-stock semantics are not reconciled; do not infer GR readiness or shortage from this result alone.",
+        "movement_reconciliation_fields": ["STOCK_QTY", "SJAHR", "SMBLN", "SMBLP", "XSTOR", "CANCELLED", "CANCELLATION_TYPE", "REVERSAL_MOVEMENT", "SHKZG", "BWART", "RECORD_TYPE", "QINSPST"],
+        "interpretation": "Returns STOCK_QTY alongside MENGE/SHKZG, reversal/cancellation links, RECORD_TYPE, batch, storage-location and quality-stock fields. SAP documents MDOC_CP as complementary postings used in dynamic stock calculation; do not sum MDOC and MDOC_CP as independent movements without validating local view semantics. This tool does not calculate net eligible stock or certify readiness.",
     }
 
 
@@ -946,6 +2281,272 @@ def order_shortage_evidence_check(
     }
 
 
+def material_uom_evidence(material_no: str, limit: int = 100, units: list[str] | None = None) -> dict[str, Any]:
+    """Read material base UOM and SAP alternative-UOM conversion ratios as raw evidence."""
+    material = str(material_no or "").strip()
+    if not material or len(material) > 40:
+        raise ValueError("material_no must contain 1..40 characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        raise ValueError("limit must be between 1 and 100")
+    unit_codes = list(dict.fromkeys(str(unit).strip().upper() for unit in (units or []) if str(unit).strip()))
+    if len(unit_codes) > 10 or any(not re.fullmatch(r"[A-Z0-9_$#]{1,3}", unit) for unit in unit_codes):
+        raise ValueError("units must contain at most 10 valid SAP unit codes")
+    required = {
+        "MARA": ["MANDT", "MATNR", "MEINS"],
+        "MARM": ["MANDT", "MATNR", "MEINH", "UMREZ", "UMREN"],
+    }
+    schema = verify_sap_reference_schema(objects=["MARA", "MARM"], expected_fields=required, timeout_ms=30000)
+    schema_by_object = {item["object"]: item for item in schema.get("results", [])}
+    if any(schema_by_object.get(name, {}).get("status") != "VERIFIED_FIELDS" for name in required):
+        return {"status": "UNVERIFIED_SCHEMA", "material_no": material, "base_uom": None, "alternative_uoms": [],
+                "schema_evidence": {name: {"status": item.get("status"), "missing_expected_fields": item.get("missing_expected_fields")} for name, item in schema_by_object.items()},
+                "read_only": True, "interpretation": "MARA/MARM UOM fields are not fully verified; no business-row query was executed."}
+    key = _sap_material_key(material)
+    try:
+        base_rows = _sap_rows("SELECT MANDT, MATNR, MEINS FROM SAPSR3.MARA@S4 WHERE MANDT = :mandt AND MATNR = :matnr ORDER BY MATNR",
+                              {"mandt": "500", "matnr": key}, limit=1, timeout_ms=30000)
+        alternatives = _sap_rows("SELECT MANDT, MATNR, MEINH, UMREZ, UMREN FROM SAPSR3.MARM@S4 WHERE MANDT = :mandt AND MATNR = :matnr ORDER BY MEINH",
+                                 {"mandt": "500", "matnr": key}, limit=limit, timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QUERY_ERROR", "material_no": material, "base_uom": None, "alternative_uoms": [],
+                "error_type": type(exc).__name__, "error_message": str(exc)[:500], "read_only": True}
+    global_units: list[dict[str, Any]] = []
+    global_unit_status = "NOT_REQUESTED"
+    global_unit_error = None
+    if unit_codes:
+        unit_fields = ["MSEHI", "DIMID", "EXP10", "ZAEHL", "NENNR", "ANDEC"]
+        unit_schema = verify_sap_reference_schema(objects=["T006"], expected_fields={"T006": unit_fields}, timeout_ms=30000)
+        unit_schema_result = unit_schema["results"][0]
+        if unit_schema_result.get("status") != "VERIFIED_FIELDS":
+            global_unit_status = "UNVERIFIED_SCHEMA"
+        else:
+            unit_binds: dict[str, Any] = {}
+            placeholders = []
+            for index, code in enumerate(unit_codes):
+                bind_name = f"unit_{index}"
+                placeholders.append(f":{bind_name}")
+                unit_binds[bind_name] = code
+            mandt_clause = "MANDT = :mandt AND " if "MANDT" in unit_schema_result.get("fields", []) else ""
+            if mandt_clause:
+                unit_binds["mandt"] = "500"
+            unit_sql = "SELECT MSEHI, DIMID, EXP10, ZAEHL, NENNR, ANDEC FROM SAPSR3.T006@S4 WHERE " + mandt_clause + "MSEHI IN (" + ", ".join(placeholders) + ") ORDER BY MSEHI"
+            try:
+                global_units = _sap_rows(unit_sql, unit_binds, limit=len(unit_codes), timeout_ms=30000)
+                returned_codes = {str(row.get("MSEHI") or "").strip().upper() for row in global_units}
+                global_unit_status = "VERIFIED_ROWS" if returned_codes == set(unit_codes) else "PARTIAL_OR_NOT_FOUND_IN_SCOPE"
+            except Exception as exc:
+                global_unit_status = "UNVERIFIED_QUERY_ERROR"
+                global_unit_error = {"type": type(exc).__name__, "message": str(exc)[:500]}
+    return {"status": "VERIFIED_ROWS" if base_rows else "NOT_FOUND_IN_SCOPE", "material_no": material,
+            "base_material": base_rows[0] if base_rows else None, "base_uom": base_rows[0].get("MEINS") if base_rows else None,
+            "alternative_uoms": alternatives, "alternative_uoms_limited": len(alternatives) == limit,
+            "global_unit_codes_requested": unit_codes, "global_unit_status": global_unit_status,
+            "global_unit_definitions": global_units, "global_unit_error": global_unit_error,
+            "schema_evidence": {name: {"status": item.get("status"), "missing_expected_fields": item.get("missing_expected_fields")} for name, item in schema_by_object.items()},
+            "read_only": True, "interpretation": "Returns raw SAP base and material-specific alternative-UOM ratios plus optional global T006 unit definitions. Do not infer conversion direction from field names alone; validate SAP unit semantics before arithmetic and never derive readiness from UOM evidence alone."}
+
+
+
+
+def component_production_order_evidence(
+    material_nos: list[str], plant: str, page_size: int = 50, page_offset: int = 0
+) -> dict[str, Any]:
+    """Find SAP production-order item candidates for exact component materials.
+
+    Reads AFPO/AFKO/AUFK through the unified read-only gateway. Results are
+    paginated after joins with a stable row-number ordering. Raw order phase and
+    deletion fields are returned without asserting release/availability status.
+    """
+    from decimal import Decimal, InvalidOperation
+
+    if not isinstance(material_nos, list) or not material_nos or len(material_nos) > 20:
+        raise ValueError("material_nos must contain 1..20 material numbers")
+    plant_value = str(plant or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= 100:
+        raise ValueError("page_size must be between 1 and 100")
+    if isinstance(page_offset, bool) or not isinstance(page_offset, int) or page_offset < 0:
+        raise ValueError("page_offset must be a non-negative integer")
+    materials = sorted({_sap_material_key(str(m or "").strip()) for m in material_nos if str(m or "").strip()})
+    if not materials:
+        raise ValueError("material_nos must contain at least one non-empty material number")
+    expected = {
+        "AFPO": ["MANDT", "AUFNR", "POSNR", "MATNR", "DWERK", "PWERK", "PSMNG", "WEMNG", "MEINS", "XLOEK", "KDAUF", "KDPOS", "SOBKZ"],
+        "AFKO": ["MANDT", "AUFNR", "GSTRP", "GLTRP", "GSTRS", "GLTRS", "GAMNG", "GMEIN", "FTRMI"],
+        "AUFK": ["MANDT", "AUFNR", "AUART", "AUTYP", "OBJNR", "WERKS", "LOEKZ", "PHAS0", "PHAS1", "PHAS2", "PHAS3", "KDAUF", "KDPOS", "PSPEL"],
+    }
+    schema = verify_sap_reference_schema(objects=list(expected), expected_fields=expected, timeout_ms=30000)
+    schema_rows = {str(r.get("object")): r for r in schema.get("results", [])}
+    if any(schema_rows.get(obj, {}).get("status") != "VERIFIED_FIELDS" for obj in expected):
+        return {"status": "UNVERIFIED_SCHEMA", "plant": plant_value, "materials": materials,
+                "schema_evidence": list(schema_rows.values()), "rows": [], "read_only": True}
+    material_binds = {f"mat{i}": material for i, material in enumerate(materials)}
+    in_clause = ",".join(f":mat{i}" for i in range(len(materials)))
+    sql = (
+        "WITH candidate AS ("
+        " SELECT AFPO.MANDT,AFPO.AUFNR,AFPO.POSNR,AFPO.MATNR,AFPO.DWERK,AFPO.PWERK,"
+        " AFPO.PSMNG,AFPO.WEMNG,AFPO.MEINS,AFPO.XLOEK,AFPO.KDAUF AS AFPO_KDAUF,AFPO.KDPOS AS AFPO_KDPOS,AFPO.SOBKZ,AFKO.GSTRP,AFKO.GLTRP,AFKO.GSTRS,"
+        " AFKO.GLTRS,AFKO.GAMNG,AFKO.GMEIN,AFKO.FTRMI,AUFK.AUART,AUFK.AUTYP,AUFK.OBJNR,AUFK.WERKS,"
+        " AUFK.LOEKZ,AUFK.AUFK_STATUS,AUFK.PHAS0,AUFK.PHAS1,AUFK.PHAS2,AUFK.PHAS3,AUFK.KDAUF AS AUFK_KDAUF,AUFK.KDPOS AS AUFK_KDPOS,AUFK.PSPEL,"
+        " ROW_NUMBER() OVER (ORDER BY AFKO.GSTRP DESC NULLS LAST,AFPO.MATNR,AFPO.AUFNR,AFPO.POSNR) AS RN"
+        " FROM SAPSR3.AFPO@S4 AFPO"
+        " JOIN SAPSR3.AFKO@S4 AFKO ON AFKO.MANDT=AFPO.MANDT AND AFKO.AUFNR=AFPO.AUFNR"
+        " JOIN SAPSR3.AUFK@S4 AUFK ON AUFK.MANDT=AFPO.MANDT AND AUFK.AUFNR=AFPO.AUFNR"
+        f" WHERE AFPO.MANDT=:mandt AND AFPO.MATNR IN ({in_clause})"
+        " AND (AFPO.DWERK=:plant OR AFPO.PWERK=:plant OR AUFK.WERKS=:plant)"
+        ") SELECT * FROM candidate WHERE RN > :page_offset AND RN <= :page_end ORDER BY RN"
+    )
+    binds = {"mandt": "500", "plant": plant_value, "page_offset": page_offset,
+             "page_end": page_offset + page_size + 1, **material_binds}
+    try:
+        fetched = _sap_rows(sql, binds, limit=page_size + 1, timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QUERY_ERROR", "plant": plant_value, "materials": materials,
+                "rows": [], "error_type": type(exc).__name__, "error_message": str(exc)[:500],
+                "schema_evidence": {k: v.get("status") for k, v in schema_rows.items()}, "read_only": True}
+    has_more = len(fetched) > page_size
+    rows = fetched[:page_size]
+    for row in rows:
+        try:
+            planned = Decimal(str(row.get("PSMNG") or "0"))
+            delivered = Decimal(str(row.get("WEMNG") or "0"))
+            row["REMAINING_QTY_CALCULATED"] = str(planned - delivered)
+        except (InvalidOperation, ValueError):
+            row["REMAINING_QTY_CALCULATED"] = None
+    return {
+        "status": "VERIFIED_ROWS" if rows else "NO_ROWS_IN_EXACT_SCOPE",
+        "source": ["SAPSR3.AFPO@S4", "SAPSR3.AFKO@S4", "SAPSR3.AUFK@S4"],
+        "plant": plant_value, "materials": materials, "rows": rows,
+        "returned": len(rows), "page_size": page_size, "page_offset": page_offset,
+        "has_more": has_more, "next_page_offset": page_offset + len(rows) if has_more else None,
+        "pagination_order": "AFKO.GSTRP DESC NULLS LAST, AFPO.MATNR, AFPO.AUFNR, AFPO.POSNR",
+        "schema_status": "VERIFIED_FIELDS",
+        "read_only": True,
+        "interpretation": "Production-order item candidates for these exact materials/plant fields. Remaining quantity is PSMNG-WEMNG in AFPO.MEINS. PHAS0-3, AUFK_STATUS and deletion flags are raw only; this tool does not assert order release, final confirmation, supply allocation to a different order, or material readiness.",
+    }
+
+
+def material_plant_stock_evidence(material_nos: list[str], plant: str, limit: int = 20) -> dict[str, Any]:
+    """Read exact MARC plant-level stock-in-transfer and planning fields per material."""
+    if not isinstance(material_nos, list) or not material_nos or len(material_nos) > 20:
+        raise ValueError("material_nos must contain 1..20 material numbers")
+    plant_value = str(plant or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
+        raise ValueError("limit must be between 1 and 20")
+    materials = sorted({_sap_material_key(str(m or "").strip()) for m in material_nos if str(m or "").strip()})
+    if not materials:
+        raise ValueError("material_nos must contain at least one non-empty material number")
+    expected = ["MANDT", "MATNR", "WERKS", "TRAME", "UMLMC", "DISMM", "BESKZ", "SOBSL", "XCHPF"]
+    schema = verify_sap_reference_schema(objects=["MARC"], expected_fields={"MARC": expected}, timeout_ms=30000)
+    schema_rows = schema.get("results", [])
+    if not schema_rows or schema_rows[0].get("status") != "VERIFIED_FIELDS":
+        return {"status": "UNVERIFIED_SCHEMA", "plant": plant_value, "materials": materials, "schema_evidence": schema_rows, "results": [], "read_only": True}
+    results = []
+    errors = []
+    for material in materials:
+        try:
+            rows = _sap_rows(
+                "SELECT MANDT,MATNR,WERKS,TRAME,UMLMC,DISMM,BESKZ,SOBSL,XCHPF "
+                "FROM SAPSR3.MARC@S4 WHERE MANDT=:mandt AND MATNR=:matnr AND WERKS=:plant ORDER BY MATNR,WERKS",
+                {"mandt": "500", "matnr": material, "plant": plant_value}, limit=limit, timeout_ms=20000)
+            results.append({"material_no": material, "status": "VERIFIED_ROWS" if rows else "NO_ROWS_IN_EXACT_SCOPE", "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) >= limit})
+        except Exception as exc:
+            errors.append({"material_no": material, "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            results.append({"material_no": material, "status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]})
+    complete = not errors and all(not r.get("truncated_or_limited") for r in results)
+    return {"status": "VERIFIED_ROWS" if complete and all(r["status"] == "VERIFIED_ROWS" for r in results) else ("VERIFIED_SCOPE_WITH_EMPTY_MATERIALS" if complete else "PARTIAL"), "source": "SAPSR3.MARC@S4", "plant": plant_value, "results": results, "query_errors": errors, "schema_status": schema_rows[0].get("status"), "read_only": True, "interpretation": "Raw MARC plant-level fields only. TRAME/UMLMC and planning flags must be interpreted alongside MARD/MCHB and exact MATDOC history; no netting or readiness verdict is performed."}
+
+
+
+def material_special_stock_evidence(material_nos: list[str], plant: str, limit: int = 20) -> dict[str, Any]:
+    """Read bounded customer/vendor special-stock categories for exact materials and plant."""
+    if not isinstance(material_nos, list) or not material_nos or len(material_nos) > 20:
+        raise ValueError("material_nos must contain 1..20 material numbers")
+    plant_value = str(plant or "").strip().upper()
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 20:
+        raise ValueError("limit must be between 1 and 20")
+    materials = sorted({_sap_material_key(str(m or "").strip()) for m in material_nos if str(m or "").strip()})
+    if not materials:
+        raise ValueError("material_nos must contain at least one non-empty material number")
+    expected = {
+        "MSKU": ["MANDT", "MATNR", "WERKS", "KUNNR", "CHARG", "KULAB", "KUINS", "KUSPR"],
+        "MSLB": ["MANDT", "MATNR", "WERKS", "LIFNR", "CHARG", "LBLAB", "LBINS", "LBSPR"],
+    }
+    schema = verify_sap_reference_schema(objects=["MSKU", "MSLB"], expected_fields=expected, timeout_ms=30000)
+    schema_rows = {str(r.get("object")): r for r in schema.get("results", [])}
+    if any(schema_rows.get(obj, {}).get("status") != "VERIFIED_FIELDS" for obj in expected):
+        return {"status": "UNVERIFIED_SCHEMA", "plant": plant_value, "materials": materials, "schema_evidence": list(schema_rows.values()), "results": [], "read_only": True}
+    results = []
+    errors = []
+    for material in materials:
+        item = {"material_no": material, "customer_special_stock": [], "vendor_special_stock": []}
+        for obj, sql, key in [
+            ("MSKU", "SELECT MANDT,MATNR,WERKS,KUNNR,CHARG,SOBKZ,KULAB,KUINS,KUSPR FROM SAPSR3.MSKU@S4 WHERE MANDT=:mandt AND MATNR=:matnr AND WERKS=:plant ORDER BY MATNR,WERKS,KUNNR,CHARG", "customer_special_stock"),
+            ("MSLB", "SELECT MANDT,MATNR,WERKS,LIFNR,CHARG,SOBKZ,LBLAB,LBINS,LBSPR FROM SAPSR3.MSLB@S4 WHERE MANDT=:mandt AND MATNR=:matnr AND WERKS=:plant ORDER BY MATNR,WERKS,LIFNR,CHARG", "vendor_special_stock"),
+        ]:
+            try:
+                rows = _sap_rows(sql, {"mandt": "500", "matnr": material, "plant": plant_value}, limit=limit, timeout_ms=20000)
+                item[key] = rows
+                item[key + "_status"] = "ROWS_RETURNED" if rows else "NO_ROWS_IN_EXACT_SCOPE"
+                item[key + "_truncated_or_limited"] = len(rows) >= limit
+            except Exception as exc:
+                errors.append({"material_no": material, "object": obj, "error_type": type(exc).__name__, "message": str(exc)[:250]})
+                item[key + "_status"] = "UNVERIFIED_QUERY_ERROR"
+                item[key + "_error"] = str(exc)[:250]
+        results.append(item)
+    complete = not errors and all(not r.get("customer_special_stock_truncated_or_limited") and not r.get("vendor_special_stock_truncated_or_limited") for r in results)
+    return {"status": "VERIFIED_SCOPE" if complete else "PARTIAL", "source": ["SAPSR3.MSKU@S4", "SAPSR3.MSLB@S4"], "plant": plant_value, "results": results, "query_errors": errors, "schema_status": "VERIFIED_FIELDS", "read_only": True, "interpretation": "Customer/vendor special stock only; zero rows do not cover sales-order stock, project stock, supplier transit, or every special-stock category. No netting or readiness verdict is performed."}
+
+
+def material_batch_stock_evidence(material_no: str, plant: str, storage_location: str | None = None,
+                                  batch: str | None = None, limit: int = 100) -> dict[str, Any]:
+    """Read bounded batch-level stock categories from MCHB without asserting eligibility."""
+    material = str(material_no or "").strip()
+    plant_value = str(plant or "").strip().upper()
+    storage = str(storage_location or "").strip().upper() or None
+    batch_value = str(batch or "").strip() or None
+    if not material or len(material) > 40:
+        raise ValueError("material_no must contain 1..40 characters")
+    if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+        raise ValueError("plant must contain 1..4 valid identifier characters")
+    if storage and not re.fullmatch(r"[A-Z0-9_$#]{1,4}", storage):
+        raise ValueError("storage_location must contain 1..4 valid identifier characters")
+    if batch_value and not re.fullmatch(r"[A-Z0-9_$#.-]{1,40}", batch_value):
+        raise ValueError("batch contains unsupported characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+        raise ValueError("limit must be between 1 and 200")
+    required = ["MANDT", "MATNR", "WERKS", "LGORT", "CHARG", "CLABS", "CINSM", "CSPEM", "CUMLM", "CEINM", "CRETM"]
+    schema = verify_sap_reference_schema(objects=["MCHB"], expected_fields={"MCHB": required}, timeout_ms=30000)
+    schema_result = schema["results"][0]
+    if schema_result.get("status") != "VERIFIED_FIELDS":
+        return {"status": "UNVERIFIED_SCHEMA", "material_no": material, "plant": plant_value, "rows": [],
+                "schema_evidence": {"status": schema_result.get("status"), "missing_expected_fields": schema_result.get("missing_expected_fields")},
+                "read_only": True}
+    predicates = ["MANDT = :mandt", "MATNR = :matnr", "WERKS = :plant"]
+    binds: dict[str, Any] = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value}
+    if storage:
+        predicates.append("LGORT = :storage_location")
+        binds["storage_location"] = storage
+    if batch_value:
+        predicates.append("CHARG = :batch")
+        binds["batch"] = batch_value
+    sql = "SELECT MANDT, MATNR, WERKS, LGORT, CHARG, CLABS, CINSM, CSPEM, CUMLM, CEINM, CRETM FROM SAPSR3.MCHB@S4 WHERE " + " AND ".join(predicates) + " ORDER BY LGORT, CHARG"
+    try:
+        rows = _sap_rows(sql, binds, limit=limit, timeout_ms=30000)
+    except Exception as exc:
+        return {"status": "UNVERIFIED_QUERY_ERROR", "material_no": material, "plant": plant_value, "rows": [],
+                "error_type": type(exc).__name__, "error_message": str(exc)[:500], "read_only": True}
+    return {"status": "VERIFIED_ROWS" if rows else "NOT_FOUND_IN_SCOPE", "material_no": material,
+            "plant": plant_value, "storage_location": storage, "batch": batch_value, "rows": rows,
+            "returned": len(rows), "limit": limit, "truncated_or_limited": len(rows) == limit,
+            "read_only": True, "interpretation": "Raw batch stock categories only. Quality status, unrestricted-stock semantics, shelf-life, batch restrictions, and date-specific supply coverage remain separate gates."}
+
+
 def material_stock_evidence(
     material_no: str,
     plant: str,
@@ -970,13 +2571,13 @@ def material_stock_evidence(
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
         raise ValueError("limit must be between 1 and 200")
 
-    predicates = ["MANDT = :mandt", "LTRIM(MATNR, '0') = LTRIM(:matnr, '0')", "WERKS = :plant"]
-    binds: dict[str, Any] = {"mandt": "500", "matnr": material, "plant": plant_value}
+    predicates = ["MANDT = :mandt", "MATNR = :matnr", "WERKS = :plant"]
+    binds: dict[str, Any] = {"mandt": "500", "matnr": _sap_material_key(material), "plant": plant_value}
     if storage is not None:
         predicates.append("LGORT = :storage_location")
         binds["storage_location"] = storage
     sql = (
-        "SELECT MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME "
+        "SELECT MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME, UMLME, EINME, RETME "
         "FROM SAPSR3.MARD@S4 WHERE " + " AND ".join(predicates) +
         " ORDER BY MATNR, WERKS, LGORT"
     )

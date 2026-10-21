@@ -14,6 +14,8 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+from ..query_timeout import max_query_timeout_ms
+
 from mes_mcp.connectors.result_cache import _get_cache
 from mes_mcp.guardrails import label_result_status, validate_read_only_sql
 
@@ -23,8 +25,10 @@ _ALLOWED_TABLES = {
     "TRACE": {
         "DATA_ICT", "DATA_AOI", "DATA_AOI_REWORK", "DATA_BURN_STATION",
         "MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB", "SHOP_ORDER_HISTORY",
-        "LINKED_ORDER_NO", "LINK_ORDER_PCB", "GSID_SERIAL_ID", "HUID_SERIAL",
-        "MV_PP_ORDER", "ROUTING_STATION", "SI_STATION", "STATION", "DATA_REWORK",
+        "LINKED_ORDER_NO", "LINK_ORDER_PCB", "LINK_BARCODE_HOUSING",
+        "LINK_BARCODE_PANEL", "MES_INTERNAL_UID", "GSID_SERIAL_ID", "HUID_SERIAL",
+        "MV_PP_ORDER", "V_PRODUCTION_PLAN", "ROUTING", "ROUTING_STATION",
+        "SI_STATION", "STATION", "DATA_REWORK",
     },
     "LINECONTROL": {
         "LINE_COMMENTS", "LINE_EVENTS", "LINE_LAST_STATE", "LINE_STATE",
@@ -205,28 +209,30 @@ def _table(owner: str, table_name: str) -> str:
 
 
 def _shop_order_identity(order_no: str, part_no: str) -> tuple[list[dict], str, str | None]:
-    """Resolve shop-order identity via V_PPRODUCTION_PLAN with SHOP_ORDER_HISTORY fallback."""
+    """Resolve the MES order through V_PRODUCTION_PLAN, with history as empty-result fallback."""
     binds = {"order_no": order_no, "part_no": part_no}
-
     rows = _rows(
-        """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
-                  revised_qty_due, confirm, lot_batch
-           FROM TRACE.V_PPRODUCTION_PLAN
+        """SELECT contract, order_no, part_no, release_no, sequence_no, aufnr, aufpl,
+                  revised_qty_due, need_date, plan_start_time, plan_finished_time
+           FROM TRACE.V_PRODUCTION_PLAN
           WHERE order_no = :order_no AND part_no = :part_no
-          ORDER BY ifs_version DESC""", binds, 20)
-
+          ORDER BY plan_start_time DESC NULLS LAST, aufnr, aufpl""",
+        binds,
+        20,
+    )
     if rows:
-        return rows, "TRACE.V_PPRODUCTION_PLAN", None
+        return rows, "TRACE.V_PRODUCTION_PLAN", None
 
     rows = _rows(
         """SELECT contract, order_no, part_no, release_no, sequence_no, ifs_version,
                   revised_qty_due, confirm, lot_batch
            FROM TRACE.SHOP_ORDER_HISTORY
           WHERE order_no = :order_no AND part_no = :part_no
-          ORDER BY ifs_version DESC""", binds, 20)
-
-    return rows, "TRACE.SHOP_ORDER_HISTORY", "no_matching_record"
-
+          ORDER BY ifs_version DESC NULLS LAST, contract, release_no, sequence_no""",
+        binds,
+        20,
+    )
+    return rows, "TRACE.SHOP_ORDER_HISTORY", "no_matching_record_in_v_production_plan"
 
 def schema_objects(owner: str | None = None) -> dict[str, Any]:
     if owner:
@@ -1916,68 +1922,304 @@ def deliver_daily_production_report(channel: str, target: str | None = None,
 
 
 def find_orders_by_part(part_no: str, limit: int = 10) -> dict[str, Any]:
-    return {"part_no": part_no, "orders": [], "limit": limit}
+    """Find production orders by SAP production-order product (PLNBEZ), normalizing AUFNR to MES ORDER_NO."""
+    if not part_no or len(part_no) > 100:
+        raise ValueError("part_no is required and must be at most 100 characters")
+    if not 1 <= limit <= 250:
+        raise ValueError("limit must be between 1 and 250")
 
+    rows = _rows(
+        """SELECT NVL(LTRIM(TO_CHAR(aufnr), '0'), '0') AS mes_order_no,
+                  TO_CHAR(aufnr) AS sap_aufnr,
+                  plnbez AS sap_product_part_no,
+                  MAX(order_no) AS source_mes_order_no,
+                  MAX(part_no) AS mes_part_no,
+                  MAX(contract) AS contract,
+                  MAX(werks) AS plant,
+                  MAX(need_date) AS need_date,
+                  MAX(plan_start_time) AS latest_plan_start,
+                  MAX(plan_finished_time) AS latest_plan_finish,
+                  COUNT(DISTINCT operation_no) AS operation_count,
+                  MAX(aufpl) AS aufpl
+             FROM TRACE.V_PRODUCTION_PLAN
+            WHERE plnbez = :part_no
+              AND aufnr IS NOT NULL
+            GROUP BY aufnr, plnbez
+            ORDER BY MAX(plan_start_time) DESC NULLS LAST,
+                     MAX(plan_finished_time) DESC NULLS LAST,
+                     TO_CHAR(aufnr) DESC""",
+        {"part_no": part_no},
+        limit + 1,
+        30_000,
+    )
+    truncated = len(rows) > limit
+    candidates = rows[:limit]
+    for item in candidates:
+        item["identity_rule"] = "MES ORDER_NO = SAP AUFNR with leading zeroes trimmed; raw AUFNR preserved"
+        item["evidence_status"] = "production_plan_match"
+        item["production_state_inferred_from_part_only"] = False
+    return {
+        "part_no": part_no,
+        "part_no_semantics": "SAP production-order product/material (TRACE.V_PRODUCTION_PLAN.PLNBEZ)",
+        "orders": candidates,
+        "count": len(candidates),
+        "limit": limit,
+        "truncated": truncated,
+        "source": "TRACE.V_PRODUCTION_PLAN",
+        "interpretation": "A product-to-order match identifies candidate production orders only; it does not establish current execution state.",
+    }
 
 def resolve_so_routing(order_no: str, part_no: str) -> dict[str, Any]:
-    return {"order_no": order_no, "part_no": part_no, "routing": []}
+    """Return SAP order-operation context and MES product routing as separate evidence domains."""
+    if not order_no or len(order_no) > 40 or not part_no or len(part_no) > 100:
+        raise ValueError("order_no and part_no are required and must be at most 100 characters")
 
+    sap_fetched = _rows(
+        """SELECT order_no AS mes_order_no, part_no AS mes_part_no,
+                  aufnr AS sap_aufnr, aufpl AS sap_aufpl, plnbez AS sap_product_part_no,
+                  contract, release_no, sequence_no, werks AS plant,
+                  operation_no, work_center_no, work_center_description,
+                  plan_start_time, plan_finished_time, need_date
+             FROM TRACE.V_PRODUCTION_PLAN
+            WHERE order_no = :order_no
+               OR NVL(LTRIM(TO_CHAR(aufnr), '0'), '0') = :order_no
+            ORDER BY operation_no, aufpl""",
+        {"order_no": order_no},
+        251,
+        30_000,
+    )
+    sap_truncated = len(sap_fetched) > 250
+    sap_rows = sap_fetched[:250]
+
+    # Resolve the MES Finished-Goods part explicitly; the requested part can be a PCBA/MI part.
+    fg_rows: list[dict] = []
+    fg_truncated = False
+    fg_part: str | None = None
+    fg_resolution_status = "unresolved"
+    try:
+        fg_rows = _rows(
+            """SELECT DISTINCT part_no_fa
+                 FROM TRACE.MES_INTERNAL_UID
+                WHERE (order_no_fa = :order_no OR order_no_pcba = :order_no)
+                  AND part_no_fa IS NOT NULL
+                ORDER BY part_no_fa""",
+            {"order_no": order_no},
+            51,
+            30_000,
+        )
+        fg_truncated = len(fg_rows) > 50
+        fg_rows = fg_rows[:50]
+        fg_parts = sorted({str(row.get("PART_NO_FA") or "").strip() for row in fg_rows
+                           if row.get("PART_NO_FA")})
+        if fg_truncated:
+            fg_resolution_status = "finished_goods_part_lookup_truncated"
+        elif len(fg_parts) == 1:
+            fg_part = fg_parts[0]
+            fg_resolution_status = "resolved_from_mes_internal_uid"
+        elif len(fg_parts) > 1:
+            fg_resolution_status = "ambiguous_multiple_finished_goods_parts"
+        else:
+            fg_resolution_status = "no_finished_goods_part_in_mes_internal_uid"
+    except Exception as exc:
+        fg_resolution_status = f"lookup_error:{type(exc).__name__}"
+
+    mes_part = fg_part
+    mes_rows: list[dict] = []
+    mes_truncated = False
+    mes_route_status = "finished_goods_part_unresolved" if mes_part is None else "candidate_route"
+    if mes_part:
+        mes_fetched = _rows(
+            """SELECT r.contract, r.part_no AS mes_finished_goods_part_no,
+                      r.revision, r.order_station AS station_sequence, r.idx,
+                      r.station_id, rs.station_name, rs.table_name AS station_table_name,
+                      rs.reserve, rs.collect_data_flag, rs.fp_calculate, rs.area,
+                      st.station_description, r.created_date, r.display_order_status
+                 FROM TRACE.ROUTING r
+                 LEFT JOIN TRACE.ROUTING_STATION rs
+                   ON rs.contract = r.contract AND rs.idx = r.idx
+                 LEFT JOIN TRACE.STATION st
+                   ON st.station_id = r.station_id
+                WHERE r.part_no = :part_no
+                ORDER BY r.revision DESC NULLS LAST, r.order_station, r.idx""",
+            {"part_no": mes_part},
+            251,
+            30_000,
+        )
+        mes_truncated = len(mes_fetched) > 250
+        mes_rows = mes_fetched[:250]
+        mes_route_status = "candidate_route" if mes_rows else "no_route_rows_for_resolved_part"
+
+    return {
+        "order_no": order_no,
+        "part_no": part_no,
+        "sap_routing": {
+            "source": "TRACE.V_PRODUCTION_PLAN",
+            "status": "order_operations_found" if sap_rows else "no_order_operation_rows",
+            "operations": sap_rows,
+            "count": len(sap_rows),
+            "truncated": sap_truncated,
+            "meaning": "SAP production-order operation/work-center context exposed by AUFNR/AUFPL; not the MES station route.",
+        },
+        "mes_routing": {
+            "source": "TRACE.ROUTING + TRACE.ROUTING_STATION + TRACE.STATION",
+            "part_no": mes_part,
+            "part_resolution_source": "TRACE.MES_INTERNAL_UID.PART_NO_FA" if mes_part else None,
+            "part_resolution_status": fg_resolution_status,
+            "part_resolution_evidence_count": len(fg_rows),
+            "part_resolution_truncated": fg_truncated,
+            "status": mes_route_status,
+            "stations": mes_rows,
+            "count": len(mes_rows),
+            "truncated": mes_truncated,
+            "meaning": "MES product-level station route for the resolved MES/Finished-Goods part; revision effectiveness must be confirmed for the production period.",
+        },
+        "routing_source": "separated_sap_and_mes",
+        "limitations": [
+            "Routing defines expected operations/stations, not proof that production occurred.",
+            "SAP operations and MES station routing are separate domains and must not be substituted for one another.",
+            "If the order-plan part does not uniquely resolve the Finished-Goods part, MES routing is left unresolved rather than guessed.",
+        ],
+    }
 
 def resolve_so_genealogy(order_no: str, part_no: str | None = None, *, max_depth: int = 50, max_nodes: int = 500) -> dict[str, Any]:
-    """BFS graph resolution through TRACE.LINK_ORDER_PCB only; respects depth/node limits."""
+    """Resolve order genealogy from MES_INTERNAL_UID; use housing/panel sources only as fallback."""
     if not order_no or len(order_no) > 40:
         raise ValueError("order_no is required and must be at most 40 characters")
+    if not 1 <= max_depth <= 100 or not 1 <= max_nodes <= 1000:
+        raise ValueError("max_depth must be 1..100 and max_nodes must be 1..1000")
 
     visited: dict[str, int] = {order_no: 0}
     queue: list[str] = [order_no]
     linked_orders: list[str] = []
     edges: list[dict[str, Any]] = []
+    edge_keys: set[tuple[str, str]] = set()
     truncated = False
-    row_limit = max(1, min(max_nodes // 4, 200))
+    uid_rows_seen = 0
+    uid_error: str | None = None
+    row_limit = min(max_nodes, 500)
 
     while queue and not truncated:
-        current_order = queue.pop(0)
-        current_depth = visited[current_order]
-        if current_depth >= max_depth:
+        current = queue.pop(0)
+        depth = visited[current]
+        if depth >= max_depth:
             continue
-
-        rows = _rows(
-            "SELECT order_no, child_order_no, link_source FROM TRACE.LINK_ORDER_PCB WHERE order_no = :ord ORDER BY child_order_no",
-            {"ord": current_order},
-            row_limit,
-            30000,
-        )
-
-        # Collect ALL edges first (don't break mid-batch), then add children while there's budget
-        all_children: list[tuple[str, str]] = []
-        for row in rows:
-            child = row.get("CHILD_ORDER_NO") or row.get("child_order_no")
-            if not child or child in visited:
-                continue
-            depth_label = "direct_genealogy" if current_depth == 0 else "transitive_genealogy"
-            edges.append({"source": row.get("ORDER_NO") or order_no, "target": child, "evidence_type": depth_label})
-            all_children.append((child, str(current_depth + 1)))
-
-        for child, depth_str in all_children:
-            if len(visited) >= max_nodes:
+        try:
+            rows = _rows(
+                """SELECT DISTINCT order_no_fa, part_no_fa, order_no_pcba, part_no_pcba
+                     FROM TRACE.MES_INTERNAL_UID
+                    WHERE order_no_fa = :ord OR order_no_pcba = :ord
+                    ORDER BY order_no_fa, order_no_pcba, part_no_fa, part_no_pcba""",
+                {"ord": current},
+                row_limit + 1,
+                30_000,
+            )
+            if len(rows) > row_limit:
                 truncated = True
-                break
-            visited[child] = int(depth_str)
-            linked_orders.append(child)
-            if current_depth + 1 < max_depth:
-                queue.append(child)
+                rows = rows[:row_limit]
+            uid_rows_seen += len(rows)
+            for row in rows:
+                fa_order = str(row.get("ORDER_NO_FA") or "").strip()
+                pcba_order = str(row.get("ORDER_NO_PCBA") or "").strip()
+                if not fa_order or not pcba_order or fa_order == pcba_order:
+                    continue
+                if current not in {fa_order, pcba_order}:
+                    continue
+
+                edge_key = (fa_order, pcba_order)
+                if edge_key not in edge_keys:
+                    edge_keys.add(edge_key)
+                    edges.append({
+                        "source": fa_order,
+                        "target": pcba_order,
+                        "direction": "FA_to_PCBA",
+                        "evidence_type": "direct_genealogy" if depth == 0 else "transitive_genealogy",
+                        "source_table": "TRACE.MES_INTERNAL_UID",
+                        "source_part_no_fa": row.get("PART_NO_FA"),
+                        "source_part_no_pcba": row.get("PART_NO_PCBA"),
+                        "traversal_depth": depth + 1,
+                    })
+
+                peer = pcba_order if current == fa_order else fa_order
+                if peer in visited:
+                    continue
+                if len(visited) >= max_nodes:
+                    truncated = True
+                    break
+                visited[peer] = depth + 1
+                linked_orders.append(peer)
+                if depth + 1 < max_depth:
+                    queue.append(peer)
+        except Exception as exc:
+            uid_error = type(exc).__name__
+            break
+
+    source_status: dict[str, dict[str, Any]] = {
+        "TRACE.MES_INTERNAL_UID": {
+            "status": "error" if uid_error else ("rows" if uid_rows_seen else "empty"),
+            "count": uid_rows_seen,
+            **({"error": uid_error} if uid_error else {}),
+            "truncated": truncated,
+        }
+    }
+    fallback_evidence: dict[str, dict[str, Any]] = {}
+    fallback_queries = (
+        ("TRACE.LINK_BARCODE_HOUSING",
+         """SELECT order_no, part_no, date_of_link
+              FROM TRACE.LINK_BARCODE_HOUSING
+             WHERE order_no = :ord
+             ORDER BY date_of_link DESC NULLS LAST, part_no"""),
+        ("TRACE.LINK_BARCODE_PANEL",
+         """SELECT order_no, part_no, date_of_link
+              FROM TRACE.LINK_BARCODE_PANEL
+             WHERE order_no = :ord
+             ORDER BY date_of_link DESC NULLS LAST, part_no"""),
+    )
+    if edges:
+        for source, _query in fallback_queries:
+            fallback_evidence[source] = {
+                "status": "not_needed_primary_source_resolved",
+                "count": 0,
+                "rows": [],
+                "truncated": False,
+            }
+            source_status[source] = {"status": "not_queried_primary_source_resolved", "count": 0}
+    else:
+        for source, query in fallback_queries:
+            try:
+                rows = _rows(query, {"ord": order_no}, min(max_nodes, 250), 30_000)
+                fallback_evidence[source] = {
+                    "status": "rows" if rows else "empty",
+                    "count": len(rows),
+                    "rows": rows,
+                    "truncated": len(rows) >= min(max_nodes, 250),
+                }
+                source_status[source] = {"status": "rows" if rows else "empty", "count": len(rows)}
+            except Exception as exc:
+                fallback_evidence[source] = {
+                    "status": "error", "error": type(exc).__name__, "rows": []
+                }
+                source_status[source] = {"status": "error", "error": type(exc).__name__}
 
     return {
         "order_no": order_no,
         "part_no": part_no or "",
-        "verified": len(linked_orders) > 0,
+        "verified": bool(edges),
         "linked_orders": linked_orders,
-        "node_depth": {n: d for n, d in visited.items() if n != order_no},
+        "node_depth": {linked: visited[linked] for linked in linked_orders},
         "edges": edges,
+        "source_status": source_status,
+        "fallback_serial_evidence": fallback_evidence,
         "unit_serial_path": "not_resolved",
         "truncated": truncated,
-        "genealogy_source": "TRACE.LINK_ORDER_PCB",
+        "genealogy_source": "TRACE.MES_INTERNAL_UID with LINK_BARCODE_HOUSING/LINK_BARCODE_PANEL fallback evidence",
+        "limitations": [
+            "Only MES_INTERNAL_UID FA/PCBA order-pair records establish cross-order edges.",
+            "Housing and panel links are fallback serial/barcode evidence; without a verified cross-order key they are not promoted to guessed order-to-order edges.",
+            "Current link tables may omit removed links; history requires separate evidence.",
+            "A source error means genealogy is incomplete/unknown for that source, not that no relationship exists.",
+        ],
     }
+
 
 def so_quality_wip_material(
     order_no: str,
@@ -2004,7 +2246,7 @@ def so_report(order_no: str, part_no: str) -> dict[str, Any]:
     if not part_no or len(part_no) > 40:
         raise ValueError("part_no is required and must be at most 40 characters")
 
-    # 1. Resolve identity from V_PPRODUCTION_PLAN (or SHOP_ORDER_HISTORY fallback).
+    # 1. Resolve identity from V_PRODUCTION_PLAN (or SHOP_ORDER_HISTORY fallback on empty result).
     identity_rows, identity_source, _ = _shop_order_identity(order_no, part_no)
     found_identity_row: dict | None = None
     extracted_order_no: str | None = order_no if identity_rows else None
@@ -2166,39 +2408,68 @@ def so_material_transfer_evidence(
     order_no: str,
     part_no: str | None = None,
 ) -> dict[str, Any]:
-    sources: dict[str, dict] = {}
-    for table in ("MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB"):
-        schema = "TRACE"
+    """Read separate material-transfer sources with correct per-table component columns."""
+    if not order_no or len(order_no) > 40:
+        raise ValueError("order_no is required and must be at most 40 characters")
+    sources: dict[str, dict[str, Any]] = {}
+    table_columns = (
+        ("MATERIAL_TRANSFER", "COMPONENT_PART_NO"),
+        ("MATERIAL_TRANSFER_BB", "COMP_PART_NO"),
+    )
+    for table, component_col in table_columns:
         where_clauses = ["order_no = :order_no"]
         binds: dict[str, str | None] = {"order_no": order_no}
         if part_no:
             where_clauses.append("part_no = :part_no")
             binds["part_no"] = part_no
         where_sql = " AND ".join(where_clauses)
-        query = f"SELECT component_part_no, lot_batch_no, quantity FROM {schema}.{table} WHERE {where_sql}"
-        bounded_rows = _rows(query, binds, limit=250, timeout_ms=30_000)
-        sources[table] = {
-            "status": "ok" if bounded_rows else "empty",
-            "rows": bounded_rows,
-            "count": len(bounded_rows),
-            "interpretation": (
-                "Evidence of transfer; not by themselves prove current line-side readiness"
-                if bounded_rows
-                else "No transfer records found for this order"
-            ),
-        }
-    any_ok = any(v["status"] == "ok" for v in sources.values())
+        query = (
+            f"SELECT order_no, part_no, {component_col} AS component_part_no, "
+            "lot_batch_no, quantity, date_of_transfer, line, status "
+            f"FROM TRACE.{table} WHERE {where_sql} "
+            f"ORDER BY date_of_transfer DESC NULLS LAST, lot_batch_no, {component_col}"
+        )
+        try:
+            fetched = _rows(query, binds, limit=251, timeout_ms=30_000)
+            truncated = len(fetched) > 250
+            bounded_rows = fetched[:250]
+            sources[table] = {
+                "status": "ok" if bounded_rows else "empty",
+                "rows": bounded_rows,
+                "count": len(bounded_rows),
+                "truncated": truncated,
+                "source": f"TRACE.{table}",
+                "component_column": component_col,
+                "interpretation": (
+                    "Evidence of transfer; does not by itself prove current line-side readiness"
+                    if bounded_rows
+                    else "No transfer records found for this order in this source"
+                ),
+            }
+        except Exception as exc:
+            sources[table] = {
+                "status": "error",
+                "rows": [],
+                "count": 0,
+                "truncated": False,
+                "source": f"TRACE.{table}",
+                "component_column": component_col,
+                "error": type(exc).__name__,
+                "interpretation": "Source query failed; absence cannot be inferred.",
+            }
+    any_rows = any(v["status"] == "ok" for v in sources.values())
+    any_error = any(v["status"] == "error" for v in sources.values())
     return {
         "order_no": order_no,
         "part_no": part_no or "",
+        "status": "partial" if any_error else ("rows" if any_rows else "empty"),
         "interpretation": (
-            "Evidence of transfer; not by themselves prove current line-side readiness"
-            if any_ok
-            else "No transfer records found for this order"
+            "Evidence of transfer; does not by themselves prove current line-side readiness"
+            if any_rows else ("One or more sources failed; no global absence conclusion." if any_error
+                              else "No transfer records found for this order in the queried sources.")
         ),
         "sources": sources,
     }
-
 
 def _validate_read_only_sql(q: str) -> str:
     """Use the shared MES guardrail for one read-only SELECT/WITH statement."""
@@ -2224,6 +2495,21 @@ def read_only_query(
     # Normalize one optional SQL-client terminator before cache-keying/execution.
     if statement.endswith(";"):
         statement = statement[:-1].rstrip()
+    if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int):
+        return {
+            "sql": statement, "count": 0, "rows": [], "limit": limit,
+            "timeout_ms": None, "read_only": True,
+            "error": "timeout_ms must be an integer",
+            "result_status": label_result_status(0, had_error=True),
+        }
+    timeout_ceiling = max_query_timeout_ms(statement)
+    if timeout_ms > timeout_ceiling:
+        return {
+            "sql": statement, "count": 0, "rows": [], "limit": limit,
+            "timeout_ms": timeout_ms, "read_only": True,
+            "error": f"timeout_ms exceeds the {timeout_ceiling} ms ceiling for this query source",
+            "result_status": label_result_status(0, had_error=True),
+        }
 
     # --- cache-aware get_or_compute (single-flight on miss) ---
     def _compute(s: str, b: dict[str, Any] | None, l: int, t: int) -> list[dict[str, Any]]:
@@ -2319,6 +2605,37 @@ def read_only_query(
 
 
 # --- Additional stubbed functions for import compatibility ---
+
+
+def kanban_layout_evidence(order_no: str, part_no: str, limit: int = 500, timeout_ms: int = 60000) -> dict[str, Any]:
+    """Return bounded layout and order equipment-plan evidence via fixed read-only queries."""
+    if not re.fullmatch(r"[0-9A-Za-z_.-]{1,40}", str(order_no or "")):
+        raise ValueError("order_no contains unsupported characters")
+    if not re.fullmatch(r"[0-9A-Za-z_.-]{1,80}", str(part_no or "")):
+        raise ValueError("part_no contains unsupported characters")
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 500:
+        raise ValueError("limit must be between 1 and 500")
+    layout_sql = """SELECT ID, POSITION, STATION_NAME, PART_NO, COMPONENT_PART,
+                            COMP_OPTIONAL_PART, MAIN_LAYOUT_STATUS, MODIFY_DATE, ISRIGHTSIDE
+                     FROM LINECONTROL.PROD_LINE_LAYOUT
+                     WHERE PART_NO = :part_no
+                     ORDER BY TO_NUMBER(NULLIF(REGEXP_SUBSTR(POSITION, '^[0-9]+'), '')) NULLS LAST,
+                              POSITION, ID"""
+    equipment_sql = """SELECT ORDER_NO, WORK_CENTER_NO, PRODUCTION_LINE, EQUIPMENT_ID,
+                               PLANNED_TIME_FROM, PLANNED_TIME_TO, VALID
+                        FROM TRACE.SI_EQUIPMENT_PLAN
+                        WHERE ORDER_NO = :order_no
+                        ORDER BY WORK_CENTER_NO, PRODUCTION_LINE, VALID"""
+    layout = read_only_query(layout_sql, {"part_no": part_no}, limit=limit, timeout_ms=timeout_ms)
+    equipment = read_only_query(equipment_sql, {"order_no": order_no}, limit=limit, timeout_ms=timeout_ms)
+    return {
+        "status": "VERIFIED_QUERY" if not layout.get("error") and not equipment.get("error") else "PARTIAL",
+        "source": "LINECONTROL.PROD_LINE_LAYOUT + TRACE.SI_EQUIPMENT_PLAN",
+        "layout": layout,
+        "equipment_plan": equipment,
+        "read_only": True,
+        "note": "Layout and active equipment assignments are candidate destination evidence only; this does not prove staging, fulfillment, or material readiness.",
+    }
 
 
 def line_current_state(

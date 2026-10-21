@@ -69,3 +69,11 @@ Do not use `PART_NO` alone to establish an Order No relationship. Preserve `CONT
 - Do not collapse SAP routing and MES routing into one route.
 - Do not use routing alone as production evidence; resolve genealogy/serial scope before querying station/test evidence.
 - Live Oracle data is authoritative for current facts; RAG documents define interpretation and workflow only.
+
+## Admin correction — 2026-10-19
+
+- Keep SAP production-order operation context and MES station routing in separate outputs.
+- SAP context comes from TRACE.V_PRODUCTION_PLAN through AUFNR / AUFPL and operation/work-center fields.
+- MES station routing is keyed to the Final Assembly / Finished-Goods part and includes TRACE.ROUTING joined to TRACE.ROUTING_STATION; use MES_INTERNAL_UID.ORDER_NO_FA / PART_NO_FA to resolve the FG part when available. Do not silently use an MI/PCBA input part as the FG route.
+- TRACE.V_PRODUCTION_PLAN is the primary production-plan view. A history fallback is allowed only after a successful empty result, never after a query error.
+- This correction is user-confirmed policy. Current effective route revision and live order-specific joins still require evidence.
