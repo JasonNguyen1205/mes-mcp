@@ -362,8 +362,8 @@ def build_sap_bundle() -> ToolBundle:
                 "bind-variable enforcement, mandatory row-bound + timeout, and deterministic "
                 "ordering for traceability queries. Augments results with source-policy notes. "
                 "SAP queries require @S4 suffix; RAG objects are excluded until manually verified. "
-                "SAPSR3 object queries may use explicit timeout_ms up to 1800000 (30 minutes) when justified; "
-                "other queries remain capped at 60000 ms. Row pages must remain bounded. "
+                "MES and SAP queries accept timeout_ms up to 3600000 (60 minutes); "
+                "the default timeout_ms is 3600000. Row pages must remain bounded. "
                 "Returns page_limit, page_may_be_incomplete, and keyset pagination guidance for every result."
             ),
         )

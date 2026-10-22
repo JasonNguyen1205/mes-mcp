@@ -17,7 +17,7 @@
 1. **Case-brief demand** — reported requirement (e.g., "20,000 pcs ASAP", "40,000 by W42"), NOT verified live order demand.
 2. **BOM/RESB demand** — SAP component requirements for specific production orders.
 3. **MES COMP_PART_NO allocation** — TRACE rows linked to parent PART_NO; proves material is specified in BOM for that parent, not current demand.
-4. **Historical packed orders** — exclude LENGTH(ORDER_NO)=6 (historical convention); only analyze non-historical (typically ORDER_NO LIKE '102%' AND LENGTH<>(6) AND NOT LIKE '02%').
+4. **Production-order discovery** — do not infer order eligibility from ORDER_NO length or prefix. Establish the source grain and customer/product/order relationship first, then use verified status and production-date fields to select the target. Historical/closed orders should be classified by verified status and provenance, not blanket identifier exclusions.
 
 ## Supply Evidence Tiers
 

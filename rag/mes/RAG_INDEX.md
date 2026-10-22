@@ -181,3 +181,8 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 
 ## Supplementary SAP SD–PP–MM RAG and agent design (2026-10-18)
 - [SD_PP_MM_RAG_AGENTS_AND_TOOLS.md](../mes-anything/SD_PP_MM_RAG_AGENTS_AND_TOOLS.md): source-labeled design for three-layer SAP knowledge, hybrid dense/sparse retrieval, proposed specialist agents, stock/BOM/document-flow/CO24/schema tools, and an illustrative workflow. Proposed tools are not asserted to be registered runtime tools; example values are not live production evidence.
+
+
+## Canonical Material Readiness learning summary (2026-10-22)
+
+- [../sap/MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md](../sap/MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md): consolidated order-specific MR decision contract, Admin Rule identity/date semantics, demand/supply gates, evidence completeness, current exclusions, read-only query governance and the dated AUFNR 000001030275 case. Treat the case as a bounded snapshot, not live/current truth. The user-confirmed Admin Rule and current MR exclusions override conflicting historical notes.

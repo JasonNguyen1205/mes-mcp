@@ -22,8 +22,8 @@ from typing import Any
 from .pagination import KeysetCheckpoint, PaginationContractError
 from .query_timeout import (
     MAX_SAP_DB_LINK_TIMEOUT_MS,
-    MAX_STANDARD_QUERY_TIMEOUT_MS,
     TRANSPORT_CLEANUP_MARGIN_SECONDS,
+    is_sap_s4_db_link_query,
     validate_query_timeout_ms,
 )
 
@@ -96,7 +96,7 @@ class LocalUnifiedMcpToolCaller:
         if name != TOOL_NAME:
             raise PaginationContractError("only oracle_mes_read_only_query is permitted for production reads")
 
-        timeout_ms = arguments.get("timeout_ms", 30000)
+        timeout_ms = arguments.get("timeout_ms", 3_600_000)
         sql = arguments.get("sql", "")
         if not isinstance(sql, str):
             raise PaginationContractError("sql must be a string to select the query timeout policy")
@@ -106,8 +106,7 @@ class LocalUnifiedMcpToolCaller:
             raise PaginationContractError(str(exc)) from exc
         timeout_seconds = timeout_ms / 1000
         transport_margin_seconds = (
-            TRANSPORT_CLEANUP_MARGIN_SECONDS
-            if timeout_ms > MAX_STANDARD_QUERY_TIMEOUT_MS else 0
+            TRANSPORT_CLEANUP_MARGIN_SECONDS if is_sap_s4_db_link_query(sql) else 0
         )
         transport_timeout_seconds = timeout_seconds + transport_margin_seconds
 
@@ -119,7 +118,9 @@ class LocalUnifiedMcpToolCaller:
             async with Client(
                 self._endpoint,
                 timeout=transport_timeout_seconds,
-                init_timeout=min(timeout_seconds, 30) if transport_margin_seconds else timeout_seconds,
+                # MCP initialization is a separate control-plane step; keep it
+                # bounded while allowing the actual read-only tool call its full deadline.
+                init_timeout=min(timeout_seconds, 30),
             ) as client:
                 response = await client.call_tool(
                     TOOL_NAME, dict(arguments), timeout=transport_timeout_seconds
@@ -159,7 +160,7 @@ class UnifiedMcpPageFetcher:
         schema_evidence_id: str,
         cursor_directions: Sequence[str] | None = None,
         cursor_predicate_expressions: Sequence[str] | None = None,
-        timeout_ms: int = 30000,
+        timeout_ms: int = 3_600_000,
     ) -> None:
         if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= MAX_PAGE_SIZE:
             raise ValueError(f"page_size must be in [1, {MAX_PAGE_SIZE}]")

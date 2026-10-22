@@ -1,3 +1,5 @@
+> **Superseded selection-policy note (2026-10-22):** The historical `102*`/`101*` prefix preference and six-character/`02*` exclusions below are no longer active rules. Do not filter orders by identifier prefix or length by default. Establish customer/product/order identity from verified source relationships and rank by verified order status and the nearest relevant production milestone. The old wording is retained only as historical context.
+
 # Material Readiness — Cross-Project Knowledge Consolidation
 
 > Observed/reviewed: 2026-10-12 ICT. This is a curated index and synthesis of related MES MCP and MES Anything project knowledge, not a replacement for source evidence. Live observations below are historical snapshots from their cited artifacts; re-query before making a current operational decision.
@@ -40,7 +42,7 @@ SO / MES `ORDER_NO` and SAP `AUFNR` are the same production-order identifier, wi
 
 Evaluate at **order-component + plant + need-date** grain; include batch/storage location/stock type where applicable.
 
-1. **Demand identity:** select a valid recent MES order (prefer `102*`, then `101*`; exclude exactly six-character order numbers and `02*`). Verify SAP AUFNR separately. Establish need date and source timestamp.
+1. **Demand identity (updated 2026-10-22):** select an order from the verified business relationship and order status, then rank by the nearest relevant production milestone. Do not use `ORDER_NO` prefix or length as a blanket exclusion. Verify original MES/SAP identifiers and source timestamp. The former `102*`/`101*`, six-character, and `02*` filter is superseded.
 2. **Component population:** compare “material information loaded into MES” (`previous-ERP material allocation object`) against live SAP production-order component/reservation evidence (for example RESB, only after column validation). Record missing/extra materials and quantity/UOM differences; neither population is assumed complete by default.
 3. **Remaining demand:** reconcile required, issued/withdrawn, cancelled, zero-quantity, duplicate/storage-location and reversal rows. Do not equate MES-loaded `QTY_ISSUED`, SAP RESB withdrawn quantity, `MV_MATERIAL_ISSUE`, and MES transfers/MI.
 4. **Procurement path:** demand/component → PR item → PO item → schedule line/confirmation. Verify exact item keys, deletion/completion/release state, open quantity, supplier and plant. A material-number match is only a candidate, not allocation.

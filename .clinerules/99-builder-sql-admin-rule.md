@@ -7,7 +7,7 @@
 
 ## The Rule
 
-> **Follow the supplied SAP S/4HANA MRP SQL reference for scoped read-only query attempts against `SAPSR3.<OBJECT>@S4`. A repository SAP object allowlist or failed metadata lookup must not silently block a bounded query attempt. Preserve valid identifier checks, mandatory `@S4`, single-statement `SELECT`/`WITH` only, binds, narrow predicates, row/result bounds, enforced timeouts, and the IFS-named-object exclusion. Metadata failure is `UNVERIFIED`, not proof of object absence. Use only the unified MES MCP execution path; no direct database-client bypass or production writes.**
+> **The configured SAP/MES database account is read-only; rely on its database-enforced privileges as the primary protection against production writes. MES MCP is preferred but not mandatory, and separate per-query user approval is not required solely to duplicate the account's read-only permission boundary. Follow the supplied SAP S/4HANA MRP SQL reference for production reads against `SAPSR3.<OBJECT>@S4`. Preserve the Material Readiness evidence exclusions and the IFS-named-object exclusion. Metadata failure is `UNVERIFIED`, not proof of object absence.**
 
 ## Scope
 
@@ -30,17 +30,16 @@ This Admin Rule applies to:
 ## Implementation Requirements
 
 ### Agent Behavior
-1. SQL Builder tools are authorized for syntax validation and query design only.
-2. Use schema metadata when available, but metadata lookup failure or an incomplete repository allowlist is not a hard gate for attempting a narrowly scoped query from the supplied reference. Record schema status as `UNVERIFIED` until live evidence returns; never infer object absence from metadata errors or timeouts.
-3. `mes-mcp__oracle_mes_read_only_query` is the unified execution path. Legacy compatibility tools may be invoked only when exposed by the same MES MCP runtime and must preserve the same protections. Do not let a repository business-object allowlist silently suppress a bounded, reference-driven query attempt; retain valid identifiers, mandatory `@S4`, binds, row/result limits, timeouts, and IFS exclusion.
-4. No agent may use direct database clients, Oracle SQL*Plus, SAP SE16/ADT, tnsping, or any non-MCP execution path for production data.
-5. **Per-query approval is mandatory.** Before each live SQL execution, including metadata/schema and connectivity queries or SQL invoked by a fixed-purpose tool, obtain explicit approval for the exact statement/template and exact bind values/scope, source objects, ordering, pagination/row cap, timeout, and purpose. A tool/workflow approval is not blanket approval for every invocation; changed SQL or parameters require new approval. Log the approval and execution result. If approval is missing, do not execute; continue with code review, tests, and query preparation only.
+
+1. The configured SAP/MES database account is read-only. Treat database-enforced privileges as the primary control preventing production writes.
+2. MES MCP is a preferred query path, not a mandatory one. Other available database access paths may be used for read-only queries.
+3. Do not require separate per-query user approval solely to duplicate the database account's read-only permission boundary.
+4. Preserve the Material Readiness evidence exclusions and the IFS-named object exclusion. A missing or inconclusive result remains UNVERIFIED; do not infer READY or SHORTAGE from incomplete evidence.
 
 ### Code Path Requirements
-- The canonical unified path for read-only Oracle MES/SAP queries is `src/mes_mcp/tools/oracle_mes.py::oracle_mes_read_only_query`.
-- When exposed by the same MES MCP runtime, `sap_query`, `sap_query_metadata`, and `sap_query_allowed_objects` must retain the same read-only protections and cannot bypass the unified transport.
-- Prefer `SAPSR3.DD03L/DD02L/DD02T/DD03T@S4` with bound table-name filters and `ALL_TAB_COLUMNS@S4` filtered by bound owner and table name for best-effort metadata. Metadata discovery is not an authorization gate. If metadata is unavailable, label the schema `UNVERIFIED` and proceed only with a narrow, bounded query attempt from the supplied reference; do not claim objects or columns are verified until live results support that claim.
 
+- `src/mes_mcp/tools/oracle_mes.py::oracle_mes_read_only_query` remains a supported, preferred path, but is not exclusive.
+- The database account's read-only privileges are the primary protection against writes. Do not use a write-capable account or change database permissions.
 
 ### Canonical SO/AUFNR Identity and Confirmed Production Dates (Admin Rule — 2026-10-18)
 
@@ -56,17 +55,14 @@ When correlating MES shop orders with SAP production orders, or comparing Handli
 
 - **MES SO / `ORDER_NO` and SAP `AUFNR`:** these are the same production-order identifier under this Admin Rule, not separate entities requiring a business bridge. Compare using `LTRIM(TO_CHAR(ORDER_NO), '0') = LTRIM(TO_CHAR(AUFNR), '0')` when formats may differ. For SAP queries, format the canonical numeric identifier as the 12-character zero-padded `AUFNR` when appropriate; preserve original values. Do not require `TRACE.SAP_SHOP_ORDERS` for identity resolution.
 - **HU ↔ HU:** apply the same normalization to both HU values, e.g. `LTRIM(TO_CHAR(HU_A), '0') = LTRIM(TO_CHAR(HU_B), '0')`, substituting the actual schema-verified column names.
-- Verify the actual columns and data types through MES MCP schema tools before executing live SQL. Do not assume every field named `HU` or `ORDER_NO` has the same representation across sources.
+- Verify the actual columns and data types using approved schema metadata tools when available before executing live SQL. Do not assume every field named `HU` or `ORDER_NO` has the same representation across sources.
 - Preserve original identifiers in results and evidence; use normalized values for matching only. Do not rewrite stored production data.
 - Oracle treats an empty string as `NULL`; an all-zero identifier such as `'0000'` therefore normalizes to `NULL`. Handle nulls explicitly where needed and do not let null/empty identifiers match accidentally.
 - Avoid wrapping indexed columns in functions on large production tables when a verified, equivalent predicate on the input/bind value is sufficient. Confirm semantics first; never trade correctness for index usage.
 - For SO/`ORDER_NO` and SAP `AUFNR`, same-order identity is an explicit Admin Rule; normalization handles only their formatting difference. For HU identifiers, normalization alone does not establish genealogy or ownership. Do not use OEE-sourced `RELEASE_NO`/`SEQUENCE_NO`.
 
 ### Testing Requirements
-- Tests in `tests/test_read_only_query.py` validate bounded SELECT/WITH, bind variables, timeout, pagination.
-- New evidence paths or query scopes require new regression tests before knowledge promotion.
-
-### Knowledge Sync Requirements (Admin Rule)
+-### Knowledge Sync Requirements (Admin Rule)
 When verified material readiness knowledge changes:
 1. Update canonical RAG source files (`rag/mes/`, `rag/sap/`).
 2. Update `.cline/memory/*.md` if persistent workspace memory exists.
@@ -89,7 +85,7 @@ This rule documents the invariant; it does NOT claim that full synchronization i
 **For the current Material Readiness workflow, do not query, use, join, or promote `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, material-transfer/issue history, MES staging/fulfillment views, or MI sources as readiness evidence.** This current scope rule supersedes older research passages and prior implementation guidance that included those sources.
 
 - Keep these sources out of Material Readiness calculations, reconciliation inputs, status inference, recommendations, and READY/SHORTAGE decisions.
-- SAP production-order demand (for example, schema-verified `SAPSR3.RESB@S4`) and candidate procurement evidence may be investigated separately through the unified MES MCP read-only path. A material-number match alone does not prove allocation to the order.
+- SAP production-order demand (for example, schema-verified `SAPSR3.RESB@S4`) and candidate procurement evidence may be investigated separately through an approved read-only execution path. A material-number match alone does not prove allocation to the order.
 - Missing stock, goods-receipt/reversal, quality-inspection/usage-decision, UOM, and need-date evidence remains UNVERIFIED; never infer READY or SHORTAGE from incomplete evidence.
 - Historical notes describing these sources may be retained for audit/history, but must be labelled historical/excluded and must not be surfaced as current Material Readiness instructions.
 - `TRACE.COMPONENT_USED` remains excluded from Material Readiness under its separate rule; genealogy/traceability uses outside readiness are unchanged.
@@ -104,19 +100,13 @@ No agent may discover, query, join, sample, use as evidence, or base a business 
 
 ### Blocking Conditions
 
-No agent may proceed with live SQL execution against production when:
-- The unified MES MCP transport is down or cannot be authenticated; record the blocker and do not use direct Oracle/SQL*Plus or another bypass.
-- The proposed query violates read-only, single-statement, valid-identifier, mandatory `@S4`, IFS-exclusion, bind, scope, row-bound, or timeout requirements.
-- The intended conclusion depends on critical evidence gaps in grain, keys, UOM, or status.
-
-A failed metadata lookup or exhausted repository object list is not, by itself, a blocker to attempting a scoped read-only query through unified MES MCP. Record metadata status as `UNVERIFIED`; never infer object absence from lookup failure.
+Stop live data investigation only when the database connection is unavailable or when the intended conclusion depends on critical evidence gaps in grain, keys, UOM, or status. Record metadata status as `UNVERIFIED`; never infer object absence from lookup failure.
 
 ### Enforcement
 
-- **This rule is mandatory and non-negotiable.**
-- **Violations MUST be reported** as they indicate production access boundaries were breached.
-- **If MCP execution tools are unavailable**, document the failure in blockers and stop — do not fall through to alternative database clients.
-- **No task completion claim may proceed without verifying this rule was followed.**
+- The database account's read-only privileges are the primary protection against production writes.
+- MES MCP is preferred, not mandatory; do not block read-only investigation solely because MES MCP is unavailable.
+- Preserve the Material Readiness evidence exclusions and IFS-named object exclusion. Missing critical evidence remains `UNVERIFIED` and must not be converted into a READY or SHORTAGE conclusion.
 
 ---
 

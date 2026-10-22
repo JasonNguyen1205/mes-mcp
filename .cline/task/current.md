@@ -170,3 +170,143 @@ Awaiting user approval to commit and push.
 - Implementation verified in source: `src/mes_mcp/query_timeout.py` allows 5,000–1,800,000 ms only for schema-qualified `SAPSR3.<OBJECT>@S4`; default remains 30,000 ms, while local MES and DUAL-only probes stay capped at 60,000 ms. The unified query tool validates the timeout, Oracle `call_timeout` receives the selected deadline, result-cache single-flight waits allow an additional 30 seconds, and timeout remains in the cache key. The bounded MR MCP caller uses the query timeout plus cleanup margin for its transport/client waits. Fixed-purpose SAP connector helpers that still clamp to 60 seconds are not widened by this generic-query policy.
 - Verification: `tests/test_query_timeout.py`, `tests/test_sap_mcp.py`, and `tests/test_smoke.py` passed (86 tests); full suite passed (289 tests); `compileall` and `git diff --check` passed.
 - Commit: `116bd1b` (`feat: extend SAP DB-link timeout and material readiness evidence`); worktree clean after commit. Runtime activation: restarted only `mes-mcp-http.service`; it returned `active` under PID 419580 at 2026-10-21 10:29:01 +07. Registry/tool invocation was not independently verified through the authorized Cline tool context after restart. No live SQL was run in this cycle. Material Readiness remains UNVERIFIED; continue PO schedule verification only when the approved unified query tool is callable and the recorded exact-scope approval is confirmed.
+
+
+## 2026-10-22 — MR discovery continuation blocked by callable-tool availability
+
+- Continued MR discovery through Local Cline task `task-a84d6abd4ec4` (parent attempt `task-9a517111e610`), scoped to Kanban topic `mes-mcp`, issue `d8e4a`. The parent attempt was cancelled after it began an `sap_object_inventory` call for MSKA/MSPR, which is outside the approved live-read path; cancellation occurred before any result was returned. No business SQL was executed by that attempt.
+- The continuation inspected the current checkpoint/closure evidence and Local Cline library catalog. `oracle_mes_read_only_query` appears in the library catalog, but it is **not present in the authenticated Local Cline MCP tool list** (`cline-mcp-client tools`). Therefore no approved live query was executed; no fixed-purpose query tool, direct DB client, or alternate wrapper was substituted.
+- The Local Cline workspace plan was marked **blocked** because no authorized live SQL tool is callable in the current session. Existing source changes and untracked files were preserved. `git diff --check` passed; no source files, production data, service/configuration, secrets, or official knowledge were changed.
+- Next action: restore/verify exposure of the existing unified read-only query tool through the approved authenticated Local Cline transport without restarting services or changing configuration unless separately authorized. Then continue only the previously approved closure scope with verified columns, bounded deterministic keyset pagination, and checkpoints. Do not query MSKA/MSPR until their allowlist and scope are explicitly approved.
+- Remaining gates: current valuated GR-blocked balance and 107/108/109 reversal lifecycle; current-receipt QM applicability and QALS/QAVE decision; eligible stock categories; exact PO-to-order allocation/pegging; UOM and need-date sufficiency. Overall Material Readiness remains **UNVERIFIED**; C8/official knowledge promotion remains on hold.
+
+
+## 2026-10-22 — Correction: MES MCP is already registered and callable from Kanban Cline
+
+- Corrects the earlier 2026-10-22 blocker note: `cline-mcp-client tools` lists the Local Cline control-plane server, not the Cline agent's configured downstream MCP tools. It was the wrong catalog for determining whether MES MCP tools were available to a Kanban-launched Cline task.
+- Confirmed `/home/jason_nguyen/.cline/data/settings/cline_mcp_settings.json` already contains an enabled `mes-mcp` Streamable HTTP entry at `http://127.0.0.1:8000/mcp`, with `oracle_mes_read_only_query` in its approved tool list. No configuration change was needed.
+- Independently initialized the MES MCP endpoint and listed 113 tools; `oracle_mes_read_only_query` was present. `health_check` returned `status=ok`, server `mes_mcp` version `0.3.0`. A Kanban-launched Local Cline task (`task-42a66001b9e3`) successfully invoked `mes-mcp__health_check` and reported the unified query tool exposed. No SQL or production/business query was run during connectivity verification.
+- The subsequent MR resume attempt (`task-286e90a362a3`) was cancelled while it was invoking `mes-mcp__sap_allowed_objects`, before any business SQL. This was stopped to maintain the rule that production reads must use the unified query path only.
+- Revised blocker: MCP registration/connectivity is **not** the blocker. Before resuming live MR evidence pulls, the worker must inspect the existing approval/evidence ledger and execute only exact user-approved or previously executed query scopes through `mes-mcp__oracle_mes_read_only_query`; if no matching scope approval is evidenced, report that specific approval blocker. Do not broaden scope or query MSKA/MSPR without explicit approval.
+- Existing dirty/untracked work remains preserved. MR stays **UNVERIFIED**; no production writes, service/config/secret changes, source-code changes, commits, or deployments were made in this correction.
+
+## 2026-10-22 — Receipt-level reconciliation: approved queries for C2/C3 gaps
+
+**Objective:** Complete the receipt-level reconciliation for the 14 known MATDOC (BELNR/GJAHR/ZEILE) keys. Trace original movements, reconcile valuated GR-blocked balance and any reversal/lifecycle after initial GR, check MDOC_CP semantics if available, verify QM inspection applicability, and map PO items to order demand with allocation evidence.
+
+**14 target receipt document/year/item + material/batch/PO (from closure 2026-10-20):**
+- 5000157592 / 2026 / 0062 → mat=1817689, batch=0000121124, PO/PO-item=4500087796/00930
+- 5000157593 / 2026 / 0027 → mat=1807867, batch=0000120984, PO/PO-item=4500087800/00360
+- 5000157816 / 2026 / 0005 → mat=1804472, batch=0000120932, PO/PO-item=4500087800/00380
+- 5000162950 / 2026 / 0002 → mat=1816371, batch=0000165995, PO/PO-item=4500080925/00010
+- 5000162950 / 2026 / 0003 → mat=1816371, batch=0000165996, PO/PO-item=4500081853/00010
+- 5000162950 / 2026 / 0004 → mat=1816371, batch=0000165997, PO/PO-item=4500082643/00020
+- 5000162950 / 2026 / 0005 → mat=1816371, batch=0000165998, PO/PO-item=4500084840/00010
+- 5000162950 / 2026 / 0006 → mat=1816371, batch=0000165999, PO/PO-item=4500085417/00010
+- 5000162950 / 2026 / 0009 → mat=1840130, batch=0000166002, PO/PO-item=4500088728/00010
+- 5000162950 / 2026 / 0011 → mat=1840130, batch=0000166004, PO/PO-item=4500089703/00010
+- 5000162987 / 2026 / 0001 → mat=20003565, batch=0000166037, PO/PO-item=4500086297/00010
+- 5000162987 / 2026 / 0004 → mat=20003570, batch=0000166040, PO/PO-item=4500088661/00010
+- 5000162987 / 2026 / 0006 → mat=20003565, batch=0000166042, PO/PO-item=4500088904/00010
+- 5000163396 / 2026 / 0004 → mat=1859509, batch=0000166539, PO/PO-item=4500094661/00020
+
+**Prior evidence summary:**
+- C1: All 14 exact keys reproduced (MATDOC). Batch lifecycle aggregate = 14 groups, one movement-107 per batch. No other movement type found in scoped date range. Older zero-row capture cause unknown.
+- C2 PARTIAL/BLOCKED: No 108/109/cancellation for these batches; MCHB all-zero (11 rows + 3 absent); valuated GR-blocked balance not reconciled.
+- C3 BLOCKED: QALS returned 0 for current material/batch pairs at plant 6730; historical lots from 2025/plant 1020.
+- C4 PARTIAL: MARD/MCHB zero, MSKU/MSLB empty, MARC TRAME/UMLMC=0; EBAN active predicate = 0; EKES/ZFWVN_PO_CONF for target PO items = 0; ZFWVN_PO_SCHED = 115 rows.
+- C5 PARTIAL: 33 materials checked against order demand with need-date evidence; one critical gap (material 1845048 has only 10,000 ST by need date vs 38,136 ST open).
+- C6 PARTIAL: Exact keys verified; broad EBAN queries capped/timed out.
+
+**Queries approved for execution:**
+See approval ledger below for the exact statements, binds, scope, limits, timeouts, and purpose of each query. Execute only through `mes-mcp__oracle_mes_read_only_query` with the stated parameters. Do not broaden scope or substitute tools.
+
+
+## 2026-10-22 — Correction: MES MCP is already registered and callable from Kanban Cline
+
+## 2026-10-22 — Unified-query continuation stopped after invalid EKBE scope
+
+- Continuation task `task-5398a157c022` invoked the approved `mes-mcp__oracle_mes_read_only_query` tool, but the first attempted statement was invalid for the recorded scope: it filtered `SAPSR3.EKBE@S4.EBELN` using three `5000163xxx` material-document-looking identifiers and ordered by `ZEILE`, which Oracle rejected with `ORA-00904: "ZEILE": invalid identifier`. The tool returned `count=0`, `result_status=UNVERIFIED`, `page_may_be_incomplete=true`, `page_exhausted=false`, `scope_complete=false`; this is not a valid empty-result finding.
+- Stopped/cancelled the task immediately after identifying the malformed scope. Do not retry that SQL unchanged or interpret its zero rows as evidence. No alternate SAP/MES query tool was called by this continuation; no additional business query was executed after the error.
+- Next action: review the exact recorded EKBE/MATDOC statements and their true key domains from the existing evidence artifacts, then execute only a verbatim previously validated statement/scope through `mes-mcp__oracle_mes_read_only_query`. If the exact SQL is not preserved, stop and report that statement-recovery blocker rather than reconstructing from memory.
+- Overall MR remains **UNVERIFIED**. Existing dirty/untracked files were preserved; no production writes, source/config/secret changes, service restart, commit, push, canonical promotion or AnythingLLM sync occurred.
+
+
+## 2026-10-22 — Material Readiness workflow discovery resumed (active)
+
+- Workflow discovery note: rag/sap/MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md.
+- Case report: /home/jason_nguyen/mes-mcp-validation/material-readiness-order-000001030275-20261022.md. The order 000001030275 assessment remains case-scoped and UNVERIFIED.
+- Known blocker: exact approved SQL/binds/approval for the 14-key receipt lifecycle/current valuated GR-blocked balance/QM scope was not recovered in the inspected P1 checkpoint. The previous EKBE attempt used the wrong key domain and unverified ZEILE, failed with ORA-00904, and is invalid evidence. No new production query was run in this knowledge cycle.
+- Next: recover the exact statement-specific approval or request approval for exact replacement SQL; then serially reconcile lifecycle/current stock, QM posting, PR/PO allocation and need-date/UOM coverage. For BOM, verify local metadata and production-version/effectivity semantics before treating supplied architecture claims as installation facts. Validate a second order before promoting a general rule.
+- AnythingLLM workspace mes-anything contains the prior canonical learning document (14 vectors), but the new note still requires publish/attachment/vector/retrieval verification.
+- Preserve all dirty/untracked work. No production writes, service restart, secret/config changes, commit, or deploy.
+
+
+## 2026-10-22 — AnythingLLM propagation and semantic retrieval verification
+
+- Updated the existing knowledge-sync workflow in /home/jason_nguyen/mes-anything/scripts/knowledge-sync/sync.py to append this checkpoint verbatim to SAP and MES-SAP consolidated documents, include its SHA-256 in provenance, and keep the append idempotent. Added a policy regression test.
+- Verification: knowledge-sync policy tests passed (12 passed, 3 subtests); py_compile passed; --dry-run found 7 changed sources; supported sync-only run exited 0 with status completed. Manifest timestamp: 2026-10-22T15:50:47.997618+00:00 (22:50:47 +07). SAP and MES-SAP records are synced; MES record was unchanged.
+- AnythingLLM workspace mes-anything / workspace id 2: SAP_INTELLIGENCE updated document attached with 48 vector rows; MES_SAP_INTEGRATION updated document attached with 99 vector rows. Generated documents include the workflow-discovery source record and retain UNVERIFIED wording.
+- Semantic query to the AnythingLLM workspace returned HTTP 200 and six sources. Retrieved chunks from both updated consolidated documents contain the new BOM research section and explicitly say the candidate table/API claims are not verified in this installation. The answer named the UNVERIFIED state and remaining stock/QM gates. This is a successful retrieval check for the new content, not a live SAP query or readiness validation.
+- Caveat: the raw AnythingLLM chat response included a <think> reasoning block before the answer. Do not expose that block to users; output sanitization remains a separate unresolved issue. No workspace prompt/provider/secret setting was changed.
+- Backups preserved before sync: /home/jason_nguyen/mes-mcp-validation/anythingllm-sync-state-before-mr-workflow-20261022-225047.json, SAP_INTELLIGENCE-before-mr-workflow-20261022-225047.md, MES_SAP_INTEGRATION-before-mr-workflow-20261022-225047.md. Knowledge-sync script backup: /home/jason_nguyen/mes-mcp-validation/sync.py.before-mr-workflow-discovery-20261022.
+- Overall MR remains BLOCKED / UNVERIFIED. No production business SQL was executed in this knowledge cycle.
+
+
+## 2026-10-22 22:53 +07 — Final sync/retrieval result for workflow discovery
+
+- Cycle report: outputs/mes-learning/20261022T2253+0700-material-readiness-workflow-discovery.md.
+- The knowledge-sync workflow was updated with idempotent source append/provenance and one regression test. Tests: 12 passed, 3 subtests passed; py_compile and git diff --check passed.
+- Final sync-only run completed at 2026-10-22T15:52:34Z. Manifest is completed; current AnythingLLM workspace mes-anything (id 2) has the latest SAP consolidated document attached with 51 vectors and MES-SAP integration document attached with 102 vectors.
+- Semantic query returned HTTP 200 and six sources. Retrieved chunks from both latest consolidated docs contain the new BOM research section and its local-verification caveat. This verifies knowledge retrieval, not live SAP evidence.
+- Native AnythingLLM chat still leaks a <think> block in raw responses. Treat as a separate output-sanitization blocker; no provider/prompt/secret setting was changed.
+- No production query was executed because exact statement-specific approval/binds for the outstanding P1 lifecycle/current-balance/QM scope were not recovered. MR remains BLOCKED / UNVERIFIED.
+
+
+## 2026-10-22 22:54 +07 — Runner state and conditional resume
+
+- Live Local Cline task-list inspection returned 100 historical task records: 84 completed, 9 failed, 7 cancelled; no running/queued task appeared in the returned set. Plan listing returned three plans: one draft, one failed, one completed. The existing MR dependency plan plan-5f0017685b31469c remains draft/approval-required; no worker was dispatched and no overlap was introduced.
+- Updated the existing enabled Material Readiness Follow-up automation to hourly condition-watch mode. It now resumes bounded discovery only while the latest evidence leaves MR UNVERIFIED, inspects active tasks/checkpoints first, and enforces exact approved unified read-only query scope, no duplicate cards, no overlapping tasks, no production writes/config/secret changes, and verified AnythingLLM sync/retrieval.
+- Automation ID: 6ad6815b45ec81919f1552e85bbf15e3. This updates the existing automation; no duplicate schedule was created.
+- Latest AnythingLLM sync remains completed at 2026-10-22T15:52:34Z; latest documents attached with 51 SAP and 102 MES-SAP vectors. Semantic retrieval passed for the new BOM caveat; raw chat <think> leakage remains open.
+- No new live SAP business query was run. MR remains BLOCKED / UNVERIFIED pending exact query approval and remaining supply/QM/BOM gates.
+
+
+## 2026-10-22 22:55 +07 — Runner/card audit and offline EKPO pagination finding
+
+### Task/card safety state
+- Local Cline runner status is ok, readiness=true, Streamable HTTP, authentication enabled. A read-only connection diagnostic initially failed when the shell inherited proxy routing; using the documented client with NO_PROXY=10.100.10.156 succeeded. No credentials were printed or changed.
+- task_list running and task_list queued both returned empty. For existing issue/card 83835, 24 historical task records were returned; latest task task-50a0d130bd97 is completed (exit 0, finished 2026-10-22T12:55:36Z) and is not active. Existing MR tasks linked to issue d8e4a are terminal; no task is linked to recovery ID 63b38. The /home/jason_nguyen/.cline/worktrees/63b38/mes-mcp worktree is clean; /home/jason_nguyen/.cline/worktrees/83835/mes-mcp was not present.
+- Kanban task list for /home/jason_nguyen/mes-mcp has two tasks in review/awaiting review, not running; one is a separate MCP runtime diagnostic. Existing MR plan plan-5f0017685b31469c remains draft, approval_required=true, no root task, all five steps pending. No worker or duplicate card was created.
+- A small Local Cline continuation was attempted through the official CLI after confirming no running/queued task for issue 83835; the remote execution safety layer blocked the dispatch call. No task was created and no alternate invocation path was attempted.
+
+### Independently verified code-level pagination defect (not live SAP evidence)
+- Source: src/mes_mcp/connectors/sap_oracle.py::_keyset_paginate_ebpo_rows.
+- Declared sort order is EBELN DESC, EBELP ASC, but the same-EBELN cursor condition is currently EBELP < :cursor_ebelp. For an ascending item key, the next-page comparison must be EBELP > :cursor_ebelp when EBELN is equal.
+- The existing offline test fixture returns item 00020 on the next page after cursor item 00010 under the same EBELN, but only asserts that the predicate is before ORDER BY; it does not assert the comparison direction. That fixture row contradicts the current less-than predicate, so the current passing test is a false positive for mixed-direction keyset correctness.
+- Independent command uv run pytest tests/test_ekpo_keyset_pagination.py -q passed 6 tests; git diff --check passed. These are offline tests with _sap_rows mocked. The pass does not clear the identified logic defect. No production query was run.
+- Do not rely on this helper's page-completeness claim for mixed EBELN DESC / EBELP ASC results until the cursor operator and regression assertion are corrected and independently retested. No source/test file was edited in this cycle.
+
+### Material Readiness decision and next gate
+- Overall MR remains BLOCKED / UNVERIFIED. Exact statement-specific approval/binds for the P1 14-receipt lifecycle/current valuated GR-blocked balance/QM scope remain unrecovered. Do not reconstruct or execute SQL.
+- Next safe step is a small authorized Local Cline continuation on existing issue 83835 only: correct the same-EBELN cursor direction and add an assertion that fails on the wrong operator; run the offline pagination test and git diff --check. Retry dispatch only through the authorized Local Cline MCP path after the safety-layer block is resolved. Then return to the exact-query approval blocker; no live data reads until approval is recovered.
+- No production writes, service restart, config/secret change, deployment, commit, push, reset, stash, or deletion occurred.
+
+
+## 2026-10-22 22:59 +07 — Knowledge sync and retrieval verified
+
+- Existing sync-only workflow completed successfully at 2026-10-22T15:58:56Z (22:58:56 +07); manifest status is completed, with only the workflow-discovery note and SAP Material Readiness canonical source changed. MES-only consolidation was skipped because it was unchanged.
+- Latest AnythingLLM workspace mes-anything (workspace id 2) attachments: SAP_INTELLIGENCE.md-779b7b22-ef50-4e96-956f-557dcb889e67.json with 57 vector rows; MES_SAP_INTEGRATION.md-8794905c-0064-48e3-97e9-05d3684fb77d.json with 109 vector rows.
+- Semantic knowledge-only acceptance query returned HTTP 200 with six sources. Retrieved chunks from both latest consolidated documents contain the pagination finding; the answer correctly explained EBELN DESC / EBELP ASC and the required greater-than comparison for the same-EBELN cursor, and preserved MR UNVERIFIED. This verifies knowledge retrieval only, not live SAP evidence.
+- Backup of the prior generated documents and manifest is at /home/jason_nguyen/mes-mcp-validation/before-mr-paginator-sync-20261022-2257.
+- No production SQL was executed. No source/test code was changed in this cycle. Overall MR remains BLOCKED / UNVERIFIED.
+
+## 2026-10-22 — EKPO mixed-direction paginator repair verified
+
+- Timestamp: 2026-10-22 23:16 +0700. Existing Kanban card 83835 only; Local Cline task `task-352d3ed9895f` completed with return code 0. No duplicate card was created.
+- Corrected `_keyset_paginate_ebpo_rows` for its established `EBELN DESC, EBELP ASC` order: when `EBELN` equals the cursor order, the item predicate now uses `EBELP > :cursor_ebelp`. The offline regression fixture explicitly exercises the next higher item under the same order and asserts the predicate appears before `ORDER BY`, the stable ordering and scope predicates/binds are preserved, and the statement remains SELECT-only.
+- Independent verification: `uv run pytest tests/test_ekpo_keyset_pagination.py tests/test_supply_pipeline_etk_semantics.py tests/test_qamb_matdoc_exact_item.py tests/test_query_timeout.py -q` — **27 passed in 0.51s**; `uv run python -m compileall -q src tests` passed; `git diff --check` passed. No live SQL was run.
+- The subsequent query-approval recovery task `task-d8033ad66f62` was cancelled before any SQL because it began an unrelated inventory-tool call outside the approval-recovery scope. No business query, metadata query, or source/config/secret/service change was performed by that task. Running and queued task lists are now empty.
+- The existing P1 checkpoint `/home/jason_nguyen/mes-mcp-validation/material-readiness-p1-recovery-checkpoint-20261022.md` explicitly says exact statement-specific approval, full SQL, bind values and paging controls for the 14-receipt lifecycle/current valuated GR-blocked stock/QM scope were not recovered. The receipt artifact records bounded historical observations only; it does not authorize a new query. Do not execute live reads until the exact approved statements/binds are recovered or replacement statements and their scopes are explicitly approved.
+- Next gate: recover or request statement-by-statement approval for the receipt movement lifecycle, current valuated GR-blocked/special-stock balance, receipt-specific QM usage-decision/stock-posting chain, PR/PO coverage, and order-specific allocation/UOM/need-date checks. Use only the approved unified `oracle_mes_read_only_query`, bounded deterministic pagination, and explicit completeness evidence.
+- Overall Material Readiness remains **BLOCKED / UNVERIFIED**. No commit, push, deployment, production write, or knowledge promotion occurred. Existing unrelated worktree changes were preserved.

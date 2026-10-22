@@ -20,6 +20,7 @@ Purpose: canonical curated knowledge for the SAP domain tools hosted by the unif
 - `SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md` — user-provided PDF synthesis for SD–PP–MM, ATP/CO24, BOM, stock buckets, movement types, proposed agent roles and tool contracts; reference hypotheses only, with explicit validation and current readiness exclusions.
 - `SAP_CUSTOM_PO_TABLES.md` — custom PO schedule/confirmation source objects, field mapping and query boundaries.
 - `SAP_MATERIAL_READINESS.md` — approved SAP demand/procurement evidence, conservative pre-release readiness gates and unresolved stock/GR/IQC/UOM/date gaps; MES staging/fulfillment is a separate post-release execution/destination-readiness domain and is excluded from current readiness evidence.
+- `SAP_PO_SCHEDULE_QUANTITY_SEMANTICS_2026-10-21.md` — EKPO/EKET grain and join keys, separate physical-outstanding vs project-scoped MRP-open calculations, status/null handling, stable pagination, and case-specific 39-material PO-schedule evidence.
 - `../outputs/mes-learning/20261009T-material-readiness-1029957-normalization-and-chain.md` — latest SO 1029957 MATNR-normalization fix/tests, candidate PO evidence, query-timeout classification and PR→delivery→GR→IQC→stock verification plan.
 - `SAP_SHIPMENT_TRACEABILITY.md` — Box-HU/Pallet-HU to SAP shipment verification; key mappings remain evidence-gated.
 - `SAP_HANA_REMOTE_ACCESS_REFERENCE.md` — Architecture reference (Oracle DB Link S4 vs HANA SDA), SD/MM/PP object families, unverified join hypotheses, safe query patterns, learning workflow gates, and readiness sequencing. Reference only — no configuration instructions.
@@ -70,3 +71,11 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 
 ## Supplementary SAP SD–PP–MM knowledge architecture (2026-10-18)
 - [SD_PP_MM_RAG_AGENTS_AND_TOOLS.md](../mes-anything/SD_PP_MM_RAG_AGENTS_AND_TOOLS.md): PDF-derived design proposal covering SAP knowledge layers, hybrid retrieval, agent responsibilities, proposed stock/BOM/document-flow/CO24/schema tools, and a clearly illustrative workflow. Verify schema and runtime registration before operational use.
+
+
+## Canonical Material Readiness learning summary (2026-10-22)
+
+- [MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md](MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md): canonical MR decision contract, SO/ORDER_NO ↔ AUFNR identity and confirmed MV_PP_ORDER date semantics, order-specific demand and supply gates, receipt/GR-reversal/QM/allocation/UOM/need-date requirements, query approval and pagination rules, current source exclusions, and the dated bounded assessment for SAP order 000001030275. Treat the case as a bounded 2026-10-22 snapshot; conclusion remains UNVERIFIED/high supply risk, not READY_FOR_RELEASE and not yet formal SHORTAGE. Current Admin Rules override conflicting historical notes.
+
+
+- [MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md](MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md) — active checkpoint for bounded live evidence on order 000001030275 and P1 receipt lifecycle, MR gate logic, and provisional SAP BOM table/API extraction architecture. BOM claims from the supplied document are not verified in this installation; MR remains UNVERIFIED.

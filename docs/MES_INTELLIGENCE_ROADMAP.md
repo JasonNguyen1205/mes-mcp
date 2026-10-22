@@ -82,3 +82,25 @@ SO → Routing → Genealogy → Units → Operations → Station timeline → T
 ## v1.0 Acceptance Test
 
 A user can ask for analysis of an SO, Part No, Serial or Line in natural language. MES Intelligence identifies the MES entities, retrieves verified evidence through MES/SAP/Line Control, builds a production graph/timeline, reasons over it, reports uncertainty, and returns a provenance-backed MES Intelligence Report.
+
+## Backlog — MR-001: Close Material Readiness evidence gates for target production demand
+
+- **Priority:** P1 — Must have before any READY/SHORTAGE verdict or canonical knowledge promotion.
+- **Status:** In progress; production Material Readiness remains **UNVERIFIED**.
+- **Objective:** Produce one provenance-backed, independently reviewable Material Readiness evidence matrix for the existing target scope, closing or explicitly documenting the outstanding receipt, QM, lifecycle, allocation, and need-date gates without repeating the stalled aggregate supply pipeline.
+- **Scope (single task):**
+  1. Reconcile the 14 captured receipt document/year/item keys against the appropriate valuated GR-blocked-stock representation and the complete scoped receipt/reversal lifecycle; do not infer blocked stock from zero MCHB buckets or double-count MDOC/MDOC_CP representations.
+  2. Resolve current-receipt QM applicability, inspection-lot/usage-decision evidence, and resulting stock-posting semantics; treat zero-row QALS/QAMB results as scope-limited evidence, not proof that inspection is unnecessary.
+  3. Validate representative receipt/reversal cases and preserve exact document/item keys.
+  4. Reconcile eligible external and in-house supply against production-order component demand, including verified allocation/pegging, compatible UOM, BOM/production-version effectivity, confirmed output, and supply available by the need date.
+  5. Record source, query scope, pagination/completeness, quantity semantics, contradictions, and unresolved gates in a checkpointed evidence matrix.
+- **Execution constraints:** Inspect existing evidence first; use only the authenticated unified MES MCP read-only query path and previously approved query scopes; verify columns before joining; use bounded deterministic pagination/checkpoints; do not repeat stalled aggregate queries; do not use direct database clients or substitute query wrappers. Preserve dirty work and secrets. No production writes, configuration/secret changes, service restarts, deployment, commit, or push as part of this task.
+- **Acceptance criteria:**
+  - All 14 target receipt keys are accounted for, with receipt/reversal/stock reconciliation either supported by evidence or explicitly marked unresolved.
+  - QM applicability and release are classified only from verified local semantics and source evidence.
+  - Supply is counted only when source, eligibility, quantity/UOM, allocation, and need-date conditions are evidenced; in-house supply requires confirmed output, not merely a candidate order.
+  - Every data pull reports exact scope and completeness; query errors, timeouts, and incomplete pages are never interpreted as zero business rows.
+  - Regression tests and `git diff --check` pass for any implementation changes; existing worktree changes remain preserved.
+  - Final verdict remains **UNVERIFIED** unless every required gate is closed; canonical knowledge promotion stays on hold until representative cases and exceptions pass review.
+- **Planning note:** Execute as one tracked backlog item with small, checkpointed subtasks during implementation; do not split it into parallel live-query workers.
+- **2026-10-22 checkpoint:** EKPO keyset pagination is implemented. Offline tests: 76 passed; full suite: 304 passed; compileall and `git diff --check` passed. MATDOC reconciliation is blocked because `oracle_mes_read_only_query` is not exposed in the authenticated Local Cline tool catalog. No alternate query path was used; MR remains **UNVERIFIED**.

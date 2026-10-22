@@ -84,7 +84,7 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "loopback"):
             LocalUnifiedMcpToolCaller("http://example.com/mcp")
 
-    def test_local_mcp_caller_allows_30_minute_sap_query_with_transport_margin(self):
+    def test_local_mcp_caller_allows_60_minute_sap_query_with_transport_margin(self):
         class FakeResponse:
             is_error = False
             content = []
@@ -118,14 +118,23 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
             })
         self.assertIsInstance(response, FakeResponse)
         factory.assert_called_once_with(
-            "http://127.0.0.1:8000/mcp", timeout=1830.0, init_timeout=30
+            "http://127.0.0.1:8000/mcp", timeout=1830.0, init_timeout=30.0
         )
         self.assertEqual(clients[0].call_timeout, 1830.0)
 
+        with patch("fastmcp.Client", side_effect=lambda endpoint, **kwargs: FakeClient(endpoint, **kwargs)) as factory:
+            response = caller("oracle_mes_read_only_query", {
+                "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_000,
+            })
+        self.assertIsInstance(response, FakeResponse)
+        factory.assert_called_once_with(
+            "http://127.0.0.1:8000/mcp", timeout=3630.0, init_timeout=30.0
+        )
+
         with patch("fastmcp.Client") as factory:
-            with self.assertRaisesRegex(PaginationContractError, "1800000"):
+            with self.assertRaisesRegex(PaginationContractError, "3600000"):
                 caller("oracle_mes_read_only_query", {
-                    "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001,
+                    "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_001,
                 })
         factory.assert_not_called()
 

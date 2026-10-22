@@ -2,16 +2,16 @@
 
 SAP S/4 DB-link queries may need a longer explicit deadline because of remote
 connection latency. Local MES queries and DUAL connectivity probes retain the
-60-second ceiling.
+60-minute ceiling.
 """
 from __future__ import annotations
 
 import re
 
 MIN_QUERY_TIMEOUT_MS = 5_000
-DEFAULT_QUERY_TIMEOUT_MS = 30_000
-MAX_STANDARD_QUERY_TIMEOUT_MS = 60_000
-MAX_SAP_DB_LINK_TIMEOUT_MS = 1_800_000
+DEFAULT_QUERY_TIMEOUT_MS = 3_600_000
+MAX_STANDARD_QUERY_TIMEOUT_MS = 3_600_000
+MAX_SAP_DB_LINK_TIMEOUT_MS = 3_600_000
 TRANSPORT_CLEANUP_MARGIN_SECONDS = 30
 
 _SAP_S4_SOURCE = re.compile(

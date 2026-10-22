@@ -691,7 +691,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.data["pagination_mode"], "caller_managed_keyset")
         self.assertIn("does not infer cursor columns", response.data["keyset_pagination_guidance"])
 
-    async def test_sap_s4_timeout_policy_accepts_30_minutes_and_rejects_over_cap(self):
+    async def test_sap_s4_timeout_policy_accepts_60_minutes_and_rejects_over_cap(self):
         from fastmcp import Client
         from mes_mcp.app import create_server
 
@@ -724,17 +724,30 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("5000", response.data["error"])
         query.assert_not_called()
 
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"MATNR": "000000000001234567"}], "count": 1, "result_status": "VERIFIED",
+        }) as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_000},
+                )
+        self.assertFalse(response.is_error)
+        query.assert_called_once_with(
+            sql=sap_sql, binds={"mandt": "500"}, limit=10, timeout_ms=3_600_000
+        )
+
         with patch("mes_mcp.tools.sap.read_only_query") as query:
             async with Client(create_server(self._settings())) as client:
                 response = await client.call_tool(
                     "oracle_mes_read_only_query",
-                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001},
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_001},
                 )
         self.assertEqual(response.data["status"], "REJECTED")
-        self.assertIn("1800000", response.data["error"])
+        self.assertIn("3600000", response.data["error"])
         query.assert_not_called()
 
-    async def test_non_sap_query_keeps_60_second_cap_and_default(self):
+    async def test_non_sap_query_keeps_60_minute_cap_and_default(self):
         from fastmcp import Client
         from mes_mcp.app import create_server
 
@@ -752,13 +765,27 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
             sql=sql, binds={"order_no": "1021234"}, limit=10, timeout_ms=self.DEFAULT_QUERY_TIMEOUT_MS
         )
 
+        with patch("mes_mcp.tools.sap.read_only_query", return_value={
+            "rows": [{"ORDER_NO": "1021234"}], "count": 1, "result_status": "VERIFIED",
+        }) as query:
+            async with Client(create_server(self._settings())) as client:
+                response = await client.call_tool(
+                    "oracle_mes_read_only_query",
+                    {"sql": sql, "binds": {"order_no": "1021234"}, "limit": 10, "timeout_ms": 3_600_000},
+                )
+        self.assertFalse(response.is_error)
+        query.assert_called_once_with(
+            sql=sql, binds={"order_no": "1021234"}, limit=10, timeout_ms=3_600_000
+        )
+
         with patch("mes_mcp.tools.sap.read_only_query") as query:
             async with Client(create_server(self._settings())) as client:
                 response = await client.call_tool(
                     "oracle_mes_read_only_query",
-                    {"sql": sql, "binds": {"order_no": "1021234"}, "limit": 10, "timeout_ms": 60_001},
+                    {"sql": sql, "binds": {"order_no": "1021234"}, "limit": 10, "timeout_ms": 3_600_001},
                 )
         self.assertEqual(response.data["status"], "REJECTED")
+        self.assertIn("3600000", response.data["error"])
         query.assert_not_called()
 
     async def test_page_limit_is_bounded_and_where_keyword_must_be_real(self):

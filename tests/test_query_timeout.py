@@ -36,13 +36,14 @@ def test_minimum_and_default_timeout_are_valid(sql):
     assert validate_query_timeout_ms(sql, DEFAULT_QUERY_TIMEOUT_MS) == DEFAULT_QUERY_TIMEOUT_MS
 
 
-def test_60_second_compatibility_and_30_minute_sap_timeout():
+def test_60_minute_timeout_is_accepted_for_mes_and_sap():
     assert validate_query_timeout_ms(SAP_SQL, 60_000) == 60_000
     assert validate_query_timeout_ms(MES_SQL, 60_000) == 60_000
-    assert validate_query_timeout_ms(SAP_SQL, MAX_SAP_DB_LINK_TIMEOUT_MS) == MAX_SAP_DB_LINK_TIMEOUT_MS
-    with pytest.raises(ValueError, match="60000"):
-        validate_query_timeout_ms(MES_SQL, 60_001)
-    with pytest.raises(ValueError, match="1800000"):
+    assert validate_query_timeout_ms(MES_SQL, MAX_STANDARD_QUERY_TIMEOUT_MS) == 3_600_000
+    assert validate_query_timeout_ms(SAP_SQL, MAX_SAP_DB_LINK_TIMEOUT_MS) == 3_600_000
+    with pytest.raises(ValueError, match="3600000"):
+        validate_query_timeout_ms(MES_SQL, MAX_STANDARD_QUERY_TIMEOUT_MS + 1)
+    with pytest.raises(ValueError, match="3600000"):
         validate_query_timeout_ms(SAP_SQL, MAX_SAP_DB_LINK_TIMEOUT_MS + 1)
 
 
@@ -52,7 +53,7 @@ def test_timeout_must_be_an_integer_not_bool(value):
         validate_query_timeout_ms(SAP_SQL, value)  # type: ignore[arg-type]
 
 
-def test_oracle_execution_receives_full_sap_timeout(monkeypatch):
+def test_oracle_execution_receives_full_60_minute_sap_timeout(monkeypatch):
     from mes_mcp.connectors import oracle_mes
     # Restore the real function explicitly: legacy cache integration tests patch
     # this module-level symbol, and this test needs to exercise Oracle call_timeout.

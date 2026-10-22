@@ -777,7 +777,7 @@ def _diagnose_pr_scope_mismatch(rows: list[dict[str, Any]], plant: str, limit: i
         "CASE WHEN (" + " OR ".join(case_material_terms) + ") THEN 1 ELSE 0 END AS SQL_MATERIAL_MATCH,"
         "CASE WHEN WERKS=:plant THEN 1 ELSE 0 END AS SQL_PLANT_MATCH,"
         "CASE WHEN LFDAT >= :date_from THEN 1 ELSE 0 END AS SQL_DATE_MATCH,"
-        "CASE WHEN (LOEKZ IS NULL OR LOEKZ <> 'X') THEN 1 ELSE 0 END AS SQL_ACTIVE_MATCH "
+        "CASE WHEN (LOEKZ IS NULL OR UPPER(TRIM(LOEKZ)) NOT IN ('X', 'L')) THEN 1 ELSE 0 END AS SQL_ACTIVE_MATCH "
         "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND (" + " OR ".join(key_predicates) + ") "
         "ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
     )
@@ -802,7 +802,8 @@ def _diagnose_pr_scope_mismatch(rows: list[dict[str, Any]], plant: str, limit: i
             "SELECT MANDT,BANFN,BNFPO,MATNR,WERKS,LFDAT,LOEKZ "
             "FROM SAPSR3.EBAN@S4 WHERE MANDT=:mandt AND BANFN=:banfn AND BNFPO=:bnfpo "
             "AND MATNR=:material AND WERKS=:plant AND LFDAT >= :date_from "
-            "AND (LOEKZ IS NULL OR LOEKZ <> 'X') ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
+            "AND (LOEKZ IS NULL OR UPPER(TRIM(LOEKZ)) NOT IN ('X', 'L')) "
+            "ORDER BY LFDAT DESC,BANFN DESC,BNFPO DESC"
         )
         try:
             key_rows = _sap_rows(filtered_sql, filtered_binds, limit=10, timeout_ms=20000)
@@ -991,6 +992,83 @@ def sap_pr_scope_diagnostic_evidence(
         "interpretation": "Exact EBAN key evidence and predicate flags only; no allocation or readiness verdict is inferred.",
     }
 
+def _keyset_paginate_ebpo_rows(
+    query: str,
+    base_binds: dict[str, Any],
+    page_size: int = 100,
+    timeout_ms: int = 30_000,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Deterministic keyset-paginated EKPO discovery for one material/plant scope.
+
+    Uses EBELN DESC, EBELP as the stable order and cursor basis. Continues paging
+    until a short page confirms exhaustion or an error occurs. Does not impose any
+    global max-page count; full pages always trigger another page.
+
+    Returns (rows, pagination_complete) where *pagination_complete* is True only when
+    a short/empty terminal page has been observed and no query errors occurred.
+    """
+    rows: list[dict[str, Any]] = []
+    cursor: tuple | None = None
+    seen_cursors: set[tuple] = set()
+    pagination_complete = True
+
+    while True:
+        sql_with_cursor = query  # base SQL with :cursor_? placeholders
+        binds = dict(base_binds)  # copy to avoid mutating caller's dict
+
+        if cursor is not None:
+            cur_ebeln, cur_ebelp = cursor
+            predicate = (
+                " AND (EBELN < :cursor_ebeln OR "
+                "(EBELN = :cursor_ebeln AND EBELP > :cursor_ebelp))"  # ASC second key uses > to advance forward
+            )
+            # Insert the cursor predicate before the trailing ORDER BY clause.
+            order_by_match = re.search(r"\s+ORDER\s+BY\b", sql_with_cursor, flags=re.IGNORECASE)
+            if order_by_match is None:
+                raise ValueError(
+                    "Base query for _keyset_paginate_ebpo_rows must contain a trailing ORDER BY; "
+                    f"received: {sql_with_cursor!r}"
+                )
+            sql_with_cursor = (
+                sql_with_cursor[:order_by_match.start()]
+                + predicate
+                + sql_with_cursor[order_by_match.start():]
+            )
+            binds["cursor_ebeln"] = str(cur_ebeln).strip()
+            binds["cursor_ebelp"] = cur_ebelp
+
+        page = _sap_rows(sql_with_cursor, binds, limit=page_size, timeout_ms=timeout_ms)
+
+        if not page:
+            # Empty terminal page → verified exhaustion (complete zero result)
+            return rows, pagination_complete
+
+        for row in page:
+            r_ebeln = str(row.get("EBELN") or "").strip()
+            r_ebelp = str(row.get("EBELP") or "").strip()
+            if not r_ebeln or not r_ebelp:
+                # Without both key columns we cannot advance a deterministic cursor.
+                rows.extend(page)
+                return rows, False
+            key = (r_ebeln, r_ebelp)
+            if key in seen_cursors:
+                # Duplicate cursor detected — stable order violated or data mutated.
+                return rows, False
+            seen_cursors.add(key)
+
+        rows.extend(page)
+
+        # A full page may have more; continue paging. Only a short/empty page exhausts.
+        if len(page) < page_size:
+            return rows, pagination_complete
+
+        last = page[-1]
+        cursor = (
+            str(last.get("EBELN") or "").strip(),
+            str(last.get("EBELP") or ""),
+        )
+
+
 def component_supply_pipeline_evidence(order_no: str, plant: str | None = None, limit: int = 100) -> dict[str, Any]:
     order = str(order_no or "").strip()
     if not re.fullmatch(r"\d{1,12}", order):
@@ -1138,20 +1216,28 @@ def component_supply_pipeline_evidence(order_no: str, plant: str | None = None, 
         errors.append({"source": "pr_account_assignments", "error_type": type(exc).__name__, "message": str(exc)[:250]})
         evidence["pr_account_assignments"] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]}
     all_po_rows = []
-    po_truncated = False
+    ekpo_complete = True
+    # EKPO: component demand per order-item (keyset-paginated)
     for material in materials:
+        page_size = 100
         try:
-            rows = _sap_rows(
-                "SELECT MANDT,EBELN,EBELP,MATNR,WERKS,LGORT,MENGE,MEINS,LOEKZ,ELIKZ,RETPO,PSTYP,BANFN,BNFPO,KNTTP,INSMK "
-                "FROM SAPSR3.EKPO@S4 WHERE MANDT=:mandt AND WERKS=:plant AND MATNR=:material ORDER BY EBELN DESC,EBELP",
-                {**common, "material": material}, limit=min(limit, 100), timeout_ms=20000)
-            all_po_rows.extend(rows)
-            po_truncated = po_truncated or len(rows) >= min(limit, 100)
+            ekpo_rows, material_ekpo_complete = _keyset_paginate_ebpo_rows(
+                "SELECT MANDT,EBELN,EBELP,MATNR,WERKS,LGORT,MENGE,MEINS,LOEKZ,ELIKZ,RETPO,PSTYP,BANFN,BNFPO,KNTTP,INSMK FROM SAPSR3.EKPO@S4 WHERE MANDT=:mandt AND WERKS=:plant AND MATNR=:material ORDER BY EBELN DESC,EBELP",
+                {**common, "material": material},
+                page_size=page_size,
+                timeout_ms=20000,
+            )
         except Exception as exc:
             errors.append({"source": f"purchase_orders:{material}", "error_type": type(exc).__name__, "message": str(exc)[:250]})
+            ekpo_rows, material_ekpo_complete = [], False
+        all_po_rows.extend(ekpo_rows)
+        ekpo_complete = ekpo_complete and material_ekpo_complete
     po_rows = [r for r in all_po_rows if str(r.get("LOEKZ") or "").strip().upper() not in {"X", "L"} and str(r.get("ELIKZ") or "").strip().upper() != "X"]
-    evidence["purchase_order_items_all"] = {"status": "ROWS_RETURNED" if all_po_rows else "NO_ROWS_IN_FILTERED_SCOPE", "rows": all_po_rows, "returned": len(all_po_rows), "truncated_or_limited": po_truncated, "scope": "all exact component material/plant PO items; newest PO numbers first per material"}
-    evidence["purchase_orders"] = {"status": "UNVERIFIED_QUERY_ERROR" if any(e["source"].startswith("purchase_orders:") for e in errors) else ("ROWS_RETURNED" if po_rows else "NO_OPEN_ROWS_IN_FILTERED_SCOPE"), "rows": po_rows, "returned": len(po_rows), "truncated_or_limited": po_truncated, "query_grain": "Python-filtered non-deleted, not delivery-completed items from complete direct PO item result"}
+    ekpo_has_error = any(e["source"].startswith("purchase_orders:") for e in errors)
+    ekpo_truncated = not ekpo_complete
+    ekpo_status = "UNVERIFIED_QUERY_ERROR" if ekpo_has_error else "UNVERIFIED_INCOMPLETE_PAGINATION" if not ekpo_complete else None
+    evidence["purchase_order_items_all"] = {"status": ekpo_status or ("ROWS_RETURNED" if all_po_rows else "NO_ROWS_IN_FILTERED_SCOPE"), "rows": all_po_rows, "returned": len(all_po_rows), "truncated_or_limited": ekpo_truncated, "pagination_complete": ekpo_complete, "scope": "all exact component material/plant PO items; newest PO numbers first per material"}
+    evidence["purchase_orders"] = {"status": ekpo_status or ("ROWS_RETURNED" if po_rows else "NO_OPEN_ROWS_IN_FILTERED_SCOPE"), "rows": po_rows, "returned": len(po_rows), "truncated_or_limited": ekpo_truncated, "pagination_complete": ekpo_complete, "query_grain": "Python-filtered non-deleted, not delivery-completed items from complete direct PO item result"}
     projection = material_readiness_evidence(order, plant_value, limit=limit)
     candidate_rows = projection.get("candidate_procurement", {}).get("rows", [])
     evidence["local_projection_candidates"] = {"status": projection.get("candidate_procurement", {}).get("status", "UNVERIFIED"), "source": projection.get("candidate_procurement", {}).get("source"), "rows": candidate_rows, "returned": len(candidate_rows), "truncated_or_limited": projection.get("candidate_procurement", {}).get("truncated_or_limited", True), "allocation_status": projection.get("candidate_procurement", {}).get("allocation_status", "NOT_PROVEN_TO_PRODUCTION_ORDER")}
@@ -1189,6 +1275,14 @@ def component_supply_pipeline_evidence(order_no: str, plant: str | None = None, 
     else:
         evidence["candidate_pr_direct_items"] = {"status": "NOT_QUERIED_NO_PO_PR_REFERENCES", "rows": [], "returned": 0}
     linked_po_rows = po_rows + exact_candidate_rows
+    # Preserve item flags for interpreting EKET schedule lines. Raw schedule quantities
+    # remain visible, but deleted/completed EKPO items must not be treated as active supply.
+    po_item_status: dict[tuple[str, str], dict[str, Any]] = {}
+    for item_row in all_po_rows + exact_candidate_rows:
+        po_number = str(item_row.get("EBELN") or "").strip()
+        po_item = str(item_row.get("EBELP") or "").strip()
+        if po_number and po_item:
+            po_item_status[(po_number, po_item)] = item_row
     po_numbers = sorted({str(r.get("EBELN") or "") for r in linked_po_rows if r.get("EBELN")})
     po_keys = sorted({(str(r.get("EBELN") or ""), str(r.get("EBELP") or "")) for r in linked_po_rows if r.get("EBELN") and r.get("EBELP")})
     if po_numbers:
@@ -1219,7 +1313,85 @@ def component_supply_pipeline_evidence(order_no: str, plant: str | None = None, 
             }.items():
                 try:
                     rows = _sap_rows(sql, kb, limit=min(limit, 200), timeout_ms=20000)
-                    evidence[name] = {"status": "ROWS_RETURNED" if rows else "NO_ROWS_IN_FILTERED_SCOPE", "rows": rows, "returned": len(rows), "truncated_or_limited": len(rows) >= min(limit, 200), "po_keys_queried": len(po_keys)}
+                    is_schedule = name == "schedule_lines"
+                    entry: dict[str, Any] = {
+                        "status": "ROWS_RETURNED" if rows else "NO_ROWS_IN_FILTERED_SCOPE",
+                        "rows": rows,
+                        "returned": len(rows),
+                        "truncated_or_limited": len(rows) >= min(limit, 200),
+                        "po_keys_queried": len(po_keys),
+                    }
+                    if is_schedule and rows:
+                        from decimal import Decimal, InvalidOperation
+
+                        entry["grain"] = "EKET schedule-line (EBELN+EBELP+ETENR)"
+                        entry["fields_semantics"] = {
+                            "MENGE": "scheduled quantity per line",
+                            "WEMNG": "physical received quantity per line; physical outstanding is MENGE-WEMNG",
+                            "DABMG": "MRP-reduced quantity per line; in the verified project scope, MENGE-DABMG is the MRP-open calculation, not a universal SAP guarantee",
+                        }
+                        for schedule_row in rows:
+                            def _quantity(field: str) -> Decimal | None:
+                                value = schedule_row.get(field)
+                                if value is None or str(value).strip() == "":
+                                    return None
+                                try:
+                                    number = Decimal(str(value))
+                                except (InvalidOperation, ValueError):
+                                    return None
+                                return number if number.is_finite() else None
+
+                            menge = _quantity("MENGE")
+                            wemng = _quantity("WEMNG")
+                            dabmg = _quantity("DABMG")
+                            physical_open = menge - wemng if menge is not None and wemng is not None else None
+                            mrp_open = menge - dabmg if menge is not None and dabmg is not None else None
+                            po_key = (
+                                str(schedule_row.get("EBELN") or "").strip(),
+                                str(schedule_row.get("EBELP") or "").strip(),
+                            )
+                            item_row = po_item_status.get(po_key)
+                            loekz = str((item_row or {}).get("LOEKZ") or "").strip().upper()
+                            elikz = str((item_row or {}).get("ELIKZ") or "").strip().upper()
+                            item_status_known = item_row is not None and "LOEKZ" in item_row and "ELIKZ" in item_row
+                            item_deleted = loekz in {"X", "L"}
+                            item_complete = elikz == "X"
+                            schedule_row["PHYSICAL_OUTSTANDING_QTY_CALCULATED"] = (
+                                str(physical_open) if physical_open is not None else None
+                            )
+                            schedule_row["MRP_OPEN_QTY_CALCULATED"] = (
+                                str(mrp_open) if mrp_open is not None else None
+                            )
+                            schedule_row["EKPO_LOEKZ"] = loekz or None
+                            schedule_row["EKPO_ELIKZ"] = elikz or None
+                            schedule_row["EKPO_INSMK"] = (item_row or {}).get("INSMK")
+                            schedule_row["PO_ITEM_STATUS"] = (
+                                "DELETED" if item_deleted else
+                                "DELIVERY_COMPLETE" if item_complete else
+                                "ACTIVE" if item_status_known else
+                                "UNVERIFIED_ITEM_STATUS"
+                            )
+                            schedule_row["MRP_OPEN_QTY_ACTIVE_ITEM_ONLY"] = (
+                                str(mrp_open)
+                                if mrp_open is not None and item_status_known and not item_deleted and not item_complete
+                                else None
+                            )
+                            schedule_row["MRP_OPEN_CALCULATION_STATUS"] = (
+                                "UNVERIFIED_NULL_OR_INVALID_QUANTITY"
+                                if menge is None or dabmg is None
+                                else "EXCLUDED_DELETED_ITEM" if item_deleted
+                                else "EXCLUDED_DELIVERY_COMPLETE_ITEM" if item_complete
+                                else "UNVERIFIED_ITEM_STATUS" if not item_status_known
+                                else "CALCULATED_ACTIVE_ITEM"
+                            )
+                        entry["interpretation"] = (
+                            "EKPO item → EKET schedule-line mapping. PHYSICAL_OUTSTANDING_QTY_CALCULATED is MENGE-WEMNG. "
+                            "MRP_OPEN_QTY_CALCULATED is MENGE-DABMG for this verified project scope only; "
+                            "MRP_OPEN_QTY_ACTIVE_ITEM_ONLY is populated only when EKPO deletion/completion flags are verified active. "
+                            "Null/invalid quantities and unknown item status remain unverified. This is not order allocation, "
+                            "quality release, unrestricted-stock, or readiness proof."
+                        )
+                    evidence[name] = entry
                 except Exception as exc:
                     errors.append({"source": name, "error_type": type(exc).__name__, "message": str(exc)[:250]})
                     evidence[name] = {"status": "UNVERIFIED_QUERY_ERROR", "rows": [], "error_type": type(exc).__name__, "message": str(exc)[:250]}
@@ -1887,7 +2059,7 @@ def qm_material_document_link_evidence(inspection_lot: str, limit: int = 30) -> 
         raise ValueError("limit must be between 1 and 100")
     expected = {
         "QAMB": ["MANDANT", "PRUEFLOS", "ZAEHLER", "TYP", "MBLNR", "MJAHR", "ZEILE", "CPUDT", "CPUTM"],
-        "MATDOC": ["MBLNR", "MJAHR", "ZEILE", "MATNR", "WERKS", "LGORT", "CHARG", "BWART", "STOCK_QTY", "RECORD_TYPE", "QINSPST", "INSMK", "CANCELLATION_TYPE", "SMBLN", "SJAHR", "SMBLP"],
+        "MATDOC": ["MANDT", "MBLNR", "MJAHR", "ZEILE", "MATNR", "WERKS", "LGORT", "CHARG", "BWART", "STOCK_QTY", "RECORD_TYPE", "QINSPST", "INSMK", "CANCELLATION_TYPE", "SMBLN", "SJAHR", "SMBLP"],
     }
     schema = verify_sap_reference_schema(objects=list(expected), expected_fields=expected, timeout_ms=30000)
     schema_rows = schema.get("results", [])
@@ -1913,10 +2085,10 @@ def qm_material_document_link_evidence(inspection_lot: str, limit: int = 30) -> 
             continue
         try:
             doc["matdoc_rows"] = _sap_rows(
-                "SELECT MBLNR, MJAHR, ZEILE, MATNR, WERKS, LGORT, CHARG, BWART, STOCK_QTY, RECORD_TYPE, QINSPST, INSMK, CANCELLATION_TYPE, SMBLN, SJAHR, SMBLP "
-                "FROM SAPSR3.MATDOC@S4 WHERE MBLNR = :mblnr AND MJAHR = :mjahr "
-                "ORDER BY ZEILE, RECORD_TYPE",
-                {"mblnr": binds["mblnr"], "mjahr": binds["mjahr"]}, limit=10, timeout_ms=30000)
+                "SELECT MANDT, MBLNR, MJAHR, ZEILE, MATNR, WERKS, LGORT, CHARG, BWART, STOCK_QTY, RECORD_TYPE, QINSPST, INSMK, CANCELLATION_TYPE, SMBLN, SJAHR, SMBLP "
+                "FROM SAPSR3.MATDOC@S4 WHERE MANDT = :mandt AND MBLNR = :mblnr "
+                "AND MJAHR = :mjahr AND ZEILE = :zeile ORDER BY RECORD_TYPE",
+                {"mandt": "500", "mblnr": binds["mblnr"], "mjahr": binds["mjahr"], "zeile": binds["zeile"]}, limit=10, timeout_ms=30000)
             doc["status"] = "MATDOC_MATCHED" if doc["matdoc_rows"] else "NO_MATDOC_ROW_FOR_QAMB_KEY"
         except Exception as exc:
             doc["status"] = "UNVERIFIED_MATDOC_QUERY_ERROR"

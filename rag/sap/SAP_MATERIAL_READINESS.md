@@ -1031,3 +1031,60 @@ MARC exact rows show `BESKZ=E` for `20007574`, `20004576`, `20004579`, `20007573
 All three current component orders match `VERID=1X01`, `MKAL.STLAN=3`, `MKAL.STLAL=01`. Their basic start dates fall within the returned MKAL validity ranges, but the date is only a proxy; actual explosion date/revision status and lot-size UOM semantics remain open. BOM tool status is `EVIDENCE_COLLECTED_NOT_VALIDATED_BOM`, not a validated recursive explosion.
 
 Supply-path rule: `BESKZ=E` → recurse BOM and investigate planned/production orders, phase/status, output/confirmation, order-specific RESB demand and dates; `BESKZ=F` → PR/PO/account assignment/schedule/history/GR/reversal and stock/QM checks. Do not peg candidate production orders to a parent without allocation evidence. Keep stock, UOM, QM and need-date gates independent. Overall Material Readiness remains `UNVERIFIED`.
+
+## 2026-10-21 — EKPO/EKET schedule-line quantity semantics and bounded-scope evidence
+
+### Reusable query knowledge (project-validated; not a universal SAP guarantee)
+
+- Grain and keys: SAPSR3.EKPO@S4 is PO-item grain keyed by (MANDT, EBELN, EBELP). SAPSR3.EKET@S4 is PO schedule-line grain keyed by (MANDT, EBELN, EBELP, ETENR). Join EKPO to EKET on MANDT, EBELN, and EBELP; preserve ETENR as the schedule-line identity. Do not join only by material number when determining whether a PO item is related to an order.
+- Quantity separation: EKET.MENGE is schedule quantity; EKET.WEMNG is physical received quantity for that schedule line; EKET.DABMG is the MRP-reduced quantity (existing SAP reference notes cite DABMG as “Quantity Reduced (MRP)”). Keep MENGE-WEMNG as physical outstanding and separate from the project’s observed MENGE-DABMG MRP-open calculation. The latter matched the investigated case but must not be generalized as a universal SAP availability or supply formula without further semantic validation.
+- Nulls: if MENGE, WEMNG, or DABMG is null/invalid, do not silently substitute zero for a derived quantity and report it as verified. Preserve raw values and mark that derived quantity unverified.
+- Item state: inspect EKPO.LOEKZ and EKPO.ELIKZ before interpreting a schedule line as active supply. LOEKZ values X/L were treated as deleted in the project query rules; ELIKZ=X is delivery-complete. Preserve EKPO.INSMK; X indicates quality-inspection stock type and is not evidence of unrestricted/useable stock.
+- Completeness: use narrow material/client/plant/date scopes and deterministic schedule-line order (EBELN, EBELP, ETENR). A result that hits the page limit is partial, not exhausted. Record page size, row count, last key/checkpoint, query error state, and whether the exact predicate scope is exhausted. Never infer global absence from an empty or timed-out join.
+- Interpretation limits: schedule dates (EKET.EINDT), supplier confirmations (EKES.EINDT), PR requested dates (EBAN.LFDAT), physical receipts/history (EKBE/material documents), QM release, stock category, UOM, and order assignment are distinct gates. A matching material number does not prove that a PO is pegged to a specific production order.
+
+### Case evidence — order 000001028258 (query scope exhausted 2026-10-21)
+
+- Scope: SAP client 500, plant 6730, reservation 0008268423, need date 2026-10-22, 39 distinct active-demand materials, EKET.EINDT >= 20261021; join exact component materials to EKPO/EKET and order by (EBELN, EBELP, ETENR).
+- Result: 79 schedule rows in one bounded page of 200; because the returned count was below the page size and there was no query error, this exact query scope is exhausted. It does not cover older/overdue PO dates or other supply sources.
+- 75 active item schedule lines had MENGE-WEMNG > 0 (physical outstanding). Only 34 active schedule lines across 16 materials had MENGE-DABMG > 0 (project MRP-open calculation). No active MRP-open schedule line was due on or before the need date 2026-10-22.
+- PO 4500094400/00010, material 1825591: schedule date 2026-10-22, MENGE=3100.032 KG, WEMNG=0, DABMG=MENGE so project MRP-open is zero; INSMK=X; EKES AB confirmation date is 2026-10-22; exact EKBE query returned no rows in that query scope. Earlier verified PR evidence for this PO says LFDAT=2026-11-07; date disagreement remains unresolved.
+- PO 4500083937/00040, material 20002420: schedule date 2026-10-22, MENGE=35000 ST, WEMNG=0, DABMG=MENGE so project MRP-open is zero; INSMK=X; EKES AB confirmation date is 2026-10-28; exact EKBE query returned no rows in that query scope.
+- Verdict remains UNVERIFIED. These lines do not prove GR, QM release, unrestricted stock, or allocation to order 000001028258. No further production query is authorized merely by this note; reuse the exhausted scope and obtain approval for any new exact query.
+
+Evidence files:
+- /home/jason_nguyen/mes-mcp-validation/po-schedule-1028258-verification-20261021-corrected.md
+- /home/jason_nguyen/mes-mcp-validation/po-schedule-1028258-6730-client500-eindt-ge-20261021-with-dabmg.jsonl
+- /home/jason_nguyen/mes-mcp-validation/po-schedule-1028258-6730-client500-eindt-ge-20261021-with-dabmg.state.json
+- /home/jason_nguyen/mes-mcp-validation/po-schedule-1028258-confirmation-history-20261021.json
+
+
+## 2026-10-22 — Workflow discovery and BOM-source review (case-scoped; MR remains UNVERIFIED)
+
+- Current case artifact: /home/jason_nguyen/mes-mcp-validation/material-readiness-order-000001030275-20261022.md.
+- Bounded order 000001030275 evidence: 44 RESB lines/materials; 541,774 ST open reservation quantity aggregated across unlike materials (not a single-material quantity); all queried ordinary MARD buckets and grouped MCHB buckets were zero; 13 active PO schedule lines across nine materials due by the need date; seven movement-107 receipt matches totaled 285,562 ST historical movement quantity. Current eligible stock, full lifecycle, receipt-specific QM usage decision, PR coverage and order allocation remain unverified. Do not infer READY or formal SHORTAGE.
+- Supplied SAP BOM architecture document is research input, not installation proof. Candidate model: MAST assignment; STKO header/effectivity; STAS alternative/item selection; STPO component lines; STPU sub-items; STZU administrative data; MKAL production-version selection. Verify local columns, keys, cardinality, validity/change-number rules, lot-size/UOM and actual order explosion date before promoting. A direct STKO↔STPO join by STLNR alone can mix alternatives; use verified selection keys and do not claim a BOM explosion from a raw join.
+- The supplied document names CS_BOM_EXPL_MAT_V2, CSAP_MAT_BOM_READ, BAPI_MATERIAL_BOM_READ, CDS hierarchy entities and API_BILL_OF_MATERIAL_SRV. Local availability, version compatibility, parameter semantics, authorization and access through MES MCP remain unverified. Do not assume these interfaces are callable or copy illustrative CDS SQL into production.
+- P1 14-key lifecycle approval: exact statement/binds/approved parameters were not recovered in the current checkpoint. The malformed EKBE attempt (wrong key domain/unverified ZEILE, ORA-00904) is invalid evidence, not an empty result. No new production business SQL was run in this cycle.
+- Mandatory path remains authenticated unified mes-mcp__oracle_mes_read_only_query, SELECT/WITH only, verified columns, exact approved scope/binds, deterministic pagination and explicit completeness flags. A timeout/no-match/truncated page is not proof of absence.
+- Knowledge publication must be followed by AnythingLLM attachment, vector and semantic retrieval checks. Cross-case promotion requires at least two independent orders/receipt chains (target three) and a counterexample; keep case-scoped evidence separate from reusable hypotheses.
+
+
+## 2026-10-22 — AnythingLLM propagation and semantic retrieval verification
+
+- Updated the existing knowledge-sync workflow in /home/jason_nguyen/mes-anything/scripts/knowledge-sync/sync.py to append this checkpoint verbatim to SAP and MES-SAP consolidated documents, include its SHA-256 in provenance, and keep the append idempotent. Added a policy regression test.
+- Verification: knowledge-sync policy tests passed (12 passed, 3 subtests); py_compile passed; --dry-run found 7 changed sources; supported sync-only run exited 0 with status completed. Manifest timestamp: 2026-10-22T15:50:47.997618+00:00 (22:50:47 +07). SAP and MES-SAP records are synced; MES record was unchanged.
+- AnythingLLM workspace mes-anything / workspace id 2: SAP_INTELLIGENCE updated document attached with 48 vector rows; MES_SAP_INTEGRATION updated document attached with 99 vector rows. Generated documents include the workflow-discovery source record and retain UNVERIFIED wording.
+- Semantic query to the AnythingLLM workspace returned HTTP 200 and six sources. Retrieved chunks from both updated consolidated documents contain the new BOM research section and explicitly say the candidate table/API claims are not verified in this installation. The answer named the UNVERIFIED state and remaining stock/QM gates. This is a successful retrieval check for the new content, not a live SAP query or readiness validation.
+- Caveat: the raw AnythingLLM chat response included a <think> reasoning block before the answer. Do not expose that block to users; output sanitization remains a separate unresolved issue. No workspace prompt/provider/secret setting was changed.
+- Backups preserved before sync: /home/jason_nguyen/mes-mcp-validation/anythingllm-sync-state-before-mr-workflow-20261022-225047.json, SAP_INTELLIGENCE-before-mr-workflow-20261022-225047.md, MES_SAP_INTEGRATION-before-mr-workflow-20261022-225047.md. Knowledge-sync script backup: /home/jason_nguyen/mes-mcp-validation/sync.py.before-mr-workflow-discovery-20261022.
+- Overall MR remains BLOCKED / UNVERIFIED. No production business SQL was executed in this knowledge cycle.
+
+
+## 2026-10-22 22:55 +07 — Offline pagination correctness finding (implementation evidence only)
+
+- Static source review of src/mes_mcp/connectors/sap_oracle.py::_keyset_paginate_ebpo_rows found a mixed-direction keyset mismatch: ORDER BY EBELN DESC, EBELP ASC, while the same-EBELN cursor comparison is EBELP < :cursor_ebelp. The equal-EBELN branch must advance to greater EBELP values.
+- The offline test fixture returns EBELP 00020 after cursor 00010 under the same EBELN, but the test asserts predicate placement only and not operator direction. Therefore the current six passing offline tests do not establish correctness of this pagination path.
+- Independent check: uv run pytest tests/test_ekpo_keyset_pagination.py -q — 6 passed; git diff --check passed. _sap_rows was mocked; no live SAP/MES query was executed. No source/test code was changed in this cycle.
+- Do not trust completeness claims from this helper for the mixed-direction key order until the cursor operator and regression assertion are corrected and independently retested. This is a code-level implementation finding, not a live stock/procurement fact and not a readiness verdict.
+- Overall MR remains BLOCKED / UNVERIFIED because the exact statement-specific approval/binds for the 14-receipt lifecycle/current valuated GR-blocked/QM scope remain unrecovered.

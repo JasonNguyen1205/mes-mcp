@@ -18,13 +18,22 @@ Discover eligible production-order candidates and establish order identity and d
 
 ## Safe discovery sequence
 1. Read current Admin Rules and relevant MES/SAP RAG before designing queries.
-2. Define order selection scope and exclusion rules explicitly. For current MR candidate discovery, follow the approved order-selection policy (ORDER_NO LIKE '102%' first, then '101%'; exclude exactly six-character values and '02%' values where specified).
+2. Define order selection from the business question. For customer-targeted work, first establish the customer-to-product/order relationship from verified source fields, then select orders by verified order status and nearest relevant production milestone. Do not apply blanket order-number prefix or length exclusions. Any exclusion must be justified by verified source semantics and recorded explicitly.
 3. Verify source columns and entity grain before joining. Preserve source values; normalize only for comparison.
 4. Query the most recent eligible candidates using a verified timestamp or deterministic key and stable ordering. Do not use an arbitrary total row ceiling to declare the scope complete.
 5. Use mr-schema-discovery for unverified fields and relationships. Use run_keyset_research only with a fetcher that applies verified keyset predicates and returns completeness metadata from the unified query tool.
 6. Record candidate counts, exclusions, timestamps, source objects, predicates, cursor/checkpoint, and whether the defined scope was exhausted. A bounded first page is not a complete candidate inventory.
 7. Validate each order's dates against TRACE.MV_PP_ORDER and preserve the four milestone mappings explicitly.
 8. Keep identity, order status, component-demand completeness and readiness as separate result fields.
+
+## Customer-targeted nearest upcoming order workflow
+
+1. Start with the confirmed local production-order milestone source `TRACE.MV_PP_ORDER`: `GSTRP` = Basic Start, `GLTRP` = Basic Finish, `GSTRS` = Scheduled Start, `GLTRS` = Scheduled Finish. For “soonest from now”, filter to future/relevant start dates and order by the earliest applicable start milestone, then a stable unique order key. Do not assume a number prefix identifies a customer or an active order.
+2. Establish the finished-product material and order item from a source whose fields have been verified (commonly SAP `AFPO` keyed by `AUFNR`/item). Check the order is still relevant using verified status/deletion/closure evidence; a future date alone does not prove it is open.
+3. Resolve customer identity through an evidenced business relationship. A candidate path is production order item `AFPO.KDAUF/KDPOS` → sales-order header/item `VBAK/VBAP` → customer master `KNA1`, with `VBPA` partner roles considered when the user's “customer” means a ship-to/payer/other partner rather than sold-to. Verify columns, client, key domains, and join cardinality before using this path. Do not join on material number alone or call a product BSH merely because its material resembles a known product.
+4. Confirm the BSH match using the authoritative customer identifier/name and partner function in returned evidence. Then select one eligible order with the nearest future verified start date; retain the full original `AUFNR`, material, plant, dates, customer evidence, and query timestamps.
+5. Run Material Readiness only after candidate identity is established. Keep order selection separate from demand completeness, BOM effectivity, eligible stock, in-house output/allocation, procurement/GR/reversals, QM disposition, UOM, and supply-by-need-date checks.
+6. If any join path/column or query result is unverified, report the blocker and request approval for the exact bounded metadata/business query rather than guessing. All live reads must use unified `oracle_mes_read_only_query`; no direct database route or fixed-purpose substitute.
 
 ## Output contract
 For each order, report original MES ORDER_NO/SO and SAP AUFNR, normalized comparison key, source provenance, selected timestamp, four date milestones, query scope, pagination/checkpoint status, row counts, exclusions, contradictions and missing evidence. Use VERIFIED_FOR_SCOPE, PARTIAL, UNVERIFIED or GAP/TIMEOUT as appropriate. Never infer READY or SHORTAGE from order identity or order dates.
