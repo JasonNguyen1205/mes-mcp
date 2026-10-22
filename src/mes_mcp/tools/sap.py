@@ -12,7 +12,7 @@ from ..bundles import ToolBundle
 from ..models.library import ToolDescriptor
 from ..connectors.sap_oracle import (
     connection_status, sap_link_health, object_columns, object_inventory, SAP_OBJECTS,
-    SAP_REFERENCE_OBJECTS, SAP_COMPATIBILITY_OBJECTS, SAP_METADATA_OBJECTS,
+    _query_identifier, SAP_REFERENCE_OBJECTS, SAP_COMPATIBILITY_OBJECTS, SAP_METADATA_OBJECTS,
     order_component_requirements, material_procurement_evidence,
     material_readiness_evidence, order_material_staging_readiness,
     custom_po_source_metadata, sample_sap_row,
@@ -215,10 +215,7 @@ def _validate_sap_source(
                 if not has_tabname_bind:
                     raise ValueError(f"SAPSR3.{obj}@S4 requires a bound TABNAME filter")
                 continue
-            if obj not in sap_objects:
-                raise ValueError(
-                    f"Object '{obj}' not in SAP allowlist. Approved: {sorted(sap_objects)}"
-                )
+            _query_identifier(obj)
             continue
 
         # 2e. All other cases → unambiguously unsupported

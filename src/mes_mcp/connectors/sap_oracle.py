@@ -6,11 +6,10 @@ from typing import Any
 
 from ..query_timeout import is_sap_s4_db_link_query, validate_query_timeout_ms
 
-# SAP business-row query allowlist. The user explicitly authorized promotion of
-# every SAP business table named in the project reference documents. Inclusion
-# permits bounded read-only SELECTs only; it does not assert live existence,
-# field compatibility, business semantics, or readiness evidence. IFS-named
-# objects remain excluded by Admin Rule 99-ifs-exclusion.
+# Curated SAP object inventory for discovery and documentation. Business-query
+# authorization is policy-based: any syntactically valid SAPSR3 object name may
+# be queried through @S4 with bounded read-only SELECT, except Oracle system
+# objects and IFS-named objects. This inventory is not an exhaustive catalog.
 SAP_OBJECTS = frozenset({
     "AUFK", "AFKO", "AFPO", "AFRU", "AFVC", "RESB", "EBAN", "EBKN", "EKKO", "EKPO", "EKET", "EKES", "EKKN",
     "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC", "MKPF", "MSEG", "T156T", "T006", "T006A", "TQ07",
@@ -18,7 +17,7 @@ SAP_OBJECTS = frozenset({
     "MAST", "MKAL", "STKO", "STAS", "STPO",
     "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
     "QPCT", "QPAC", "QPAM", "QAMB",
-    "MDKP", "MDTB", "MDVM", "MDVL", "PBED", "PBIM",
+    "MDKP", "MDTB", "MDVM", "MDVL", "PBED", "PBIM", "T001W", "T438T",
     "ZFW_SO_REL_DATE", "ZFWVN_PO_SCHED", "ZFWVN_PO_CONF",
     "ZFWVN_PP_WT_PSA3", "ZFWVN_PP_WT_PSA4",
 })
@@ -42,24 +41,21 @@ LOCAL_EVIDENCE_OBJECTS = frozenset({
     "TRACE.MV_PURCHASE_ORDERS",
 })
 
-def _identifier(value: str) -> str:
-    """Validate an identifier against the explicit helper/business allowlist."""
-    name = value.upper()
-    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
-        raise ValueError("Invalid SAP object identifier")
-    if name not in SAP_OBJECTS:
-        raise ValueError("SAP object is not in the approved allowlist")
-    return name
-
-
 def _query_identifier(value: str) -> str:
-    """Validate a reference-driven live-query candidate without allowlist gating."""
-    name = value.upper()
+    """Validate a SAPSR3 object name under the open, system-excluding policy."""
+    name = value.strip().upper()
     if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
         raise ValueError("Invalid SAP object identifier")
+    if name in {"SYS", "SYSTEM"} or name.startswith(("SYS_", "SYSTEM_")):
+        raise ValueError("Oracle SYS/SYSTEM objects are excluded from SAP business queries")
     if "IFS" in name:
         raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
     return name
+
+
+def _identifier(value: str) -> str:
+    """Validate any permitted SAPSR3 business object, not only curated entries."""
+    return _query_identifier(value)
 
 def _sap_material_key(value: str) -> str:
     """Normalize numeric SAP material IDs to the live 18-character internal key."""

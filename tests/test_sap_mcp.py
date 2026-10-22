@@ -104,9 +104,14 @@ class SapMcpAllowlistTests(unittest.TestCase):
         hit = next(item for item in result["results"] if item["source"] == "SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md")
         self.assertIn("reference", hit["text"].lower())
 
-    def test_rejects_unapproved_object(self):
-        with self.assertRaises(ValueError):
-            _identifier("USR02")
+    def test_policy_allows_unlisted_business_objects_but_excludes_system_objects(self):
+        self.assertEqual(_identifier("USR02"), "USR02")
+        self.assertEqual(_identifier("ZCUSTOM_TABLE"), "ZCUSTOM_TABLE")
+        for name in ("SYS", "SYSTEM", "SYS_USER_TABLE", "SYSTEM_CONFIG"):
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                _identifier(name)
+        with self.assertRaisesRegex(ValueError, "IFS"):
+            _identifier("ZIFS_CUSTOM")
 
     def test_rejects_injection(self):
         with self.assertRaises(ValueError):
@@ -122,6 +127,9 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("PLAF", SAP_OBJECTS)
         self.assertIn("QPCT", SAP_OBJECTS)
         self.assertIn("MDKP", SAP_OBJECTS)
+        # Project SAP references include plant and MRP customizing tables.
+        self.assertIn("T001W", SAP_OBJECTS)
+        self.assertIn("T438T", SAP_OBJECTS)
         self.assertEqual(_metadata_identifier("vbep"), "VBEP")
         self.assertIn("MKPF", SAP_COMPATIBILITY_OBJECTS)
         self.assertIn("MSEG", SAP_COMPATIBILITY_OBJECTS)

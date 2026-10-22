@@ -6,6 +6,7 @@ from typing import Any
 from ..bundles import ToolBundle
 from ..connectors.sap_oracle import (
     SAP_OBJECTS,
+    _query_identifier,
     object_columns,
     query_sap_link,
 )
@@ -26,8 +27,8 @@ def build_sap_query_bundle() -> ToolBundle:
             name="sap_query",
             namespace="sap_query",
             description=(
-                "Execute a bounded, read-only SELECT against one SAPSR3 business object "
-                "allowlisted for @S4. Provide a complete SELECT, use bind variables for "
+                "Execute a bounded, read-only SELECT against a permitted SAPSR3 business object "
+                "through @S4. Any syntactically valid non-system object is permitted; use bind variables for "
                 "values, and schema-qualify joins. Results are capped at 500 rows. "
                 "Execution is routed through the unified MES Oracle read-only pool."
             ),
@@ -45,7 +46,7 @@ def build_sap_query_bundle() -> ToolBundle:
         ToolDescriptor(
             name="sap_query_allowed_objects",
             namespace="sap_query",
-            description="List SAP business-row objects approved for read-only queries through @S4.",
+            description="List curated SAP object candidates; business-row queries permit any valid non-system SAPSR3 object through @S4.",
             tags=["sap", "oracle", "read_only", "s4", "compatibility"],
         ),
     )
@@ -63,9 +64,7 @@ def build_sap_query_bundle() -> ToolBundle:
                 raise ValueError("object_name is required")
             if not isinstance(sql_select, str) or not sql_select.strip():
                 raise ValueError("sql_select must be a complete SELECT statement")
-            obj = object_name.strip().upper()
-            if obj not in SAP_OBJECTS:
-                raise ValueError(f"SAP object '{obj}' is not approved for business-row queries")
+            obj = _query_identifier(object_name)
             if not 1 <= limit <= 500:
                 raise ValueError("limit must be between 1 and 500")
             if not 5000 <= timeout_ms <= 60000:
@@ -116,7 +115,8 @@ def build_sap_query_bundle() -> ToolBundle:
                 "schema": "SAPSR3",
                 "database_link": "S4",
                 "objects": sorted(SAP_OBJECTS),
-                "count": len(SAP_OBJECTS),
+                "curated_candidate_count": len(SAP_OBJECTS),
+                "allowlist_policy": "all valid SAPSR3 object names except Oracle SYS/SYSTEM and IFS-named objects",
                 "mode": "read_only",
             }
 
