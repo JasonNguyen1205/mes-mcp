@@ -499,6 +499,22 @@ def _thinking_summary(session: ThinkingSession) -> dict[str, Any]:
     }
 
 
+def _resolve_thinking_session_id(session_id: str) -> str | None:
+    """Resolve the documented `current` alias to the newest active session."""
+    requested = str(session_id or "").strip()
+    if not requested:
+        return None
+    if requested.lower() != "current":
+        return requested
+    active = [
+        session for session in _THINKING_SESSIONS.values()
+        if str(session.status).lower() == "active"
+    ]
+    if not active:
+        return None
+    return max(active, key=lambda item: item.updated_at).session_id
+
+
 def _store_thinking_session(
     *,
     objective: str,
@@ -1109,7 +1125,7 @@ def build_agent_bundle() -> ToolBundle:
 
         @server.tool(
             name="update_thinking_session",
-            description="Update an existing structured thinking session.",
+            description="Update a structured thinking session by ID or the `current` active-session alias.",
         )
         def update_thinking_session(
             session_id: str,
@@ -1123,8 +1139,15 @@ def build_agent_bundle() -> ToolBundle:
             next_action: str | None = None,
             evidence: str | None = None,
         ) -> dict[str, object]:
+            resolved_id = _resolve_thinking_session_id(session_id)
+            if resolved_id is None:
+                return {
+                    "session_id": "current",
+                    "status": "not_found",
+                    "error": "No active thinking session exists; call start_thinking_session first.",
+                }
             session = _update_thinking_session(
-                session_id,
+                resolved_id,
                 status=status,
                 summary=summary,
                 confidence=confidence,
@@ -1139,23 +1162,39 @@ def build_agent_bundle() -> ToolBundle:
 
         @server.tool(
             name="complete_thinking_session",
-            description="Mark a structured thinking session as completed.",
+            description="Complete a structured thinking session by ID or the `current` active-session alias.",
         )
         def complete_thinking_session(
             session_id: str,
             summary: str | None = None,
         ) -> dict[str, object]:
-            session = _complete_thinking_session(session_id, summary=summary)
+            resolved_id = _resolve_thinking_session_id(session_id)
+            if resolved_id is None:
+                return {
+                    "session_id": "current",
+                    "status": "not_found",
+                    "error": "No active thinking session exists; call start_thinking_session first.",
+                }
+            session = _complete_thinking_session(resolved_id, summary=summary)
             return _thinking_summary(session)
 
         @server.tool(
             name="get_thinking_session",
-            description="Read a structured thinking session.",
+            description="Read a structured thinking session by ID or the `current` active-session alias.",
         )
         def get_thinking_session(session_id: str) -> dict[str, object]:
-            session = _THINKING_SESSIONS.get(session_id)
-            if session is None:
+            resolved_id = _resolve_thinking_session_id(session_id)
+            if resolved_id is None:
+                if str(session_id or "").strip().lower() == "current":
+                    return {
+                        "session_id": "current",
+                        "status": "not_found",
+                        "error": "No active thinking session exists; call start_thinking_session first.",
+                    }
                 raise KeyError(f"Unknown session_id: {session_id}")
+            session = _THINKING_SESSIONS.get(resolved_id)
+            if session is None:
+                raise KeyError(f"Unknown session_id: {resolved_id}")
             return _thinking_summary(session)
 
         @server.tool(

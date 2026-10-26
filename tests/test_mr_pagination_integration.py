@@ -19,6 +19,7 @@ from mes_mcp.mr_pagination import (
     PRODUCTION_PLAN_NEED_DATE_EXPRESSION,
     PRODUCTION_PLAN_QUERY_TEMPLATE,
     summarize_production_order_candidates,
+    select_nearest_future_order_for_customer,
 )
 from mes_mcp.pagination import KeysetCheckpoint, PaginationContractError, run_keyset_research
 
@@ -84,7 +85,7 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "loopback"):
             LocalUnifiedMcpToolCaller("http://example.com/mcp")
 
-    def test_local_mcp_caller_allows_60_minute_sap_query_with_transport_margin(self):
+    def test_local_mcp_caller_allows_30_minute_sap_query_with_transport_margin(self):
         class FakeResponse:
             is_error = False
             content = []
@@ -122,19 +123,10 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(clients[0].call_timeout, 1830.0)
 
-        with patch("fastmcp.Client", side_effect=lambda endpoint, **kwargs: FakeClient(endpoint, **kwargs)) as factory:
-            response = caller("oracle_mes_read_only_query", {
-                "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_000,
-            })
-        self.assertIsInstance(response, FakeResponse)
-        factory.assert_called_once_with(
-            "http://127.0.0.1:8000/mcp", timeout=3630.0, init_timeout=30.0
-        )
-
         with patch("fastmcp.Client") as factory:
-            with self.assertRaisesRegex(PaginationContractError, "3600000"):
+            with self.assertRaisesRegex(PaginationContractError, "1800000"):
                 caller("oracle_mes_read_only_query", {
-                    "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_001,
+                    "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001,
                 })
         factory.assert_not_called()
 
@@ -187,6 +179,61 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
             verified_columns=("PLAN_START_KEY", "NEED_DATE_KEY", "ID"), schema_evidence_id="schema-test-001",
         )
         self.assertEqual(fetcher(None, 25)["rows"][0]["ID"], "102394410")
+
+    def test_bsh_target_selector_requires_complete_candidate_scope(self):
+        candidates = [{
+            "order_no": "1023002", "aufnr": "000001023002", "customer_name": "BSH Home Appliances",
+            "customer_name_verified": True, "order_status_verified": True, "is_open": True,
+            "basic_start_date_verified": True, "basic_start_date": "2026-10-28",
+        }]
+        result = select_nearest_future_order_for_customer(candidates, customer_name="BSH Home Appliances", today="2026-10-25", candidate_scope_complete=False)
+        self.assertEqual(result["status"], "UNVERIFIED_CANDIDATE_SCOPE")
+        self.assertIsNone(result["selected_target"])
+
+    def test_bsh_target_selector_picks_nearest_future_verified_open_order(self):
+        candidates = [
+            {"order_no": "1023009", "customer_name": "BSH Home Appliances", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True,
+             "basic_start_date": "2026-11-01", "source": "later"},
+            {"order_no": "1023002", "customer_name": "BSH Home Appliances", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True,
+             "basic_start_date": "2026-10-28", "source": "nearest"},
+            {"order_no": "1023001", "customer_name": "BSH Home Appliances", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": False, "basic_start_date_verified": True,
+             "basic_start_date": "2026-10-26", "source": "closed"},
+            {"order_no": "1023000", "customer_name": "Other Customer", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True,
+             "basic_start_date": "2026-10-26", "source": "other-customer"},
+            {"order_no": "1023010", "customer_name": "BSH Home Appliances", "customer_name_verified": False,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True,
+             "basic_start_date": "2026-10-26", "source": "unverified-customer"},
+            {"order_no": "1023011", "customer_name": "BSH Home Appliances", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True,
+             "basic_start_date": "2026-10-25", "source": "today-not-future"},
+        ]
+        result = select_nearest_future_order_for_customer(candidates, customer_name="BSH Home Appliances", today="2026-10-25", candidate_scope_complete=True)
+        self.assertEqual(result["status"], "TARGET_SELECTED_FOR_VERIFIED_SCOPE")
+        self.assertEqual(result["selected_target"]["source"], "nearest")
+        self.assertEqual(result["selected_start_date"], "2026-10-28")
+        self.assertEqual(result["eligible_candidate_count"], 2)
+        self.assertEqual(result["rejected_candidate_count"], 4)
+
+    def test_customer_order_selector_uses_requested_customer_name_not_bsh_constant(self):
+        candidates = [
+            {"order_no": "1024010", "customer_name": "  Acme   Industries ", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True, "basic_start_date": "2026-10-29"},
+            {"order_no": "1024009", "customer_name": "BSH Home Appliances", "customer_name_verified": True,
+             "order_status_verified": True, "is_open": True, "basic_start_date_verified": True, "basic_start_date": "2026-10-26"},
+        ]
+        result = select_nearest_future_order_for_customer(candidates, customer_name="Acme Industries", today="2026-10-25", candidate_scope_complete=True)
+        self.assertEqual(result["selected_target"]["order_no"], "1024010")
+        self.assertEqual(result["customer_name"], "Acme Industries")
+
+    def test_bsh_target_selector_does_not_claim_global_absence(self):
+        result = select_nearest_future_order_for_customer([], customer_name="BSH Home Appliances", today="2026-10-25", candidate_scope_complete=True)
+        self.assertEqual(result["status"], "NO_ELIGIBLE_TARGET_IN_VERIFIED_SCOPE")
+        self.assertIsNone(result["selected_target"])
+        self.assertIn("exhausted candidate scope", result["reason"])
 
     def test_candidate_summarization_keeps_newest_row_and_counts_operations(self):
         rows = [

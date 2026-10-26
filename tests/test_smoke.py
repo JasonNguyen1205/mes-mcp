@@ -1,12 +1,14 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from fastmcp import FastMCP
+from fastmcp import Client, FastMCP
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = PROJECT_ROOT / "src"
@@ -178,6 +180,35 @@ class SmokeTests(unittest.TestCase):
         self.assertGreaterEqual(len(updated.steps), 3)
         self.assertIn(session.session_id, agent_tools._THINKING_SESSIONS)
 
+    def test_current_thinking_session_alias_does_not_error_when_uninitialized(self) -> None:
+        previous_sessions = dict(agent_tools._THINKING_SESSIONS)
+        agent_tools._THINKING_SESSIONS.clear()
+        server = create_server(AppSettings())
+
+        async def exercise() -> None:
+            async with Client(server) as client:
+                missing = await client.call_tool("get_thinking_session", {"session_id": "current"})
+                self.assertFalse(missing.is_error)
+                missing_payload = json.loads(missing.content[0].text)
+                self.assertEqual(missing_payload["status"], "not_found")
+
+                started = await client.call_tool(
+                    "start_thinking_session",
+                    {"objective": "test current alias", "summary": "test session", "confidence": 0.5},
+                )
+                self.assertFalse(started.is_error)
+                started_payload = json.loads(started.content[0].text)
+                current = await client.call_tool("get_thinking_session", {"session_id": "current"})
+                self.assertFalse(current.is_error)
+                current_payload = json.loads(current.content[0].text)
+                self.assertEqual(current_payload["session_id"], started_payload["session_id"])
+
+        try:
+            asyncio.run(exercise())
+        finally:
+            agent_tools._THINKING_SESSIONS.clear()
+            agent_tools._THINKING_SESSIONS.update(previous_sessions)
+
     def test_workspace_snapshot_and_plan_helpers(self) -> None:
         agent_tools._THINKING_SESSIONS.clear()
         agent_tools._APPROVALS.clear()
@@ -296,6 +327,30 @@ class SmokeTests(unittest.TestCase):
 
         self.assertTrue(force_local)
         self.assertTrue(any("Remote call budget exhausted" in note for note in notes))
+
+    def test_model_session_lookup_refreshes_persisted_state_and_resolves_current(self) -> None:
+        previous_cwd = Path.cwd()
+        previous_sessions = dict(model_tools._MODEL_SESSIONS)
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                os.chdir(temp_dir)
+                model_tools._MODEL_SESSIONS.clear()
+                session = model_tools._store_model_session(
+                    objective="test persisted model session lookup",
+                    settings=AppSettings(),
+                )
+                model_tools._MODEL_SESSIONS.clear()
+                by_id = model_tools._get_model_session(session.session_id)
+                self.assertEqual(by_id.session_id, session.session_id)
+                by_current = model_tools._get_model_session("current")
+                self.assertEqual(by_current.session_id, session.session_id)
+                updated = model_tools._update_model_session("current", status="completed")
+                self.assertEqual(updated.session_id, session.session_id)
+                self.assertNotIn("current", model_tools._MODEL_SESSIONS)
+        finally:
+            os.chdir(previous_cwd)
+            model_tools._MODEL_SESSIONS.clear()
+            model_tools._MODEL_SESSIONS.update(previous_sessions)
 
     def test_model_runtime_adapter_returns_real_payload_shape(self) -> None:
         settings = AppSettings()

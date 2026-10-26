@@ -761,3 +761,104 @@ Return decision/need date; identity/date provenance; demand population and compl
 - Semantic knowledge-only acceptance query returned HTTP 200 with six sources. Retrieved chunks from both latest consolidated documents contain the pagination finding; the answer correctly explained EBELN DESC / EBELP ASC and the required greater-than comparison for the same-EBELN cursor, and preserved MR UNVERIFIED. This verifies knowledge retrieval only, not live SAP evidence.
 - Backup of the prior generated documents and manifest is at /home/jason_nguyen/mes-mcp-validation/before-mr-paginator-sync-20261022-2257.
 - No production SQL was executed. No source/test code was changed in this cycle. Overall MR remains BLOCKED / UNVERIFIED.
+
+
+## 2026-10-23 — Latest Material Readiness continuation
+
+- Latest evidence: `/home/jason_nguyen/mes-mcp-validation/material-readiness-live-evidence-20261023.json`; checkpoint: `/home/jason_nguyen/mes-mcp-validation/material-readiness-live-checkpoint-20261023.md`; component matrix: `/home/jason_nguyen/mes-mcp-validation/material-readiness-component-matrix-20261023.md`; approval package remains NOT APPROVAL-READY. Existing P1 issue/card 83835 is reused; no duplicate card.
+- Target order `000001030275`, plant 6730, product 1859739, need date 2026-10-24, planned 11,052 ST. `MV_PP_ORDER` dates: basic start 2026-10-22, basic finish 2026-10-24, scheduled start/finish 2026-10-24. RESB has 44 component rows/materials, 541,774 ST aggregate `BDMNG`, `ENMNG=0`; all 44 `BESKZ=F`.
+- UOM is verified in captured scope: MARA base unit `ST` for all 44; MARM `ST` with 1:1 `UMREZ/UMREN` for all 44; all captured RESB and EKPO rows use `ST`.
+- Current queried stock: 411 MARD rows with all queried buckets zero; no nonzero MCHB batch-stock rows; no rows in exact 44-material plant-6730 queries for MSKA/MSPR/MSLB/MSKU/MKOL (MSPR required an incomplete attempt then an exhausted empty retry). This does not prove global absence outside scope.
+- EKPO: 1,970 unique keys across four audited pages; 199 apparent open items across 41 materials all have `INSMK=X`, `SSQSS=P001`. EKET schedules total 19,326,780 ST; 1,948,582 ST scheduled by need date, `WEMNG=0`; schedule is not supply.
+- Target order's 13 PO items: 7 movement-107 receipts total 285,562 ST; 6 have no EKBE GR-history row, schedule total 1,663,020 ST. EKES has 20 rows (13 AB, 7 LA); for those six, 353,000 ST AB-confirmed on/before need date and 1,310,020 ST after. These are confirmations, not receipts.
+- Broader 199-candidate MATDOC scan: 9 movement-107 receipts total 315,760 ST; exact QALS searches by those 9 material/batch pairs and 9 PO/item keys returned zero. Do not count those receipts as eligible supply. This is a different scope from the 14-receipt ledger (929,361 ST) and the target-order PO-item receipt subtotal (285,562 ST); do not add them together.
+- Three priority materials `1808896`, `1817630`, `1826202` each have 11,052 ST requirement, no current open PO candidate/active PR in captured scope and zero current stock. Historical procurement exists for all; `1826202` has a historical 15,000 ST GR→109→QALS/QAVE/QAMB chain and later stock movements but no current stock or target-order allocation proof.
+- Canonical Admin Rule excludes material-issue/transfer/staging/fulfillment/MI sources and `TRACE.COMPONENT_USED` from MR evidence. Previously captured material-issue rows are audit-only.
+- Decision: **BLOCKED / UNVERIFIED**. No READY_FOR_RELEASE or formal SHORTAGE verdict. Remaining: receipt-specific QM/release for the nine 107 receipts; need-date sufficiency; order allocation/pegging; relevant supply categories outside verified scope.
+- Governance precedence: no separate user approval solely to duplicate the read-only account boundary; still use Local Cline → unified MES MCP read-only query path, verified metadata, bounded pagination and raw evidence. No production writes/configuration changes or code deployment.
+
+
+## Knowledge propagation status — 2026-10-23
+
+- Updated the SAP canonical RAG learning/workflow/index sources and Cline Material Readiness memory with the latest bounded case evidence and current Admin Rule precedence. The knowledge-sync `--dry-run` reported four changed SAP sources; the `--sync-only` run completed with exit code 0. AnythingLLM manifest status is `completed`; SAP consolidated knowledge and MES-SAP integration documents were uploaded and exposed in workspace `mes-anything`, while MES consolidated knowledge was unchanged/skipped. Manifest/source SHA-256 checks passed for all four changed SAP files.
+- Semantic retrieval acceptance is **NOT VERIFIED** for the new 2026-10-23 detail. A workspace `mode=query` request returned HTTP 200 and six sources, but retrieved text was dominated by the older 2026-10-22 snapshot and did not surface the expected `315,760 ST`/UOM details. A second narrower retrieval attempt was blocked by the host safety layer. Do not claim semantic retrieval passed; keep retrieval acceptance pending and retry only through an authorized supported workflow. No workspace prompt/provider/secret setting was changed.
+
+
+## Long-running query and SAP research operating rule (2026-10-25)
+
+User-directed: allow up to 3,600 seconds end-to-end for explicitly authorized long SAP/MES reads and SAP documentation research, but verify database, cache/single-flight, MCP transport, orchestration and watch deadlines independently. Distinguish MCP initialization/transport timeout from Oracle execution timeout. Never start duplicate requests while an existing one is active.
+
+Do not cap total rows for an approved scope. Keep pages bounded and continue stable, deterministic keyset pagination to explicit exhaustion; persist cursor/checkpoint and reconcile counts. Validate schema, keys, grain, sort directions, and joins before splitting. Prefer narrow disjoint slices (material/plant/date/order/document); do not limit joined inputs in a way that drops matching rows. Treat empty/error/timeout/partial pages as UNVERIFIED, never as proof of no supply or SHORTAGE.
+
+SAP research should prioritize and cross-check official SAP Help Portal documentation, recording URLs, title, product/version/scope and research date. SAP HANA plan-cache/CDS guidance is not automatically applicable to the current Oracle DB-link path; verify availability before recommending system-specific operations. Use only approved read-only unified MES MCP queries with exact authorized SQL/binds. No production writes, service/config/secret changes, restarts, MV refreshes, or deployment. Material Readiness remains UNVERIFIED until all evidence gates reconcile.
+
+## 2026-10-25 — User blanket authorization for read-only MR queries and customer-order discovery
+- User explicitly authorized all read-only Material Readiness queries. Do not block bounded SELECTs on a separate per-query approval step when they use the unified MES MCP `oracle_mes_read_only_query` path. Continue to verify schema/key/join semantics, use bind variables, bounded pages, stable ordering and explicit completeness. This does not authorize writes, direct DB clients, config/secrets changes, service restarts or deployment.
+- Live customer lookup for `%BSH%` in SAP client 500 returned 28 customer-account rows. Sold-to `KNA1 -> VBAK` scope returned 52 sales orders and was exhausted; partner `KNA1 -> VBPA -> VBAK` returned a first page of 50 marked incomplete. The account-name match includes multiple BSH entities and is not a unique customer identifier.
+- The 52 returned sold-to sales orders had no AFPO/AUFK/MV_PP_ORDER link by AFPO.KDAUF in the tested scope, including the future-date scope; PLAF KDAUF and direct AFPO.KUNNR2 future-order checks also returned zero. This is not proof of no BSH production orders. Need discover and verify an alternate local customer/contract/order relation; do not infer the production target from material similarity alone.
+- MR target selection remains unresolved; overall readiness remains UNVERIFIED. See `rag/sap/MR_CHECK_WORKFLOW_2026-10-25.md` for query scopes and observed examples.
+
+
+## Customer/product-first order discovery (2026-10-25)
+- For customer-targeted MR, start from customer account + sales/partner evidence, map to product/material IDs with provenance, then reverse-match material to production order at plant 6730. Do not begin with direct KDAUF or customer field on the production order as the only path.
+- Keep customer account ID and partner role; BSH text search matches multiple legal entities. Keep sales order/item, material, description, sales plant, rejection/item status, and customer-role provenance. Plant filter belongs on production order unless evidence says otherwise.
+- Match AFPO material/order keys to AUFK order/plant and TRACE.MV_PP_ORDER milestones. Confirm order validity and complete the candidate scope before selecting the nearest future Basic Start. Never use hard-coded order-prefix/length filters or infer ownership from material similarity.
+- User authorized bounded read-only MR queries through unified MES MCP oracle_mes_read_only_query; no direct Oracle clients, writes, configuration changes, or secrets. Live customer-to-product query on 2026-10-25 returned 71 rows for KNA1 name pattern %BSH%, client 500, and exhausted the page. It confirms multiple customer accounts and product rows; it is not yet a complete partner-role inventory or proof of target production order.
+- Product-to-order join query for plant 6730 is in flight under RDC PID 2962767; check its state/result before any retry. MR verdict remains UNVERIFIED until target and material gates are reconciled.
+
+
+## SQL optimization rule — customer/product-first MR (2026-10-25)
+- Read `.cline/skills/mr-production-orders/SKILL.md` before customer-targeted order SQL; apply `analyze-data-quality` principles for join grain/coverage and `jupyter-notebooks` principles when a reproducible SQL audit artifact is needed.
+- Split broad cross-source customer-sales-product-order joins into two stages: (1) KNA1→VBAK→VBAP customer/product provenance, then (2) AFPO→AUFK→TRACE.MV_PP_ORDER by bound MATNR list + plant. The single large join timed out with DPY-4011; the staged query completed in ~16 seconds and returned 3 rows for two material IDs.
+- Customer/product query for `%BSH%`, client 500 returned 71 rows and page exhausted. Preserve customer IDs, sales document/item, material, description, sales plant, rejection reason and item status; do not silently discard rejected/completed evidence or merge distinct legal entities.
+- Verified sample order mapping at plant 6730: MATNR 1891726 → AUFNR 000001028072 (Basic Start 2026-05-16); MATNR 1894769 → AUFNR 000001031260 (Basic Start 2026-11-11) and 000001031528 (Basic Start 2026-12-03). All three rows had null LOEKZ. This is material-to-order evidence, not proof that either upcoming order belongs exclusively to a particular customer. Verify status before selection.
+- Full SQL and caveats appended to `rag/sap/MR_CHECK_WORKFLOW_2026-10-25.md`. Use only unified MES MCP `oracle_mes_read_only_query`; binds, stable ordering, small material batches, explicit pagination/completeness; never constrain rows before joins or use direct Oracle tools.
+
+
+## BSH material check — 2026-10-25
+User directed to skip customer/product discovery and focus on material readiness. Live read-only MES MCP evidence for plant 6730, orders 000001031260 and 000001031528: each has 7 RESB component rows (14 total); all observed ENMNG=0, BANFN null, BNFPO initial, XLOEK null; need dates 2026-11-13 and 2026-12-05. Planned output 500 ST and 796 ST, AFPO WEMNG=0. AUFK PHAS0–PHAS3 are null, so open/released status is not established by this query. MARD returned 64 rows for the 7 component materials, with LABST/INSME/SPEME/UMLME/EINME all zero in returned scope. MCHB grouped results cover all 7 materials; summed CLABS/CINSM/CSPEM/CUMLM are zero. These are plant/material scope observations only; do not conclude global shortage. PO/PR supply, GR/reversals, QM release, special stock and order allocation remain open. A supply pipeline request has no returned payload at checkpoint time; check original request state before retrying. Overall Material Readiness remains UNVERIFIED, not READY_FOR_RELEASE or formal SHORTAGE.
+
+
+## Confirmed MPS order-type rules (2026-10-26)
+- User confirmed `ZP04` is rework; exclude it from mass-production MR totals and readiness scope (separate rework reporting only if needed).
+- Exclude `ZP08` as well. Current mass-production MPS scope uses `ZP01`.
+- Do not calculate full-period totals from a capped raw result. Use aggregate SQL for totals and deterministic keyset pagination for detailed rows until exhaustion is verified. Keep each database fetch bounded; never treat a 500-row cap as completion.
+
+
+## Correction: P1 checkpoint step 5 — 2026-10-26
+Step 5 means production-stage material issue and fulfillment (material issue → preparation/distribution/kanban → line fulfillment and MI/BB receipt milestones as applicable). It does **not** mean EKBE PO-history capture. The issue/fulfillment trace is deferred and incomplete; EKBE is a separate SAP supply-side activity whose status must be tracked independently. Preserve the current Admin Rule/source restrictions and use a verified SAP-to-MES order bridge before linking production-stage evidence. Card 83835 remains open; Material Readiness remains `UNVERIFIED`.
+
+
+## 2026-10-26 — Verified SAP material GUID mapping rule
+- For SAP S/4HANA to EWM product identity, prefer SAP-maintained `MARA.SCM_MATID_GUID16` (`RAW16`) and compare/join directly to `/SCWM/AQUA.MATID` (`RAW16`) in the same client; `MARA.SCM_MATID_GUID22` is the compressed `CHAR22` representation. Do not use an ad-hoc Base64 URL encoding as proof of mapping.
+- In the exact client-500 cohort, the direct join verified: material `20003565` → `71860F3C1E211EEF8DA11AEF84C9E809`; `20003570` → `71860F3C1E211EEF8DA2FCAD7BF18819`; `1859509` → `F7DF577DCB961EDD9F97F00767C237FE`. These match four exact batch quant scopes in EWM.
+- Resolve `LOGSYS` against `T000.LOGSYS` for the current client before choosing among `/SCWM/TMAPSTLOC` mappings. Client 500 reports `FEPCLNT500`, which is the applicable mapping for plant `6730`/SLoc `673D` in this source context.
+- Identity mapping does not establish stock eligibility. `CAT=Q3`/`INSPTYP=A` and raw quant quantities are not substitutes for receipt-specific QM usage decision, follow-up action, stock posting, freshness and allocation evidence. Keep MR `UNVERIFIED` until all required gates pass.
+
+
+## 2026-10-26 — SAP internal material-key formatting and QM checkpoint
+- SAP's `MARA-MATNR` DDIC length is CHAR40, but this system's exact material keys are stored in 18-character zero-padded form, confirmed from the exact receipt MATDOC row. Probe exact `MARA` using the observed internal key; do not infer material absence from raw/40-character-only filters.
+- Join `MARA.SCM_MATID_GUID16` to `/SCWM/AQUA.MATID` directly as RAW16 within client 500. This resolved three material IDs against the four exact receipt batches. The source client's logical system is `T000.LOGSYS=FEPCLNT500`; select that row from the multi-LOGSYS TMAPSTLOC mappings.
+- For the four exact QM lots, QALS status fields remain NULL, QAVE has no rows in the exact scope, and QAMB links are TYP=1 only. QM usage decision/follow-up posting is not proven. Movement-109 records are represented by complementary S/H rows in MATDOC; never sum both as independent quantity.
+- Product mapping resolution is not release eligibility. Preserve MR `UNVERIFIED` until QM UD/stock posting, complete stock freshness/allocation, demand/supply gates and production-stage step 5 are complete.
+
+
+## 2026-10-26 — PO/receipt follow-up checkpoint
+
+For three exact materials at client 500 / plant 6730, the complete EKPO page contained 85 rows; client-side status review identified 15 items with both LOEKZ and ELIKZ NULL (candidates only). EKET returned 13 schedule lines, EKES 12 confirmation rows, and EKBE 4 history rows for the exact candidate PO document scope. Two PO lines for material 1859509 (POs 4500088350/00010 = 6,000 ST and 4500089286/00010 = 3,000 ST) have movement-107 receipt document 5000163561/2026, items 0015 and 0019, with batches 0000166751 and 0000166755. MATDOC confirms 6,000 ST and 3,000 ST respectively, both movement 107 only for the exact batch scope; EKBE movement-107 quantities are 0 while associated invoice rows show 6,000/3,000 ST, so keep the source-field discrepancy explicit and do not infer availability from invoices.
+
+For those two batches, exact QALS checks by batch/material/plant and by receipt document keys returned no rows for those exact predicates; no lot IDs were available to query QAVE/QAMB. Exact MCHB has both batches with all queried buckets zero; MARD for material 1859509 / plant 6730 / SLoc 673D has all queried buckets zero. The direct MARA.SCM_MATID_GUID16-to-/SCWM/AQUA.MATID join returned no quant rows for these two exact batches in LGNUM 6730. These scoped results do not prove global stock absence, but the 9,000 ST must not be counted as eligible supply. Receipt-specific QM release and current eligible stock remain UNVERIFIED. One SQL-filter anomaly was observed: WHERE LOEKZ IS NULL AND ELIKZ IS NULL returned NOT_FOUND despite the complete EKPO page and grouped status counts showing matching NULL combinations; candidate extraction was therefore done client-side from the complete page.
+
+Overall MR remains UNVERIFIED; card 83835 remains open; no READY_FOR_RELEASE or formal SHORTAGE verdict. Step 5 remains deferred production-stage issue/fulfillment and is separate from EKBE. No production writes, config/service changes, commit/push, or canonical AnythingLLM sync.
+
+
+## 2026-10-26 — PR/PO linkage status
+
+The exact 12-row EBAN scope for PRs referenced by the candidate PO items is complete. All 12 rows have STATU='B'; FRGKZ/FRGZU/FRGST are NULL. Eleven PRs have LOEKZ NULL; PR 4028669980/00010 is marked deleted but links to PO 4500094705/00010, whose EKKO/EKPO deletion flags are NULL and whose schedule/confirmation rows exist. EBAN MENGE and BSMNG differ on multiple linked PRs (e.g., PR 4028330138/00010 requests 401 ST while its linked PO items total 9,000 ST); preserve this as a reconciliation issue until field semantics/change history are verified. Exact EKKO scope returned 14 headers: 12 standard PNB purchase orders (BSTYP F) with LOEKZ NULL, plus two MK contracts (BSTYP K) with zero-quantity candidate items and no PR link; do not count the two contracts as incoming PO supply. Raw EKKO STATU values B/9 are not interpreted without domain evidence. Continue with official SAP/DDIC status semantics, PR-to-PO quantity reconciliation, need-date coverage and allocation. MR remains UNVERIFIED; card 83835 remains open; no READY_FOR_RELEASE/SHORTAGE verdict or canonical sync.
+
+
+## 2026-10-26 — SAP PO/PR status semantics (supersedes earlier uncertainty)
+
+SAP Help defines EBAN-STATU='B' as “PO created” (https://help.sap.com/docs/SUPPORT_CONTENT/spmm/3362167298.html). SAP Help defines EKKO-PROCSTAT='02' as Active, '03' as In Release, and '05' as Release Completed (https://help.sap.com/docs/SAP_S4HANA_CLOUD/bb9f1469daf04bd894ab2167f8132a1a/72a1ba4d138d42278336147f798ac7fe.html). Live query shows PROCSTAT='02' on all 12 PNB headers; FRGSX/FRGKE/FRGZU/FRGRL are NULL for all 12, so release completion is not demonstrated. EKKO-STATU B/9 describes PO origin/status category, not release state; the standard ESTAK fixed values were referenced from https://www.sapdatasheet.org/abap/doma/estak.html.
+
+SAP Help identifies EBAN-BSMNG as ordered quantity against a PR; SAP KBAs 2449322 and 2946584 describe known incorrect/stale PR status or ordered-quantity cases (https://userapps.support.sap.com/sap/support/knowledge/en/2449322, https://userapps.support.sap.com/sap/support/knowledge/en/2946584). This supports reconciling the observed PR MENGE/BSMNG and linked EKPO quantities rather than treating them as a final over-order/shortage verdict. Overall MR remains UNVERIFIED; card 83835 stays open; no READY_FOR_RELEASE/SHORTAGE verdict or canonical sync.

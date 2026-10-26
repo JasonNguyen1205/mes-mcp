@@ -22,13 +22,12 @@ class OracleMesScopeTests(unittest.TestCase):
 
     def test_trace_object_allowlist(self) -> None:
         self.assertEqual(_table("TRACE", "DATA_ICT"), "DATA_ICT")
-        with self.assertRaises(ValueError):
-            _table("TRACE", "USERS")
+        self.assertEqual(_table("TRACE", "MASTER_PRODUCTION_SCHEDULE"), "MASTER_PRODUCTION_SCHEDULE")
+        self.assertEqual(_table("TRACE", "ARBITRARY_TABLE"), "ARBITRARY_TABLE")
 
     def test_linecontrol_object_allowlist(self) -> None:
         self.assertEqual(_table("LINECONTROL", "V_TIMELINE"), "V_TIMELINE")
-        with self.assertRaises(ValueError):
-            _table("LINECONTROL", "USERS")
+        self.assertEqual(_table("LINECONTROL", "ARBITRARY_VIEW"), "ARBITRARY_VIEW")
 
     def test_rejects_identifier_injection(self) -> None:
         with self.assertRaises(ValueError):

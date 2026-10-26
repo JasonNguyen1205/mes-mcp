@@ -92,3 +92,61 @@ Existing captured live data supports only the exact bounded scopes and timestamp
 - Overall MR remains BLOCKED / UNVERIFIED. Exact statement-specific approval/binds for the P1 14-receipt lifecycle/current valuated GR-blocked balance/QM scope remain unrecovered. Do not reconstruct or execute SQL.
 - Next safe step is a small authorized Local Cline continuation on existing issue 83835 only: correct the same-EBELN cursor direction and add an assertion that fails on the wrong operator; run the offline pagination test and git diff --check. Retry dispatch only through the authorized Local Cline MCP path after the safety-layer block is resolved. Then return to the exact-query approval blocker; no live data reads until approval is recovered.
 - No production writes, service restart, config/secret change, deployment, commit, push, reset, stash, or deletion occurred.
+
+
+## 2026-10-23 — Current MR evidence continuation (case-scoped; not a release verdict)
+
+**Target:** SAP order `000001030275`, plant `6730`, product `1859739`, planned quantity `11,052 ST`, need date `2026-10-24`. `TRACE.MV_PP_ORDER` verified `GSTRP=2026-10-22`, `GLTRP=2026-10-24`, `GSTRS=2026-10-24`, `GLTRS=2026-10-24`.
+
+### Demand and UOM
+- `RESB` returned 44 component lines / 44 material keys; aggregate `BDMNG=541,774 ST`, `ENMNG=0 ST`. Treat the aggregate as cross-material demand, not one component quantity. `MARC.BESKZ=F` for all 44 keys in the captured plant/material scope.
+- UOM gate verified for the exact scope: 44 `MARA.MEINS` rows all `ST`; 44 `MARM` rows all `MEINH=ST`, `UMREZ=1`, `UMREN=1`; all captured RESB rows and all 1,970 EKPO rows use `ST`. No conversion mismatch was found in these rows.
+
+### Current stock and procurement
+- 411 MARD rows across the captured plant/storage locations for the 44 materials had zero values in the queried standard stock buckets. No nonzero MCHB batch-stock rows were returned in the captured scope. Exact queries for MSKA, MSPR, MSLB, MSKU and MKOL returned no rows for these 44 materials at plant 6730/client 500 (MSPR had one incomplete attempt followed by an exhausted empty retry). These findings narrow the checked stock scope but do not prove global absence outside the predicates or cover every external supply path.
+- Four EKPO pages (500 + 500 + 500 + 470) contain 1,970 unique sorted, strictly increasing, non-overlapping PO/item keys for the exact 44-material scope. Post-filtering identifies 199 apparent open PO items across 41 materials; all 199 have `INSMK=X`, `SSQSS=P001`. Deduplicated EKET schedule lines total 19,326,780 ST, including 1,948,582 ST dated on/before 2026-10-24; schedule-line `WEMNG` sums to zero. Schedule quantities are not received/eligible supply.
+- Exact target-order PO scope: 13 items; 7 have movement-107 receipt evidence totaling 285,562 ST, and 6 have no EKBE receipt-history row in that exact query (scheduled quantity 1,663,020 ST). EKES has 20 confirmation rows (13 AB, 7 LA). For the six without receipt history, 353,000 ST has AB dates on/before need date and 1,310,020 ST has AB dates after need date. Confirmations are not accepted receipts.
+- Separate broader MATDOC scan over the 199 apparent-open PO items returned 9 movement-107 rows totaling 315,760 ST; no 101/102/103/104/105/106/108/109/110 rows were returned in that exact PO-item scan. Do not add this 315,760 ST to the separate historical 14-receipt ledger (929,361 ST) or the target-order PO-item subtotal.
+- QALS searches for the nine broader-scope receipt material/batch pairs and nine PO/item keys returned zero rows. This does not establish QM inapplicability; these 107 receipts are not counted as eligible supply.
+
+### Priority components
+Materials `1808896`, `1817630`, and `1826202` each have 11,052 ST RESB requirement, no current open PO candidate or active PR row in the captured exact scopes, and zero captured MARD/MCHB stock. Historical procurement exists for all three; it must not be mistaken for current supply. `1826202` has a historical 15,000 ST receipt → 109 → QALS/QAVE/QAMB chain and later 321/411 movements, but current stock is zero and allocation to this order is unverified.
+
+### Source exclusions and decision
+The current Admin Rule excludes `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, material-transfer/issue history, MES staging/fulfillment views, MI sources and `TRACE.COMPONENT_USED` from current MR evidence. Any previously captured material-issue output is audit-only and must not be used in readiness calculations or decisions.
+
+**Decision remains `BLOCKED / UNVERIFIED`.** Neither `READY_FOR_RELEASE` nor a formal `SHORTAGE` verdict is supported. Remaining gates: receipt-specific QM/release for the nine 107 receipts; complete supply/need-date sufficiency; order-specific allocation/pegging; and any relevant stock/supply categories outside the verified exact scope. The case evidence is at `/home/jason_nguyen/mes-mcp-validation/material-readiness-live-evidence-20261023.json`, with the checkpoint and component matrix in the same validation directory.
+
+### Current query governance precedence
+The 2026-10-23 continuation supersedes older per-query-approval blockers in this dated file. Follow `.clinerules/99-builder-sql-admin-rule.md`: no separate user approval is required solely to duplicate the configured read-only account boundary. Continue the project's operational discipline: Local Cline → unified MES MCP `oracle_mes_read_only_query`, SELECT/WITH only, verified columns, bounded deterministic pagination, raw evidence retention, no direct DB/SAP-client/sap_query bypass, and no production writes/configuration changes.
+
+
+## SAP query latency and decomposition — 2026-10-25
+
+Official SAP guidance reviewed:
+- SAP HANA Cockpit 2.0 SP 18, “Monitor and Analyze Statements with SQL Plan Cache” (accessed 2026-10-25): https://help.sap.com/docs/SAP_HANA_COCKPIT/afa922439b204e9caf22c78b6b69e4f2/68538ddcbd33440c9fe4bceea1f170f4.html. Plan cache provides execution counts, runtime and lock/wait statistics for identifying slow or frequently executed statements.
+- SAP HANA Troubleshooting and Performance Analysis Guide, “Analysis of Critical SQL Statements” (accessed 2026-10-25): https://help.sap.com/docs/SAP_HANA_PLATFORM/bed8c14f9f024763b0777aa72b5436f6/d40b7097811a4b82ac46d491e9044bac.html. Inspect execution-plan operators and data volume; ask whether unnecessary tables/rows are read and whether the optimizer starts from a larger result set than needed.
+- ABAP CDS, “CDS Performance” (accessed 2026-10-25): https://help.sap.com/docs/abap-cloud/abap-data-models/performance. CDS is a useful modeling approach but can still have performance pitfalls; general guidance is not proof that a suitable CDS view exists in this S/4 system.
+- SAP HANA Cloud, “View Execution Plans for SQL Statements…” (accessed 2026-10-25): https://help.sap.com/docs/hana-cloud/sap-hana-database-explorer/view-execution-plans-for-sql-statements-procedures-and-anonymous-blocks-sap-hana-cloud-database. Explain Plan is a way to inspect a compiled plan when supported access is available.
+
+Project-specific boundary: HANA plan-cache/execution-plan tools and CDS interfaces are not yet verified as accessible through this project’s SAP S/4 Oracle DB-link. Do not run privileged changes or clear caches. First verify available read-only monitoring and the actual slow layer. Decompose approved reads by material/plant/date/order/document, then fetch related rows by verified keys; use stable keyset pagination until explicit exhaustion. Keep reversal/cancellation and QM links intact. The recent live attempt failed during MCP client initialization after 330 seconds with no rows returned; this is not evidence of an Oracle query timeout or missing material documents. Material Readiness remains UNVERIFIED.
+
+
+## MCP transport root-cause investigation — 2026-10-25
+
+### Confirmed local evidence
+- The long-running server is PID 1820181, started 2026-10-23, with `mcp==1.29.0`, `fastmcp==2.14.1`, `uvicorn==0.52.0`, `starlette==1.3.1`, and `anyio==4.14.2` in its environment before the dependency update.
+- At 2026-10-25 12:50:10, the server logged `anyio.ClosedResourceError` at `mcp/server/streamable_http.py:_handle_post_request`, line 545, while `await writer.send(session_message)` ran after the writer had closed. The exception handler then attempted to send an HTTP 500 response after the HTTP response had already completed; Uvicorn raised `RuntimeError: Unexpected ASGI message 'http.response.start' sent, after response already completed.`
+- After later traffic stopped around 12:55, the same process continued listening on 127.0.0.1:8000 but new GET/POST initialization probes received no response. Numerous stale `CLOSE-WAIT` sockets were observed. The Oracle TCP socket remained ESTABLISHED, which proves only that the socket existed, not that an Oracle statement was executing.
+- This is a transport/session-lifecycle failure, not evidence of an Oracle SQL timeout. Official SDK issue reports describe the same `ClosedResourceError` followed by an invalid second ASGI response; another report describes streamable HTTP initialization hangs and identifies SDK-version/state-dependent behavior. References: https://github.com/modelcontextprotocol/python-sdk/issues/3651 and https://github.com/modelcontextprotocol/python-sdk/issues/3494 (reviewed 2026-10-25).
+
+### Remediation applied to source environment (not yet active in the running process)
+- Raised the project's minimum MCP SDK dependency from `mcp>=1.24.0,<2.0.0` to `mcp>=1.30.0,<2.0.0` and updated `uv.lock` to `mcp==1.30.0`.
+- Synchronized the development environment to MCP 1.30.0 and ran the targeted tests. The test runner showed the test progress reaching 100% but the RDC execution wrapper did not return a final summary in the captured output; therefore the final pass/fail summary remains unverified pending a clean bounded rerun.
+- The existing live server PID 1820181 was deliberately not restarted, in line with the no-restart production-safety rule. Its in-memory runtime still uses the old imported SDK until a separately authorized controlled restart. Do not claim the live endpoint is repaired yet.
+
+### Next verification gates
+1. Get a clean bounded test summary and `git diff --check` after dependency update.
+2. Verify MCP 1.30.0 against a fresh isolated test server: initialize, list tools, send a valid read-only small query, close session during/after a notification, and confirm no double-response ASGI exception or persistent endpoint hang.
+3. After explicit authorization for service restart, restart only the existing MES MCP service using its verified service manager and run a small non-production initialization/list-tools smoke test before any live SAP query. No production data query until MCP health is stable.
+4. Only then resume MATDOC slices through unified `oracle_mes_read_only_query`, with deterministic keyset cursors and checkpoints; reconcile receipt/reversal/QM evidence to exhaustion. Material Readiness stays UNVERIFIED until complete.

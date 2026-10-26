@@ -35,7 +35,7 @@ def test_all_tool_descriptors_match_registered_tools_and_have_schemas() -> None:
         library = build_default_library(settings)
         server = create_server(settings)
         descriptors = [tool.name for tool in library.tools]
-        assert len(descriptors) == 113
+        assert len(descriptors) == 125
         assert len(descriptors) == len(set(descriptors)), "duplicate tool descriptors"
 
         for name, tool in [(t.name, t) for t in library.tools]:
@@ -51,7 +51,7 @@ def test_mcp_protocol_lists_tools_and_calls_safe_handlers() -> None:
         async with Client(server) as client:
             listed = await client.list_tools()
             names = {tool.name for tool in listed}
-            assert len(names) == 113
+            assert len(names) == 125
             assert "health_check" in names
             assert "preview_traceability" in names
 
@@ -113,10 +113,12 @@ def test_library_catalog_tool_protocol_returns_all_descriptors() -> None:
             assert not result.is_error
             payload = json.loads(result.content[0].text)
             assert isinstance(payload, list)
-            assert len(payload) == 113
+            assert len(payload) == 125
             names = {item["name"] for item in payload}
-            assert len(names) == 113
+            assert len(names) == 125
             assert "oracle_mes_read_only_query" in names
+            assert "mes_research_sap_metadata" in names
+            assert {"mes_research_job_create", "mes_research_job_approve", "mes_research_job_status", "mes_research_job_result", "mes_research_job_resume", "mes_research_job_cancel", "mes_research_job_events"} <= names
             assert not {"sap_query", "sap_query_metadata", "sap_query_allowed_objects"} & names
             assert "sap_order_component_requirements" in names
             assert "sap_material_readiness_order_discovery" in names
@@ -134,6 +136,7 @@ def test_library_catalog_tool_protocol_returns_all_descriptors() -> None:
             assert "sap_component_production_order_evidence" in names
             assert "sap_material_uom_evidence" in names
             assert "sap_material_batch_stock_evidence" in names
+            assert "sap_warehouse_managed_stock_evidence" in names
             assert "oracle_mes_kanban_layout_evidence" in names
 
     asyncio.run(check())

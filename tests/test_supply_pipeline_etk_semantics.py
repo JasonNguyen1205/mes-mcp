@@ -42,6 +42,17 @@ def _verified_schema(*, objects, expected_fields, **kwargs):
     }
 
 
+def _verified_demand(rows):
+    """Mock the complete, bounded RESB evidence contract required by the pipeline."""
+    return {
+        "rows": rows,
+        "truncated_or_limited": False,
+        "pagination_complete": True,
+        "candidate_source_status": "VERIFIED",
+        "evidence_status": "VERIFIED_LIVE_RESB_ROWS",
+    }
+
+
 class TestEKETScheduleLineGrain(unittest.TestCase):
     """Tests for EKPO→EKET schedule-line semantics in component_supply_pipeline_evidence."""
 
@@ -74,7 +85,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
         ]
 
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value={"candidate_procurement": {"rows": [], "status": "NO_ROWS", "truncated_or_limited": False}}),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_mock_rows_factory(schedule_rows)),
@@ -110,7 +121,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
         ]
 
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value={"candidate_procurement": {"rows": [], "status": "NO_ROWS", "truncated_or_limited": False}}),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_mock_rows_factory(schedule_rows)),
@@ -139,7 +150,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
         ]
 
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value={"candidate_procurement": {"rows": [], "status": "NO_ROWS", "truncated_or_limited": False}}),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_mock_rows_factory(schedule_rows)),
@@ -178,7 +189,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
             }
         }
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value=projection),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_mock_rows_factory(schedule_rows)),
@@ -207,7 +218,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
         ]
 
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value={"candidate_procurement": {"rows": [], "status": "NO_ROWS", "truncated_or_limited": False}}),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_mock_rows_factory(schedule_rows)),
@@ -247,7 +258,7 @@ class TestEKETScheduleLineGrain(unittest.TestCase):
                 ]
             return schedule_rows * 2
         with (
-            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value={"rows": demand}),
+            patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=_verified_demand(demand)),
             patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", side_effect=_verified_schema),
             patch("mes_mcp.connectors.sap_oracle.material_readiness_evidence", return_value={"candidate_procurement": {"rows": [], "status": "NO_ROWS", "truncated_or_limited": False}}),
             patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=_truncated_rows),

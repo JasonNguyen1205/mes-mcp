@@ -147,12 +147,14 @@ def test_validate_table_reference_restores_schema_and_table_allowlists():
     validate_table_reference("TRACE.V_PRODUCTION_PLAN")
     validate_table_reference("TRACE.MV_MATERIAL_ISSUE")
     validate_table_reference("TRACE.COMPONENT_USED")  # traceability outside readiness only
+    validate_table_reference("TRACE.MASTER_PRODUCTION_SCHEDULE")  # admin-approved MR schedule source
     validate_table_reference("LINECONTROL.LINE_LAST_STATE")
     validate_table_reference("SAPSR3.MATDOC@S4")
+    validate_table_reference('SAPSR3."/SCWM/AQUA"@S4')
     with pytest.raises(ValueError, match="Schema"):
         validate_table_reference("PUBLIC.USERS")
-    with pytest.raises(ValueError, match="not in local allowlist"):
-        validate_table_reference("TRACE.ARBITRARY_TABLE")
+    validate_table_reference("TRACE.ARBITRARY_TABLE")
+    validate_table_reference("LINECONTROL.ARBITRARY_VIEW")
     with pytest.raises(ValueError, match="@S4"):
         validate_table_reference("SAPSR3.MATDOC")
     # Admin Rule permits bounded SAPSR3.<OBJECT>@S4 attempts when the
@@ -160,6 +162,33 @@ def test_validate_table_reference_restores_schema_and_table_allowlists():
     validate_table_reference(
         "SAPSR3.VBAK@S4", schema_evidence="reference-driven bounded query"
     )
+
+
+def test_validate_read_only_sql_allows_only_quoted_ewm_namespace_sources_on_s4():
+    from mes_mcp.guardrails import validate_read_only_sql
+    sql = 'SELECT RAWTOHEX(MATID) FROM SAPSR3."/SCWM/AQUA"@S4 WHERE MANDT = :mandt'
+    assert validate_read_only_sql(sql) == sql
+    with pytest.raises(ValueError, match='namespace|@S4'):
+        validate_read_only_sql('SELECT * FROM SAPSR3."/SCWM/UNAPPROVED"@S4 WHERE MANDT = :mandt')
+    with pytest.raises(ValueError, match='quoted|namespace|@S4'):
+        validate_read_only_sql('SELECT * FROM SAPSR3./SCWM/AQUA@S4 WHERE MANDT = :mandt')
+    with pytest.raises(ValueError, match='@S4'):
+        validate_read_only_sql('SELECT * FROM SAPSR3."/SCWM/AQUA" WHERE MANDT = :mandt')
+
+
+def test_validate_read_only_sql_restricts_dwh_prod_to_trace_schema():
+    from mes_mcp.guardrails import validate_read_only_sql
+
+    sql = "SELECT GR_GI, BUDAT_MKPF, COSTS FROM TRACE.V_MATERIAL_IN_OUT@DWH_PROD WHERE BUDAT_MKPF >= :date_from"
+    assert validate_read_only_sql(sql) == sql
+    assert validate_read_only_sql("SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS@DWH_PROD WHERE OWNER = 'TRACE'")
+    with pytest.raises(ValueError, match="TRACE schema only"):
+        validate_read_only_sql("SELECT * FROM SAP.MATERIAL@DWH_PROD WHERE MATERIAL_NUMBER = :material")
+    assert validate_read_only_sql("SELECT * FROM TRACE.ARBITRARY_TABLE@DWH_PROD WHERE ID = :id")
+    with pytest.raises(ValueError, match="TRACE schema only"):
+        validate_read_only_sql("SELECT * FROM PUBLIC.ARBITRARY_TABLE@DWH_PROD")
+    with pytest.raises(ValueError, match="OWNER = 'TRACE'"):
+        validate_read_only_sql("SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS@DWH_PROD")
 
 
 def test_validate_read_only_sql_accepts_with_and_ignores_literals_comments():

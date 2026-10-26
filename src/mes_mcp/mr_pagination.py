@@ -21,6 +21,7 @@ from typing import Any
 
 from .pagination import KeysetCheckpoint, PaginationContractError
 from .query_timeout import (
+    DEFAULT_QUERY_TIMEOUT_MS,
     MAX_SAP_DB_LINK_TIMEOUT_MS,
     TRANSPORT_CLEANUP_MARGIN_SECONDS,
     is_sap_s4_db_link_query,
@@ -96,7 +97,7 @@ class LocalUnifiedMcpToolCaller:
         if name != TOOL_NAME:
             raise PaginationContractError("only oracle_mes_read_only_query is permitted for production reads")
 
-        timeout_ms = arguments.get("timeout_ms", 3_600_000)
+        timeout_ms = arguments.get("timeout_ms", DEFAULT_QUERY_TIMEOUT_MS)
         sql = arguments.get("sql", "")
         if not isinstance(sql, str):
             raise PaginationContractError("sql must be a string to select the query timeout policy")
@@ -160,7 +161,7 @@ class UnifiedMcpPageFetcher:
         schema_evidence_id: str,
         cursor_directions: Sequence[str] | None = None,
         cursor_predicate_expressions: Sequence[str] | None = None,
-        timeout_ms: int = 3_600_000,
+        timeout_ms: int = DEFAULT_QUERY_TIMEOUT_MS,
     ) -> None:
         if isinstance(page_size, bool) or not isinstance(page_size, int) or not 1 <= page_size <= MAX_PAGE_SIZE:
             raise ValueError(f"page_size must be in [1, {MAX_PAGE_SIZE}]")
@@ -454,6 +455,62 @@ def build_production_plan_page_query(
         "AND ORDER_NO NOT LIKE :excluded_prefix" + keyset + " ORDER BY PLAN_START_KEY DESC, NEED_DATE_KEY DESC, ID ASC"
     )
     return sql, binds
+
+
+
+def select_nearest_future_order_for_customer(
+    candidates: Sequence[Mapping[str, Any]], *, customer_name: str, today: str, candidate_scope_complete: bool
+) -> dict[str, Any]:
+    """Select the nearest future eligible production order for a named customer.
+
+    Each candidate must carry independently verified customer, open-status, and
+    TRACE.MV_PP_ORDER.GSTRP evidence. This pure policy function does no I/O.
+    """
+    from datetime import date
+    import re
+
+    if not isinstance(customer_name, str) or not customer_name.strip():
+        raise ValueError("customer_name must be a non-empty customer name")
+    normalized_customer = re.sub(r"\s+", " ", customer_name).strip().casefold()
+    try:
+        today_value = date.fromisoformat(today)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("today must be an ISO date (YYYY-MM-DD)") from exc
+
+    if not candidate_scope_complete:
+        return {"status": "UNVERIFIED_CANDIDATE_SCOPE", "customer_name": customer_name.strip(),
+                "selected_target": None, "eligible_candidate_count": 0,
+                "rejected_candidate_count": len(candidates),
+                "reason": "Candidate discovery is incomplete; nearest eligible order cannot be guaranteed."}
+
+    eligible: list[tuple[date, str, Mapping[str, Any]]] = []
+    rejected = 0
+    for row in candidates:
+        candidate_customer = re.sub(r"\s+", " ", str(row.get("customer_name", ""))).strip().casefold()
+        verified = (row.get("customer_name_verified") is True
+                    and candidate_customer == normalized_customer
+                    and row.get("order_status_verified") is True and row.get("is_open") is True
+                    and row.get("basic_start_date_verified") is True)
+        order_no, start_raw = str(row.get("order_no", "")).strip(), row.get("basic_start_date")
+        if not verified or not order_no or not start_raw:
+            rejected += 1; continue
+        try:
+            start_date = date.fromisoformat(str(start_raw)[:10])
+        except (TypeError, ValueError):
+            rejected += 1; continue
+        if start_date <= today_value:
+            rejected += 1; continue
+        eligible.append((start_date, order_no.lstrip("0") or "0", row))
+
+    if not eligible:
+        return {"status": "NO_ELIGIBLE_TARGET_IN_VERIFIED_SCOPE", "customer_name": customer_name.strip(),
+                "selected_target": None, "eligible_candidate_count": 0, "rejected_candidate_count": rejected,
+                "reason": "No verified open order for the requested customer with a future Basic Start Date was present in the exhausted candidate scope."}
+    eligible.sort(key=lambda item: (item[0], item[1].zfill(12), str(item[2].get("order_no"))))
+    return {"status": "TARGET_SELECTED_FOR_VERIFIED_SCOPE", "customer_name": customer_name.strip(),
+            "selected_target": dict(eligible[0][2]), "selected_start_date": eligible[0][0].isoformat(),
+            "eligible_candidate_count": len(eligible), "rejected_candidate_count": rejected,
+            "selection_rule": "verified requested-customer relationship + verified open status + future TRACE.MV_PP_ORDER.GSTRP; earliest GSTRP, then normalized AUFNR/order key"}
 
 
 def summarize_production_order_candidates(rows: Sequence[Mapping[str, Any]]) -> list[dict[str, Any]]:

@@ -8,15 +8,97 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from mes_mcp.connectors.sap_oracle import (
-    _identifier, _metadata_identifier, SAP_OBJECTS, SAP_REFERENCE_OBJECTS,
     SAP_COMPATIBILITY_OBJECTS,
-    sap_link_health, query_sap_link, order_component_requirements,
-    material_procurement_evidence, material_readiness_evidence,
-    order_material_staging_readiness, _sap_matnr_lookup, _sap_rows, _rows, sample_sap_row,
+    SAP_OBJECTS,
+    SAP_NAMESPACED_OBJECTS,
+    SAP_REFERENCE_OBJECTS,
+    _identifier,
+    _metadata_identifier,
+    _query_identifier,
+    warehouse_managed_stock_evidence,
+    _rows,
+    _sap_matnr_lookup,
+    _sap_rows,
+    material_procurement_evidence,
+    material_readiness_evidence,
+    order_component_requirements,
+    order_material_staging_readiness,
+    query_sap_link,
+    sample_sap_row,
+    sap_link_health,
 )
 from mes_mcp.tools.sap import _sap_knowledge_search
 
+
 class SapLinkHealthTests(unittest.TestCase):
+    def test_namespaced_identifiers_are_explicitly_allowlisted(self):
+        self.assertEqual(_query_identifier('/SCWM/AQUA'), '/SCWM/AQUA')
+        self.assertEqual(_metadata_identifier('/SCWM/TMAPSTLOC'), '/SCWM/TMAPSTLOC')
+        self.assertEqual(_metadata_identifier('/SAPAPO/MATMAP'), '/SAPAPO/MATMAP')
+        self.assertEqual(SAP_NAMESPACED_OBJECTS, frozenset({'/SCWM/AQUA', '/SCWM/TMAPSTLOC', '/SAPAPO/MATKEY', '/SAPAPO/MATMAP'}))
+        with self.assertRaises(ValueError):
+            _query_identifier('/SCWM/UNAPPROVED')
+        with self.assertRaises(ValueError):
+            _metadata_identifier('/EVIL/TABLE')
+
+    def test_sap_source_validator_accepts_quoted_namespace_with_s4(self):
+        from mes_mcp.tools.sap import _validate_sap_source
+        sql = 'SELECT MANDT, MATID FROM SAPSR3."/SAPAPO/MATMAP"@S4 WHERE MANDT = :mandt AND EXT_MATNR = :matnr'
+        _validate_sap_source(sql, {"mandt": "500", "matnr": "20003565"}, {"/SAPAPO/MATMAP"})
+
+    def test_query_sap_link_supports_only_quoted_allowlisted_namespace(self):
+        sql = 'SELECT RAWTOHEX(MATID) AS MATID_HEX FROM SAPSR3."/SCWM/AQUA"@S4 WHERE MANDT = :mandt'
+        with patch('mes_mcp.connectors.sap_oracle._sap_rows', return_value=[{'MATID_HEX': 'A' * 32}]) as rows:
+            result = query_sap_link('/SCWM/AQUA', sql, limit=1, binds={'mandt': '500'})
+        self.assertEqual(result['object'], '/SCWM/AQUA')
+        self.assertEqual(result['rows_returned'], 1)
+        self.assertIn('"/SCWM/AQUA"@S4', rows.call_args.args[0])
+        with self.assertRaises(ValueError):
+            query_sap_link('/SCWM/AQUA', 'SELECT * FROM SAPSR3.AQUA@S4', limit=1)
+
+    def test_ewm_stock_rejects_invalid_cursor_before_query(self):
+        with patch('mes_mcp.connectors.sap_oracle._sap_rows') as rows:
+            result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', after_cursor='bad')
+        self.assertEqual(result['status'], 'UNVERIFIED')
+        self.assertIn('64 hex', result['error'])
+        rows.assert_not_called()
+
+    def test_ewm_empty_aqua_result_does_not_claim_zero_stock(self):
+        import base64
+        matid = base64.urlsafe_b64encode(bytes(range(16))).decode().rstrip('=')
+        with patch('mes_mcp.connectors.sap_oracle._sap_rows', side_effect=[
+            [{'LGNUM': 'WH01'}],
+            [{'MATID': matid}],
+            [],
+        ]):
+            result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', limit=10)
+        self.assertEqual(result['status'], 'UNVERIFIED')
+        self.assertIn('not been independently confirmed', result['note'])
+        self.assertFalse(result.get('page_exhausted', False))
+
+    def test_ewm_stock_returns_raw_rows_and_composite_next_cursor(self):
+        import base64
+        raw_guid = bytes(range(16))
+        matid = base64.urlsafe_b64encode(raw_guid).decode().rstrip('=')
+        parent1, stock1 = '1' * 32, '2' * 32
+        parent2, stock2 = '3' * 32, '4' * 32
+        def stock_row(parent, stock):
+            return {'GUID_PARENT_HEX': parent, 'GUID_STOCK_HEX': stock,
+                    'MATID_HEX': raw_guid.hex().upper(), 'LGNUM': 'WH01', 'CHARG': '0000166037',
+                    'CAT': 'B', 'QUAN': 5, 'UNIT': 'ST'}
+        with patch('mes_mcp.connectors.sap_oracle._sap_rows', side_effect=[
+            [{'LGNUM': 'WH01'}],
+            [{'MATID': matid}],
+            [stock_row(parent1, stock1), stock_row(parent2, stock2)],
+        ]) as rows:
+            result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', limit=1)
+        self.assertEqual(result['status'], 'VERIFIED_ROWS')
+        self.assertEqual(result['rows_returned'], 1)
+        self.assertTrue(result['page_may_be_incomplete'])
+        self.assertEqual(result['next_cursor'], parent1 + stock1)
+        self.assertIn('RAWTOHEX(a.MATID)', rows.call_args.args[0])
+        self.assertIn('ORDER BY a.GUID_PARENT, a.GUID_STOCK', rows.call_args.args[0])
+
     def test_health_uses_exact_dual_query(self):
         with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{"PING": 1}]) as rows:
             result = sap_link_health()
@@ -126,6 +208,9 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("ACDOCA", SAP_OBJECTS)
         self.assertIn("PLAF", SAP_OBJECTS)
         self.assertIn("QPCT", SAP_OBJECTS)
+        # Expanded QM/status discovery candidates; live DDIC existence remains unverified.
+        for name in ("QBFA", "QAPL", "QAUF", "QMEL", "QMMA", "QPLM", "QPRU"):
+            self.assertIn(name, SAP_OBJECTS)
         self.assertIn("MDKP", SAP_OBJECTS)
         # Project SAP references include plant and MRP customizing tables.
         self.assertIn("T001W", SAP_OBJECTS)
@@ -158,6 +243,8 @@ class SapMcpAllowlistTests(unittest.TestCase):
             _validate_sap_source(business_sql, {"mandt": "500"}, set(SAP_OBJECTS)),
             business_sql,
         )
+        with self.assertRaisesRegex(ValueError, "Missing bind values.*MANDT"):
+            _validate_sap_source(business_sql, {}, set(SAP_OBJECTS))
 
     def test_catalog_metadata_uses_select_star_and_bounded_pagination(self):
         from mes_mcp.connectors.sap_oracle import object_columns
@@ -370,12 +457,14 @@ class SapRowsHelperTests(unittest.TestCase):
             self.assertEqual(_sap_rows("SELECT 1 FROM DUAL@S4", limit=1), [])
 
     def test_unverified_result_raises_and_is_not_converted_to_empty(self):
-        with patch(
-            "mes_mcp.connectors.oracle_mes.read_only_query",
-            return_value={"rows": [], "result_status": "UNVERIFIED", "error": "DPY-4011 timeout"},
+        with (
+            patch(
+                "mes_mcp.connectors.oracle_mes.read_only_query",
+                return_value={"rows": [], "result_status": "UNVERIFIED", "error": "DPY-4011 timeout"},
+            ),
+            self.assertRaisesRegex(RuntimeError, "DPY-4011"),
         ):
-            with self.assertRaisesRegex(RuntimeError, "DPY-4011"):
-                _sap_rows("SELECT 1 FROM DUAL@S4", limit=1)
+            _sap_rows("SELECT 1 FROM DUAL@S4", limit=1)
 
     def test_validates_limit_bounds_before_query(self):
         with patch("mes_mcp.connectors.oracle_mes.read_only_query") as query:
@@ -665,6 +754,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_root_select_is_forwarded_to_unified_read_only_query(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
@@ -699,8 +789,9 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.data["pagination_mode"], "caller_managed_keyset")
         self.assertIn("does not infer cursor columns", response.data["keyset_pagination_guidance"])
 
-    async def test_sap_s4_timeout_policy_accepts_60_minutes_and_rejects_over_cap(self):
+    async def test_sap_s4_timeout_policy_accepts_30_minutes_and_rejects_over_cap(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sap_sql = (
@@ -732,31 +823,19 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("5000", response.data["error"])
         query.assert_not_called()
 
-        with patch("mes_mcp.tools.sap.read_only_query", return_value={
-            "rows": [{"MATNR": "000000000001234567"}], "count": 1, "result_status": "VERIFIED",
-        }) as query:
-            async with Client(create_server(self._settings())) as client:
-                response = await client.call_tool(
-                    "oracle_mes_read_only_query",
-                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_000},
-                )
-        self.assertFalse(response.is_error)
-        query.assert_called_once_with(
-            sql=sap_sql, binds={"mandt": "500"}, limit=10, timeout_ms=3_600_000
-        )
-
         with patch("mes_mcp.tools.sap.read_only_query") as query:
             async with Client(create_server(self._settings())) as client:
                 response = await client.call_tool(
                     "oracle_mes_read_only_query",
-                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 3_600_001},
+                    {"sql": sap_sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001},
                 )
         self.assertEqual(response.data["status"], "REJECTED")
-        self.assertIn("3600000", response.data["error"])
+        self.assertIn("1800000", response.data["error"])
         query.assert_not_called()
 
     async def test_non_sap_query_keeps_60_minute_cap_and_default(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT ORDER_NO FROM TRACE.V_PRODUCTION_PLAN WHERE ORDER_NO=:order_no ORDER BY ORDER_NO"
@@ -798,6 +877,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_page_limit_is_bounded_and_where_keyword_must_be_real(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         server = create_server(self._settings())
@@ -844,6 +924,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_short_page_exhaustion_does_not_certify_scope_complete(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
@@ -870,6 +951,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_count_does_not_claim_page_exhaustion(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
@@ -895,6 +977,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_query_error_never_claims_page_exhaustion(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
@@ -923,6 +1006,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unified_query_accepts_allowlisted_local_mes_and_scoped_metadata(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         cases = (
@@ -956,6 +1040,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unified_query_rejects_unscoped_local_metadata(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         sql = "SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS WHERE OWNER=:owner ORDER BY TABLE_NAME"
@@ -970,6 +1055,7 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_unsafe_sql_and_unapproved_source_never_reach_connector(self):
         from fastmcp import Client
+
         from mes_mcp.app import create_server
 
         cases = (

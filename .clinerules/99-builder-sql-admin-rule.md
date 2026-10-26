@@ -7,7 +7,14 @@
 
 ## The Rule
 
-> **The configured SAP/MES database account is read-only; rely on its database-enforced privileges as the primary protection against production writes. MES MCP is preferred but not mandatory, and separate per-query user approval is not required solely to duplicate the account's read-only permission boundary. Follow the supplied SAP S/4HANA MRP SQL reference for production reads against `SAPSR3.<OBJECT>@S4`. Preserve the Material Readiness evidence exclusions and the IFS-named-object exclusion. Metadata failure is `UNVERIFIED`, not proof of object absence.**
+> **The configured SAP/MES database account is read-only; rely on its database-enforced privileges as the primary protection against production writes. MES MCP is the required path for live MES/SAP reads unless the user explicitly authorizes a different path. Separate per-query approval is not required when covered by the user's standing Material Readiness read-only authorization. Follow the supplied SAP S/4HANA MRP SQL reference for scoped `SAPSR3.<OBJECT>@S4` reads. Preserve Material Readiness evidence exclusions and the IFS-named-object exclusion. Metadata failure is `UNVERIFIED`, not proof of object absence.**
+
+### Existing Tool Recovery and Explicitly Authorized Tool Work
+
+- Diagnose and recover the existing approved tool path first using bounded diagnostics, logs, schemas, execution results, and implementation inspection.
+- If the user explicitly authorizes creating or changing MES MCP tools, that authorization permits the smallest scoped tool/registration/schema/test changes needed for the requested workflow. Do not treat this repository rule as a prohibition against such explicitly authorized work.
+- Preserve production-read-only behavior, source allowlists, bind validation, bounded/paginated queries, timeout and result-status handling, and all unrelated dirty worktree changes.
+- Do not deploy or restart a service, change production configuration/secrets, or write production data unless separately authorized. An OpenAI/host safety denial is distinct from a project rule and must not be bypassed through alternate transports or direct database clients.
 
 ## Scope
 
@@ -60,6 +67,15 @@ When correlating MES shop orders with SAP production orders, or comparing Handli
 - Oracle treats an empty string as `NULL`; an all-zero identifier such as `'0000'` therefore normalizes to `NULL`. Handle nulls explicitly where needed and do not let null/empty identifiers match accidentally.
 - Avoid wrapping indexed columns in functions on large production tables when a verified, equivalent predicate on the input/bind value is sufficient. Confirm semantics first; never trade correctness for index usage.
 - For SO/`ORDER_NO` and SAP `AUFNR`, same-order identity is an explicit Admin Rule; normalization handles only their formatting difference. For HU identifiers, normalization alone does not establish genealogy or ownership. Do not use OEE-sourced `RELEASE_NO`/`SEQUENCE_NO`.
+
+### Material Readiness Evidence Completeness — No Silent Truncation (2026-10-25)
+
+- Do not treat a caller-supplied `limit`, page size, first page, timeout, or row cap as the complete evidence scope. Never stop merely because `len(rows) >= limit`; that is a possible truncation signal, not a business conclusion.
+- Read the full defined scope through deterministic keyset pagination, with stable ordering, unique cursor keys, progress checks, and explicit completion metadata. Continue until the source reports an exhausted page or a documented scope boundary is reached.
+- If a legacy source helper has a hard maximum and no pagination, do not claim the scope is complete. Add/reuse pagination or return `UNVERIFIED_*` with the exact cap, cursor, and remaining work. Do not silently raise a cap and call it exhaustive.
+- Keep bounded page sizes, query timeouts, bind variables, read-only enforcement, and query budgets as resource protections. Remove arbitrary evidence truncation, not operational safeguards. Avoid unbounded full-table reads; scope by verified business keys/date range and stream or checkpoint results.
+- Apply this rule to every agent, task runner, code path, report, and knowledge document used for Material Readiness. Validate source status, pagination completeness, and truncation flags before using rows in cross-order demand/supply rules.
+- Tests must cover exact-page-size results, multiple pages, duplicate/non-advancing cursors, source errors between pages, and incomplete metadata. A timeout, empty partial result, or query error is not proof of no demand/supply.
 
 ### Testing Requirements
 -### Knowledge Sync Requirements (Admin Rule)
@@ -129,3 +145,27 @@ RAG must always be synchronized with embedded vector memory in Cline. See `00-co
 - Non-SAP/MES queries and DUAL@S4 connectivity probes remain capped at 60,000 ms. The extended ceiling is source-specific, not a global timeout increase.
 - Every query must retain narrow predicates, binds, deterministic ordering/keyset pagination when scanning a scope, and a bounded page/result size. A longer timeout never authorizes an unbounded query.
 - Oracle call_timeout, the result-cache single-flight wait, and authenticated MCP transport must allow the selected timeout plus a small cleanup margin. Timeout remains part of the result-cache key.
+
+
+### Long-running SAP/MES query and SAP research policy (2026-10-25)
+
+- Explicitly authorized long SAP/S/4 reads may use up to 3,600 seconds end-to-end. Align Oracle call, cache/single-flight, MCP transport, orchestration and watcher deadlines; verify each layer. A 3,600-second tool argument does not prove every layer supports it.
+- Distinguish MCP initialization/transport stalls from Oracle execution timeouts. Observe the existing request; do not launch duplicates or infer results from silence.
+- No hard total-row cap for an approved scope. Use bounded pages, deterministic keyset pagination, checkpoints and explicit exhaustion. Page size is not total scope. Cursor operators must match each ORDER BY direction.
+- Verify schema, keys, grain and join relationships before splitting. Prefer disjoint material/plant/date/order/document slices. Do not limit a joined input before the join if that can omit matches; preserve reversal/cancellation and QM links across pages.
+- SAP research prioritizes official SAP Help Portal sources, with URL, title, version/scope and research date recorded. Distinguish general SAP HANA/CDS guidance from features verified in the S/4 + Oracle DB-link deployment.
+- Read-only monitoring only. Do not clear plan caches, change workload settings, restart services, alter production configuration/secrets, deploy, or write production data. Production reads use the approved unified MES MCP oracle_mes_read_only_query path and exact authorized SQL/binds.
+- Empty/error/timeout/partial output is not proof of no supply or SHORTAGE. Material Readiness remains UNVERIFIED until all evidence gates reconcile.
+
+## Query-Test Evidence Gate — No False-Confidence Mocks (User Admin Rule — 2026-10-25)
+
+This rule applies to every agent, sub-agent, task runner, SQL builder, connector, and test author working on MES MCP or Material Readiness.
+
+1. **Prove the real query before mocking its result.** Before writing a mock-based test for a database query, establish that the actual SQL is correct using authoritative schema/column/type metadata and, where required, a permitted execution against the intended database/runtime. A mock returning hand-crafted rows, a string assertion, successful compilation, or an offline SQLite translation does not prove Oracle SQL correctness.
+2. **If query correctness is unverified, do not add a mock test that implies the query is correct.** Record the exact unverified points and evidence needed. Do not invent column names, join keys, data types, or business semantics. Continue only with useful tests of independently verifiable non-query behavior, or stop and report the blocker.
+3. **After the real SQL is verified, use mocks narrowly.** Mocks may test secondary control flow such as bind propagation, timeout/error handling, retry policy, page iteration, and result-status propagation. They must not replace the evidence that established SQL correctness.
+4. **Tests must be independent and behavior-focused.** Prefer the smallest test that can detect a real regression. Use independent fixtures or an approved query/runtime where practical; assert meaningful results, completeness, ordering, uniqueness, and failure behavior rather than merely asserting SQL text or echoing the implementation's own expected output.
+5. **Use mutation or counterexample checks where they add value.** Demonstrate that a plausible defect makes the test fail. Do not create elaborate test scaffolding, duplicate assertions, or tests with no clear protected behavior.
+6. **State the proof boundary precisely.** SQLite or another substitute backend can validate only the SQL subset and semantics it actually shares; it does not establish Oracle-specific syntax, schema validity, DB-link behavior, or production data correctness. Unit tests, mock tests, offline integration tests, and live-query evidence must be labelled separately.
+7. **Preserve production safety.** Live verification must remain within explicit user authorization and read-only access rules. The standing Material Readiness authorization covers bounded MR queries in its stated scope; do not require separate per-query approval for those queries. Never run outside-scope or unauthorized queries merely to satisfy a test, and never change production data/configuration to make a test pass.
+8. **Review requirement.** Before marking query-related work complete, inspect the actual diff and report: (a) how SQL correctness was established, or why it remains unverified; (b) what behavior each test protects; and (c) what the tests do not prove. Do not claim correctness beyond captured evidence.

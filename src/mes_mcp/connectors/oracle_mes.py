@@ -14,7 +14,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from ..query_timeout import max_query_timeout_ms
+from ..query_timeout import validate_query_timeout_ms
 
 from mes_mcp.connectors.result_cache import _get_cache
 from mes_mcp.guardrails import label_result_status, validate_read_only_sql
@@ -27,7 +27,7 @@ _ALLOWED_TABLES = {
         "MATERIAL_TRANSFER", "MATERIAL_TRANSFER_BB", "SHOP_ORDER_HISTORY",
         "LINKED_ORDER_NO", "LINK_ORDER_PCB", "LINK_BARCODE_HOUSING",
         "LINK_BARCODE_PANEL", "MES_INTERNAL_UID", "GSID_SERIAL_ID", "HUID_SERIAL",
-        "MV_PP_ORDER", "V_PRODUCTION_PLAN", "ROUTING", "ROUTING_STATION",
+        "MV_PP_ORDER", "MASTER_PRODUCTION_SCHEDULE", "V_PRODUCTION_PLAN", "ROUTING", "ROUTING_STATION",
         "SI_STATION", "STATION", "DATA_REWORK",
     },
     "LINECONTROL": {
@@ -173,19 +173,40 @@ def _json_value(value: Any) -> Any:
     return value
 
 
+def _is_unusable_connection_error(exc: BaseException) -> bool:
+    """Identify driver errors that mean a pooled connection is no longer usable."""
+    full_code = getattr(exc, "full_code", None)
+    if full_code in {"DPY-1001", "DPY-4011"}:
+        return True
+    message = str(exc)
+    return any(code in message for code in ("DPY-1001", "DPY-4011"))
+
+
 def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeout_ms: int = 30_000) -> list[dict[str, Any]]:
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
-    with get_pool().acquire() as conn:
-        conn.call_timeout = timeout_ms
-        with conn.cursor() as cur:
-            cur.arraysize = min(limit, 200)
-            cur.execute(sql, binds or {})
-            names = [d[0] for d in cur.description or []]
-            return [
-                {key: _json_value(value) for key, value in zip(names, row)}
-                for row in cur.fetchmany(limit)
-            ]
+    pool = get_pool()
+    with pool.acquire() as conn:
+        try:
+            conn.call_timeout = timeout_ms
+            with conn.cursor() as cur:
+                cur.arraysize = min(limit, 200)
+                cur.execute(sql, binds or {})
+                names = [d[0] for d in cur.description or []]
+                return [
+                    {key: _json_value(value) for key, value in zip(names, row)}
+                    for row in cur.fetchmany(limit)
+                ]
+        except Exception as exc:
+            if _is_unusable_connection_error(exc):
+                try:
+                    pool.drop(conn)
+                except Exception as drop_exc:
+                    logging.getLogger(__name__).warning(
+                        "Failed to discard unusable Oracle connection (%s)",
+                        type(drop_exc).__name__,
+                    )
+            raise
 
 def _schema(owner: str) -> str:
     value = owner.upper()
@@ -203,8 +224,7 @@ def _table(owner: str, table_name: str) -> str:
         from .sap_oracle import SAP_METADATA_OBJECTS
         if table not in SAP_METADATA_OBJECTS:
             raise ValueError("SAPSR3 object is not in the approved metadata-discovery set")
-    elif table not in _ALLOWED_TABLES[schema]:
-        raise ValueError(f"{schema} object is not allowlisted")
+    # Admin rule: any valid local TRACE/LINECONTROL identifier is permitted.
     return table
 
 
@@ -2495,19 +2515,18 @@ def read_only_query(
     # Normalize one optional SQL-client terminator before cache-keying/execution.
     if statement.endswith(";"):
         statement = statement[:-1].rstrip()
-    if isinstance(timeout_ms, bool) or not isinstance(timeout_ms, int):
+    try:
+        timeout_ms = validate_query_timeout_ms(statement, timeout_ms)
+    except ValueError as exc:
         return {
             "sql": statement, "count": 0, "rows": [], "limit": limit,
-            "timeout_ms": None, "read_only": True,
-            "error": "timeout_ms must be an integer",
-            "result_status": label_result_status(0, had_error=True),
-        }
-    timeout_ceiling = max_query_timeout_ms(statement)
-    if timeout_ms > timeout_ceiling:
-        return {
-            "sql": statement, "count": 0, "rows": [], "limit": limit,
-            "timeout_ms": timeout_ms, "read_only": True,
-            "error": f"timeout_ms exceeds the {timeout_ceiling} ms ceiling for this query source",
+            "timeout_ms": (
+                timeout_ms
+                if isinstance(timeout_ms, int) and not isinstance(timeout_ms, bool)
+                else None
+            ),
+            "read_only": True,
+            "error": str(exc),
             "result_status": label_result_status(0, had_error=True),
         }
 

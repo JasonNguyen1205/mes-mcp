@@ -141,10 +141,10 @@ class TestDistinctKeysIndependent:
             with patch("mes_mcp.connectors.oracle_mes._rows", side_effect=track_rows):
                 from mes_mcp.connectors.oracle_mes import read_only_query
                 result_a = read_only_query(
-                    "SELECT :x", binds={"x": 1}, limit=5, timeout_ms=1000
+                    "SELECT :x", binds={"x": 1}, limit=5, timeout_ms=5000
                 )
                 result_b = read_only_query(
-                    "SELECT :y", binds={"y": 2}, limit=5, timeout_ms=1000
+                    "SELECT :y", binds={"y": 2}, limit=5, timeout_ms=5000
                 )
 
         assert result_a["rows"] == [{"sql": "SELECT :x"}]
@@ -178,7 +178,7 @@ class TestCacheFailureFailOpen:
             ):
                 from mes_mcp.connectors.oracle_mes import read_only_query
                 result = read_only_query(
-                    "SELECT :x", binds={"x": 1}, limit=5, timeout_ms=1000
+                    "SELECT :x", binds={"x": 1}, limit=5, timeout_ms=5000
                 )
 
         assert result["rows"] == [{"ok": True}], f"Unexpected result: {result}"
@@ -204,7 +204,7 @@ class TestTruncatedNotCached:
             ) as mock_rows:
                 from mes_mcp.connectors.oracle_mes import read_only_query
                 result = read_only_query(
-                    "SELECT 1", binds={}, limit=1, timeout_ms=1000
+                    "SELECT 1", binds={}, limit=1, timeout_ms=5000
                 )
 
         assert result["rows"] == [{"truncated": True}]
@@ -261,7 +261,7 @@ class TestFutureRegistrationOrder:
 
                         from mes_mcp.connectors.oracle_mes import read_only_query
                         r = read_only_query(
-                            "SELECT 1", binds={}, limit=5, timeout_ms=1000
+                            "SELECT 1", binds={}, limit=5, timeout_ms=5000
                         )
                         thread_results.append(r)
             except BaseException as exc:
@@ -302,7 +302,7 @@ class TestUnsupportedBindsBypass:
                 "SELECT :x",
                 binds={"x": decimal.Decimal("1.5")},
                 limit=5,
-                timeout_ms=1000,
+                timeout_ms=5000,
             )
 
         assert result["rows"] == [{"ok": True}]

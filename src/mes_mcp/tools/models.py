@@ -279,9 +279,23 @@ def _store_model_session(
 
 
 def _get_model_session(session_id: str) -> ModelSession:
-    session = _MODEL_SESSIONS.get(session_id)
+    requested = str(session_id or "").strip()
+    if requested.lower() == "current":
+        _MODEL_SESSIONS.update(_load_model_sessions())
+        active = [
+            session for session in _MODEL_SESSIONS.values()
+            if str(session.status).lower() == "active"
+        ]
+        session = max(active, key=lambda item: item.updated_at) if active else None
+    else:
+        session = _MODEL_SESSIONS.get(requested)
+        if session is None:
+            # Tool calls can be served by another worker/process that updated the
+            # persisted registry after this module was imported. Refresh once on miss.
+            _MODEL_SESSIONS.update(_load_model_sessions())
+            session = _MODEL_SESSIONS.get(requested)
     if session is None:
-        raise KeyError(f"Unknown session_id: {session_id}")
+        raise KeyError(f"Unknown or inactive session_id: {session_id}")
     return session
 
 
@@ -313,7 +327,7 @@ def _update_model_session(
         updated.local_call_count += 1
     if note:
         updated.notes.append(note)
-    _MODEL_SESSIONS[session_id] = updated
+    _MODEL_SESSIONS[updated.session_id] = updated
     _save_model_sessions()
     return updated
 

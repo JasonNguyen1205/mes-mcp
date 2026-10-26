@@ -41,6 +41,15 @@ APPROVED_SAP_MCP_TOOLS: frozenset[str] = frozenset({
 
 ALLOWED_SCHEMAS: frozenset[str] = frozenset(("TRACE", "LINECONTROL", "SAPSR3"))
 
+# SAP namespace tables require quoted Oracle identifiers and are explicitly
+# allowlisted; do not treat arbitrary slash-containing names as valid objects.
+SAP_NAMESPACED_OBJECTS: frozenset[str] = frozenset({
+    "/SCWM/AQUA",
+    "/SCWM/TMAPSTLOC",
+    "/SAPAPO/MATKEY",
+    "/SAPAPO/MATMAP",
+})
+
 ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     # TRACE standard
     "DATA_", "LINK_ORDER_PCB", "LINKED_ORDER_NO", "LINK_BARCODE_HOUSING",
@@ -124,8 +133,17 @@ def validate_read_only_sql(sql: str) -> str:
     # The generic read-only SQL tool is also reachable directly over MCP, so
     # enforce remote-link and SAP source policies here rather than relying only
     # on orchestration. The reference-document objects are metadata-only.
+    # Namespace objects must be quoted as Oracle identifiers; reject their
+    # unquoted form explicitly rather than letting the slash evade source checks.
+    if re.search(
+        r"\b(?:FROM|JOIN)\s+\"?SAPSR3\"?\s*\.\s*/[A-Z][A-Z0-9_$#]*/[A-Z][A-Z0-9_$#]*",
+        inspected,
+        flags=re.IGNORECASE,
+    ):
+        raise ValueError("SAP namespace identifiers must be double-quoted and allowlisted")
+
     remote_refs = re.findall(
-        r"\b(?:FROM|JOIN)\s+((?:\"?[A-Z][A-Z0-9_$#]*\"?\s*\.\s*)?\"?[A-Z][A-Z0-9_$#]*\"?)"
+        r"\b(?:FROM|JOIN)\s+((?:\"?[A-Z][A-Z0-9_$#]*\"?\s*\.\s*)?(?:\"/[A-Z][A-Z0-9_$#]*/[A-Z][A-Z0-9_$#]*\"|\"?[A-Z][A-Z0-9_$#]*\"?))"
         r"\s*@\s*\"?([A-Z][A-Z0-9_$#]*)\"?",
         inspected,
         flags=re.IGNORECASE,
@@ -136,22 +154,18 @@ def validate_read_only_sql(sql: str) -> str:
         source = raw_source.replace('"', "").replace(" ", "").upper()
         link = raw_link.upper()
         if link == "DWH_PROD":
-            # DWH_PROD is an explicitly approved supplementary research link.
-            # Keep it restricted to the known SAP reporting schema and metadata
-            # discovery; it is never authoritative over live SAPSR3@S4 evidence.
-            if source in {"DUAL", "DUMMY", *metadata_sources}:
+            # DWH_PROD access is restricted to the TRACE schema only.
+            # Dictionary probes must explicitly scope OWNER to TRACE; this link
+            # is supplementary and never authoritative over live SAPSR3@S4 data.
+            if source in {"DUAL", "DUMMY"}:
                 continue
-            if source.startswith("SAP."):
-                table_name = source.split(".", 1)[1]
-                approved_dwh_objects = {
-                    "MATERIAL", "MATERIAL_PLANT", "BATCH_STOCKS",
-                    "INVENTORY", "MATERIAL_ALLOCATION", "PURCHASE_ORDERS",
-                    "PURCHASE_ORDER_ITEMS", "PURCHASE_ORDER_SCHEDULES",
-                    "GOODS_RECEIPTS", "MATERIAL_DOCUMENTS",
-                }
-                if table_name in approved_dwh_objects:
+            if source in metadata_sources:
+                if re.search(r"\bOWNER\s*=\s*'TRACE'", statement, re.IGNORECASE):
                     continue
-            raise ValueError("DWH_PROD is restricted to approved SAP reporting objects and metadata probes")
+                raise ValueError("DWH_PROD metadata probes must be scoped to OWNER = 'TRACE'")
+            if source.startswith("TRACE."):
+                continue
+            raise ValueError("DWH_PROD is restricted to the TRACE schema only")
         if link != "S4":
             raise ValueError("Only the approved SAP database links @S4 and supplementary @DWH_PROD are allowed")
         if source in {"DUAL", "DUMMY", *metadata_sources}:
@@ -165,7 +179,10 @@ def validate_read_only_sql(sql: str) -> str:
                 if not re.search(r"\b(?:[A-Z][A-Z0-9_$#]*\.)?TABNAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
                     raise ValueError("SAP DDIC metadata queries require a bound TABNAME filter")
                 continue
-            if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+            if table_name.startswith("/"):
+                if table_name.upper() not in SAP_NAMESPACED_OBJECTS:
+                    raise ValueError("SAP namespace object is not in the explicit allowlist")
+            elif not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
                 raise ValueError("Invalid SAP object identifier")
             if "IFS" in table_name:
                 raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
@@ -176,6 +193,19 @@ def validate_read_only_sql(sql: str) -> str:
         raise ValueError(
             f"Remote source '{source}' is not approved; use SAPSR3.<allowlisted_object>@S4 or an approved metadata/probe source"
         )
+
+    # Quoted namespace identifiers are valid only when explicitly allowlisted
+    # and must always use @S4, including when written without a schema alias.
+    namespace_refs = re.findall(
+        r'\b(?:FROM|JOIN)\s+"?SAPSR3"?\s*\.\s*("/[A-Z0-9_$#]+/[A-Z0-9_$#]+")',
+        inspected,
+        flags=re.IGNORECASE,
+    )
+    for quoted_name in namespace_refs:
+        if quoted_name.strip('"').upper() not in SAP_NAMESPACED_OBJECTS:
+            raise ValueError("SAP namespace object is not in the explicit allowlist")
+        if not re.search(re.escape(quoted_name) + r'\s*@\s*"?S4"?\b', inspected, flags=re.IGNORECASE):
+            raise ValueError("SAPSR3 namespace queries require the approved @S4 database link")
 
     # Also reject SAPSR3 base objects without @S4; local Oracle access to that
     # schema is not the project's approved SAP route.
@@ -199,6 +229,7 @@ def validate_read_only_sql(sql: str) -> str:
 _ALLOWED_EXACT_TABLES: frozenset[str] = frozenset({
     "MV_MATERIAL_ISSUE",
     "MV_MATERIAL_ISSUE_SMT",
+    "MASTER_PRODUCTION_SCHEDULE",  # admin-approved MR schedule source; read-only query guardrails still apply
     "MV_PURCHASE_ORDERS",
     "SAP_SHOP_ORDERS",  # legacy projection; not required for SO/AUFNR identity (Admin Rule 2026-10-18)
     "COMPONENT_USED",  # genealogy/traceability only; blocked for MATERIAL_READINESS scope
@@ -227,7 +258,7 @@ def validate_table_reference(
     source (including SAPSR3.MARC@S4) is permitted provided it passes all other
     guardrail checks.
     """
-    normalized = str(table).strip().upper()
+    normalized = str(table).strip().upper().replace('"', "")
     if not normalized or any(ch.isspace() for ch in normalized) or ";" in normalized:
         raise ValueError("Table reference must be a single qualified identifier")
     if "IFS" in normalized:
@@ -264,7 +295,12 @@ def validate_table_reference(
     if len(parts) != 2:
         raise ValueError("Use a schema-qualified table name, e.g. TRACE.V_PRODUCTION_PLAN")
     schema, table_name = parts
-    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", schema) or not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+    valid_table_name = (
+        table_name in SAP_NAMESPACED_OBJECTS
+        if schema == "SAPSR3" and table_name.startswith("/")
+        else bool(re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name))
+    )
+    if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", schema) or not valid_table_name:
         raise ValueError("Invalid schema or table identifier")
     if schema not in ALLOWED_SCHEMAS:
         raise ValueError(f"Schema '{schema}' not allowed. Allowed: {sorted(ALLOWED_SCHEMAS)}")
@@ -272,7 +308,10 @@ def validate_table_reference(
     if schema == "SAPSR3":
         if link != "S4":
             raise ValueError("SAPSR3 access requires the approved @S4 database link")
-        if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
+        if table_name.startswith("/"):
+            if table_name not in SAP_NAMESPACED_OBJECTS:
+                raise ValueError("SAP namespace object is not in the explicit allowlist")
+        elif not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", table_name):
             raise ValueError("Invalid SAP object identifier")
         if "IFS" in table_name:
             raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
@@ -285,14 +324,12 @@ def validate_table_reference(
     if schema_evidence and _SCHEMA_SOURCE_RE.fullmatch(normalized):
         return
 
-    allowed = table_name in _ALLOWED_EXACT_TABLES or any(
-        table_name.startswith(prefix) for prefix in ALLOWED_TABLE_PREFIXES
-    )
-    if not allowed:
-        raise ValueError(
-            f"Table '{table}' not in local allowlist; expected one of the approved prefixes "
-            "or an exact-name exception."
-        )
+    # Admin rule: permit any syntactically valid TRACE/LINECONTROL object.
+    # Schema, identifier, read-only SQL, IFS and scope exclusions remain enforced.
+    if schema in {"TRACE", "LINECONTROL"}:
+        return
+    if schema_evidence and _SCHEMA_SOURCE_RE.fullmatch(normalized):
+        return
 
 
 def label_result_status(
@@ -425,6 +462,7 @@ def get_guardrail_report() -> dict[str, Any]:
         "forbidden_tools": sorted(FORBIDDEN_TOOL_NAMES),
         "allowed_schemas": sorted(ALLOWED_SCHEMAS),
         "allowed_table_prefixes": list(ALLOWED_TABLE_PREFIXES),
+        "local_object_policy": "all valid TRACE/LINECONTROL identifiers; read-only and scope guardrails remain enforced",
         "sap_access_policy": "oracle_mes_read_only_query only for live MES/SAP data; SAPSR3 sources require @S4; legacy sap_query wrappers are forbidden",
         "dml_ddl_blocked": True,
         "for_update_blocked": True,

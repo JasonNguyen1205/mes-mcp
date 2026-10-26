@@ -1,4 +1,5 @@
 """Offline tests for deterministic EKPO keyset pagination."""
+import sqlite3
 from unittest.mock import patch
 
 import pytest
@@ -14,37 +15,43 @@ BASE_SQL = (
 BASE_BINDS = {"mandt": "500", "plant": "6730", "material": "000000000000123456"}
 
 
-def test_full_page_advances_cursor_and_short_page_exhausts():
-    pages = [
-        [{"EBELN": "4500001003", "EBELP": "00020"}, {"EBELN": "4500001002", "EBELP": "00010"}],
-        [{"EBELN": "4500001002", "EBELP": "00020"}],  # Same EBELN as last row of page 1, higher EBELP (ascending)
+def test_pagination_returns_every_row_across_mixed_direction_cursor_boundary():
+    """Execute generated page SQL against independent data, not canned page mocks."""
+    all_rows = [
+        ("500", "6730", "000000000000123456", "4500001003", "00020"),
+        ("500", "6730", "000000000000123456", "4500001002", "00010"),
+        ("500", "6730", "000000000000123456", "4500001002", "00020"),
+        ("500", "6730", "000000000000123456", "4500001002", "00030"),
+        ("500", "6730", "000000000000123456", "4500001001", "00010"),
     ]
-    calls = []
+    expected = [
+        {"EBELN": row[3], "EBELP": row[4]}
+        for row in sorted(all_rows, key=lambda row: (-int(row[3]), int(row[4])))
+    ]
 
-    def query(sql, binds, limit=None, timeout_ms=None):
-        calls.append((sql, dict(binds), limit))
-        return pages.pop(0)
+    with sqlite3.connect(":memory:") as connection:
+        connection.row_factory = sqlite3.Row
+        connection.execute(
+            "CREATE TABLE EKPO (MANDT TEXT, WERKS TEXT, MATNR TEXT, EBELN TEXT, EBELP TEXT)"
+        )
+        connection.executemany("INSERT INTO EKPO VALUES (?, ?, ?, ?, ?)", all_rows)
 
-    with patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=query):
-        rows, complete = _keyset_paginate_ebpo_rows(BASE_SQL, BASE_BINDS, page_size=2)
+        def execute_page(sql, binds, limit=None, timeout_ms=None):
+            # Execute the actual generated predicate/order against independent rows.
+            sqlite_sql = sql.replace("SAPSR3.EKPO@S4", "EKPO")
+            cursor = connection.execute(sqlite_sql, binds)
+            return [dict(row) for row in cursor.fetchmany(limit)]
+
+        with patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=execute_page) as query:
+            rows, complete = _keyset_paginate_ebpo_rows(BASE_SQL, BASE_BINDS, page_size=2)
 
     assert complete is True
-    assert [(r["EBELN"], r["EBELP"]) for r in rows] == [
-        ("4500001003", "00020"), ("4500001002", "00010"), ("4500001002", "00020")
-    ]
-    assert len(calls) == 2
-    assert "MANDT=:mandt AND WERKS=:plant AND MATNR=:material" in calls[1][0]
-    cursor_predicate = "(EBELN < :cursor_ebeln OR (EBELN = :cursor_ebeln AND EBELP > :cursor_ebelp))"  # ASC second key uses >
-    assert cursor_predicate in calls[1][0]
-    assert calls[1][0].index(cursor_predicate) < calls[1][0].upper().index("ORDER BY")
-    assert calls[1][0].lstrip().upper().startswith("SELECT ")
-    assert "ORDER BY EBELN DESC, EBELP ASC" in calls[1][0]
-    assert not any(token in calls[1][0].upper() for token in ("INSERT ", "UPDATE ", "DELETE ", "MERGE "))
-    assert calls[1][1]["mandt"] == BASE_BINDS["mandt"]
-    assert calls[1][1]["plant"] == BASE_BINDS["plant"]
-    assert calls[1][1]["material"] == BASE_BINDS["material"]
-    assert calls[1][1]["cursor_ebeln"] == "4500001002"
-    assert calls[1][1]["cursor_ebelp"] == "00010"
+    assert rows == expected
+    assert len(rows) == len(all_rows)
+    assert len({(row["EBELN"], row["EBELP"]) for row in rows}) == len(all_rows)
+    assert query.call_count == 3
+    # Caller-provided filters must survive every page and caller binds must not mutate.
+    assert BASE_BINDS == {"mandt": "500", "plant": "6730", "material": "000000000000123456"}
 
 
 def test_empty_first_page_is_complete_zero_result():

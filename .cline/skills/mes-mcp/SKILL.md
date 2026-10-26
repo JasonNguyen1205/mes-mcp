@@ -49,3 +49,10 @@ For every material claim, include status, RAG file/section, live MCP source/scop
 
 ## MES/SAP boundary
 SAP is system of record for procurement and pre-release supply; MES owns shop-floor execution, staging, traceability and destination receipt. Admin Rule: MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences (typically leading zeroes); normalize for comparison and do not require a bridge mapping. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones: `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish. Keep material-number matching distinct from proof of order-component-to-PR/PO allocation. Demand, allocation, eligible stock, GR/reversals, QM release, UOM and need-date coverage remain separate evidence gates.
+
+## SAP API policy assessment skill
+
+- For questions about SAP API Policy alignment, Published API status, Documented Use, MCP/AI-agent access, custom wrappers, bulk extraction, or interface compliance, invoke `.cline/skills/sap-api-policy-evidence/SKILL.md` and follow its evidence model and report template.
+- Keep this policy assessment separate from Material Readiness and live business-data analysis. Prefer official SAP policy, Help Portal, API metadata, and customer-provided architecture evidence; do not query raw production business tables to establish API-policy status.
+- The policy skill is a technical evidence assessment only, not legal advice or a binding SAP compliance decision. Record missing high-authority sources and confidence explicitly.
+- This routing does not change the MES Anything execution boundary: live MES/SAP production data remains read-only through the unified MES MCP `oracle_mes_read_only_query` path. Never use an alternate client or wrapper to bypass that path.
