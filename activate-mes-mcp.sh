@@ -296,6 +296,10 @@ required = {
     "sap_material_readiness_order_discovery",
     "sap_quality_release_evidence",
     "oracle_mes_kanban_layout_evidence",
+    "oracle_mes_read_only_query",
+    "sap_query_job_start",
+    "sap_query_job_status",
+    "sap_query_job_result",
 }
 missing = sorted(required - names)
 for name in sorted(required & names):
@@ -303,10 +307,12 @@ for name in sorted(required & names):
 if missing:
     print("[FAIL] Missing expected tools:", ", ".join(missing))
     raise SystemExit(1)
-if "oracle_mes_read_only_query" in names:
-    print("[FAIL] Deprecated generic read-only query tool is publicly registered.")
+legacy = {"sap_query", "sap_query_metadata", "sap_query_allowed_objects"}
+unexpected = sorted(legacy & names)
+if unexpected:
+    print("[FAIL] Legacy SAP query wrappers must remain absent:", ", ".join(unexpected))
     raise SystemExit(1)
-print("[PASS] Required domain tools are registered; generic public query tool remains absent.")
+print("[PASS] Unified read-only query and bounded background query tools are registered; legacy SAP query wrappers remain absent.")
 PY
 
 section "13. Inspect service logs"

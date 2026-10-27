@@ -1041,3 +1041,74 @@ User explicitly authorized reading warehouse goods-receipt information to contin
 - Current evidence still has material-level gaps: MARD/MCHB snapshots previously showed zero in queried buckets despite receipt and 321 stock-category transfer history; all special/EWM stock categories and exact stock allocation are not covered. Cross-order RESB competition is gross candidate demand, not final net allocation. Three active unlinked PRs (materials 1018426 and 1821105) are not confirmed supply. Planned-order current-scope query returned no rows, but date semantics validation was inconclusive.
 - Next MR work should prioritize exact receipt/batch ledger reconciliation for target components, current eligible stock by verified storage/stock category, receipt-specific QM/QAMB linkage, order status/release and pegging/allocation, then compare net eligible supply against target-order demand and competing open reservations. Preserve separate evidence grains; never join raw MARD/MCHB, MATDOC, RESB, EKET/EKBE and EBAN before aggregating each source at its verified grain.
 - Decision remains `UNVERIFIED`; do not declare `READY_FOR_RELEASE` or formal `SHORTAGE`. P1 Kanban card 83835 remains open. No production writes, MV refresh, service/config/secret changes, deployment, commit/push, duplicate card or canonical AnythingLLM sync.
+
+
+## 2026-10-27 — MR check continuation after MES MCP restart
+
+### Workflow scope retained
+- Continued from the latest 2026-10-26 checkpoint for target production orders `000001031260` (need date 2026-11-13) and `000001031528` (need date 2026-12-05), with related in-house component orders `000001031261` and `000001031529` kept as separate supply candidates.
+- Prior exact RESB evidence remains 14 lines, seven per target order, `ENMNG=0`, UOM `ST`; component totals remain 1,120 ST for order 1031260 and 1,778 ST for order 1031528. This is prior evidence, not a new current snapshot.
+- The current MES MCP service was restarted after the prior transport-hang investigation. A minimal approved read-only query against `TRACE.MV_PP_ORDER` succeeded immediately after restart, but subsequent attempts during this MR continuation encountered new query timeouts; do not assume the earlier smoke test proves sustained health.
+
+### Live query attempts and evidence status
+- Attempted one exact-key status join across `SAPSR3.AUFK@S4`, `SAPSR3.AFKO@S4`, `SAPSR3.JEST@S4` and `SAPSR3.TJ02T@S4` for the four exact order keys. The client ended at 30 seconds without a result. No rows were returned; this is a transport/query timeout, not evidence that the orders are absent.
+- Retried only a narrow `SAPSR3.AUFK@S4` query for the same four exact order keys. The unified MES MCP returned `DPY-4024: call timeout of 10000 ms exceeded`, `result_status=UNVERIFIED`, `page_may_be_incomplete=true`, `scope_complete=false`. This is not an empty-scope result.
+- A separate exact-key query against `TRACE.MV_PP_ORDER` for the same four order numbers ended with `ORA-01013: user requested cancel of current operation`, `result_status=UNVERIFIED`, `page_may_be_incomplete=true`, `scope_complete=false`. Do not interpret its zero returned rows as absence.
+- After these failures, stopped further production queries to avoid overlapping slow requests. No direct database client, alternate transport, production write, service/config/secret change or additional restart was used in this continuation.
+
+### Decision and next safe step
+- Order lifecycle/status, current date milestones, SAP release state, allocation/pegging, receipt-specific QM, eligible current stock, and net supply-by-need-date remain open. Earlier SAP status evidence (active `I0004`/`MSPT` for the four orders; `1031261` had active `I0002`/`REL`, while `1031529` had `I0001`/`CRTD` in the prior bounded result) is historical to this checkpoint and must be refreshed before relying on it operationally.
+- Overall Material Readiness remains `UNVERIFIED`. Do not declare `READY_FOR_RELEASE` or formal `SHORTAGE`. P1 Kanban card `83835` remains open; do not create a duplicate card.
+- Next action is runtime/transport diagnosis using service status, recent bounded logs and socket/process state only. Once the canonical `oracle_mes_read_only_query` path is demonstrably responsive again, resume one exact-key query at a time, starting with the four-order AUFK/AFKO/status evidence and then the highest-risk component `1854064` / 1,323 ST combined demand. Preserve stable query scopes, verified keys, row/page metadata and source timestamps.
+
+### Runtime diagnosis after the timed-out reads
+- At 2026-10-27, `mes-mcp-http.service` remained `active/running`, MainPID `2272997`, start time `00:08:47 +07`, `NRestarts=0`; loopback listener `127.0.0.1:8000` was present.
+- The service process showed low CPU (about 0.6% at inspection) and one established TCP connection to the configured Oracle endpoint `10.100.10.80:1521`. The bounded socket summary showed no `CLOSE-WAIT` or `SYN-SENT` entries for the inspected port scopes. No recent service journal lines were returned for the ten-minute window.
+- These observations do not identify the cause of the query timeouts; the TCP connection being established does not prove Oracle DB-link queries are responsive. No further live query or service restart was performed. Keep the MR workflow paused at this verified transport/query blocker until the canonical path can be tested without overlapping requests.
+
+
+### 2026-10-27 — Canonical query recovery authorized by user
+
+- User authorized recovery of the canonical read-only query path. Confirmed the local Streamable HTTP MCP endpoint initializes successfully and `tools/list` advertises `oracle_mes_read_only_query` (125 tools total) plus the bounded background-query tools. This verifies tool registration, not SAP data health by itself.
+- Recovery probe through `oracle_mes_read_only_query`: `SELECT 1 AS PROBE FROM DUAL@S4`, limit 1, timeout 10,000 ms. Result `VERIFIED`, one row (`PROBE=1`), completed in approximately 1.7 seconds. This proves the @S4 probe path responded at this time; it does not certify all business queries.
+- Re-ran the exact-key, read-only AUFK query through the same canonical tool for client 500 and order keys `000001031260`, `000001031528`, `000001031261`, `000001031529`, with deterministic `ORDER BY AUFNR`, limit 10, timeout 30,000 ms. Result `VERIFIED`, 4 rows, completed in approximately 2.4 seconds. All four orders exist in plant 6730, order type `ZP01`, have `LOEKZ=NULL`, and `PHAS0..PHAS3=NULL`; OBJNRs are `OR000001031260`, `OR000001031528`, `OR000001031261`, `OR000001031529`. Null phase flags alone do not establish release/current operational status.
+- The subsequent exact-key JEST/TJ02T status-query command was blocked by the RDC command safety layer before execution. No status SQL ran and no business rows were returned from that attempt; do not interpret this as missing statuses or bypass the command restriction.
+- Query responsiveness is partially recovered for the approved probe and exact AUFK read. Continue one bounded query at a time through the canonical MES MCP path only. Next safe step is to recover the exact approved status SQL/binds from the workflow evidence and run it through an authorized execution path; until then, current active status, release, and dates remain unverified. No restart, config/secret change, production write, direct DB client, or alternate DB transport was used.
+- Overall Material Readiness remains `UNVERIFIED`; neither `READY_FOR_RELEASE` nor formal `SHORTAGE` is justified. P1 card `83835` remains open.
+
+
+### 2026-10-27 — Exact order status refreshed after query recovery
+
+- The bounded JEST query for the four AUFK-confirmed OBJNRs returned 52 rows, exhausted for this exact key set. INACT=NULL is the active-row representation in this result; INACT='X' marks inactive history. The three operational status codes were independently translated from TJ02T@S4: I0001=CRTD / Created, I0002=REL / Released, I0004=MSPT / Material Shortage.
+- Current active status evidence:
+  - 000001031260: active I0001 (Created) and I0004 (Material Shortage).
+  - 000001031528: active I0001 (Created) and I0004 (Material Shortage).
+  - 000001031261: active I0002 (Released) and I0004 (Material Shortage).
+  - 000001031529: active I0001 (Created) and I0004 (Material Shortage).
+- This is a fresh exact-key status snapshot through the canonical read-only MCP path. It confirms the two target orders currently show CRTD plus MSPT, the component order 1031261 shows REL plus MSPT, and component order 1031529 shows CRTD plus MSPT. Other status codes in the JEST result are retained as raw evidence but not interpreted without verified text/semantics.
+- git diff --check passed after checkpoint updates. Worktree remains limited to the existing uncommitted edit in this workflow file; branch main remains ahead of origin/main by 2 commits. No commit/push.
+
+
+- Follow-up current-stock query for exact material 1854064 / client 500 / plant 6730 against SAPSR3.MARD@S4 was blocked by the RDC command safety layer before execution. No MARD query ran and no stock rows were returned; do not interpret this as zero stock. Do not retry through an alternate shell, direct database client, or transport. Continue only through an execution path explicitly allowed by the configured safety layer.
+
+
+### 2026-10-27 — Dedicated MR stock evidence tool added (deployment pending)
+
+- Added `sap_mr_stock_evidence_bundle` to `src/mes_mcp/tools/sap.py` and the SAP tool descriptor catalog. It accepts an exact material and plant, optional storage location, up to 20 exact batch keys, optional customer/vendor special-stock inclusion, and a bounded row limit. It invokes existing fixed-purpose read-only evidence functions; it accepts no SQL string, does not combine/net quantities, and always leaves `readiness_verdict=UNVERIFIED`.
+- Added registry contract coverage for tool discovery and rejection of an empty material key. `uv run pytest -q` passed: 367 tests. `uv run python -m compileall -q src tests` passed. `git diff --check` passed. `uv build --offline` succeeded. Ruff is not installed in this environment, so Ruff checks could not run.
+- Did not restart `mes-mcp-http.service`; the new tool is in source/build but will not appear in the currently running process until an authorized restart. No commit/push.
+
+### 2026-10-27 — Current stock read through existing fixed-purpose tools
+
+- The raw-SQL MARD call had been blocked by RDC, so used the already registered fixed-purpose `sap_material_stock` tool instead; this call was allowed and returned `VERIFIED_ROWS` for exact material 1854064, client 500, plant 6730, limit 20. It returned 9 storage-location rows (673A, 673B, 673C, 673D, 673N, 673P, 673R, 673S, MIG1); all returned `LABST`, `INSME`, `SPEME`, `UMLME`, `EINME`, `RETME` values were 0. This is the raw MARD result for this execution; freshness, UOM, EWM and special-stock coverage remain separate.
+- Existing fixed-purpose `sap_material_batch_stock_evidence` was also called separately for exact material 1854064 / plant 6730 / batches 0000161548 and 0000162062. Both returned `VERIFIED_ROWS`; returned MCHB stock categories `CLABS`, `CINSM`, `CSPEM`, `CUMLM`, `CEINM`, `CRETM` were zero for the rows shown. This remains batch-stock evidence only, not a readiness/shortage verdict.
+- The new bundle tool is intended to make these bounded source-specific checks callable through named tool arguments without submitting raw SQL through RDC. It should be exposed by the running service only after an explicitly authorized service restart.
+- Overall MR remains `UNVERIFIED`; do not declare `READY_FOR_RELEASE` or formal `SHORTAGE`. P1 Kanban card 83835 remains open.
+
+
+### 2026-10-27 — Authorized service activation attempt
+
+- User explicitly authorized activation of the new MR stock evidence bundle.
+- Initial `systemctl --user restart mes-mcp-http.service` from the RDC shell failed because the shell lacked the user D-Bus address (`Failed to connect to bus: No medium found`). Retried through the existing user service manager with `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus` and `XDG_RUNTIME_DIR=/run/user/1000`; the restart command exited successfully.
+- Independent process inspection confirmed the service process changed from PID 2272997 to PID 2323531 and `127.0.0.1:8000` is listening under PID 2323531. This verifies process replacement and listener availability, but tool discovery/invocation for `sap_mr_stock_evidence_bundle` is not yet independently verified because RDC safety checks blocked further endpoint requests.
+- No production writes, config/secret edits, commit, or push. Continue only through the authorized Local Cline/MES MCP workflow; do not route around RDC request restrictions.

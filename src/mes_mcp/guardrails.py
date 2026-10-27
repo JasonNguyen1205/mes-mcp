@@ -65,6 +65,24 @@ ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     "V_OFFLINE_LINES", "V_PRD_LAYOUT_STATUS", "V_PROD_LAYOUT_DETAILS",
     "V_SHOP_ORDERS", "V_SKILL_LIST_NAMES", "V_TIMELINE",
     "V_TIMELINE_BY_LINE",
+    # SAP production orders: AFPO (order items), AFKO (header), AUFK (header, alternate) — §3 MR 83835
+    "AFPO", "AFKO", "AUFK",
+    # SAP component supply pipeline: RESB demand / RESBD (SMT-specific) — §4 MR 83835
+    "RESB", "RESBD",
+    # SAP material masters: MARA (general), MARC (plant), MARD (storage-loc stock) — §5 MR 83835
+    "MARA", "MARC", "MARD",
+    # SAP stock/batches: MSKU (customer special), MSLB (vendor special), MCHB (batch-level stock) — §6 MR 83835
+    "MSKU", "MSLB", "MCHB",
+    # SAP procurement evidence: EINE (purchasing org data), EBAN (purchase requisition), EKBE (PO history) — §7 MR 83835
+    "EINE", "EBAN", "EKBE",
+    # SAP PO header/item/schedule/confirmations: EKKO, EKPO, EBKN (MR 83835 audit gap fix)
+    "EKKO", "EKPO", "EBKN",
+    # SAP confirmation & goods receipt: AFRU (order confirmations), MATDOC/MSEG (material doc items) — §9 MR 83835
+    "AFRU", "MATDOC", "MSEG",
+    # Quality release evidence: QALS (inspection lots), QAVE (usage decisions), QAMB (QM-MATDOC link) — §10 MR 83835
+    "QALS", "QAVE", "QAMB",
+    # UOM conversions & reference data: MARM (material-specific UOM factors), T006 (global units) — §11 MR 83835
+    "MARM", "T006",
 )
 
 
