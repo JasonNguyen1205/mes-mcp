@@ -83,6 +83,10 @@ ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     "QALS", "QAVE", "QAMB",
     # UOM conversions & reference data: MARM (material-specific UOM factors), T006 (global units) — §11 MR 83835
     "MARM", "T006",
+    # Movement-type and special-procurement customizing text used to reconcile MATDOC/MRP evidence.
+    "T156T", "T460A", "T460T",
+    # Client-to-logical-system resolution for exact EWM storage-location mappings.
+    "T000",
 )
 
 

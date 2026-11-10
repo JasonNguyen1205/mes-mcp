@@ -36,3 +36,13 @@ Establish verified source contracts for one bounded Material Readiness domain be
 
 ## Deliverables
 Produce a schema coverage matrix with object, verified fields, candidate keys, confirmed joins, source/grain, query scope, pagination evidence, observation timestamp, status and open questions. Distinguish VERIFIED_FOR_SCOPE from candidate/inferred relationships. Do not proceed to BOM/supply/readiness conclusions while critical schema gates remain unverified.
+
+
+## Catalogue-first SAP metadata discovery (2026-10-30)
+
+- Read `rag/sap/SAP_METADATA_CATALOGUE.md` and `rag/sap/SAP_METADATA_RELATIONSHIP_CATALOGUE.md` before designing SAP/MR joins. Pin catalogue version 1.0.0 and retain the `WORKBOOK_SOURCE_ONLY` evidence label until approved metadata evidence upgrades it.
+- Treat workbook key markers, check tables and reference fields as declarations/hypotheses, not proof of complete unique keys, foreign keys or business joins.
+- Verify deployed object/field metadata, full key, client handling and row grain through the approved metadata-only workflow. For MATDOC, prove the full row key and stable cursor; never paginate on MANDT or an incomplete document-key subset.
+- Candidate paths remain `CANDIDATE` until exact fields, grain, cardinality, nulls, duplicates, fan-out, coverage and scope are measured against indexed evidence. Record positive/negative examples and Learning Cycle state.
+- Keep metadata validation separate from business-data discovery. MR business rows must be read from ES only through the exact registered `sap_query_mined_data` schema; if the registered tool contract or index provenance is unavailable, stop that branch rather than switching to Oracle/SAP/direct ES clients.
+- Preserve deterministic pagination, complete grouped counts and the rule that missing/incomplete ES evidence is not proof of global absence.

@@ -1,0 +1,268 @@
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any
+
+import pytest
+
+from mes_mcp.mining.local_cline_dispatch import (
+    AuthenticatedLocalClineBridgeCaller,
+    AuthenticatedLocalClineToolCaller,
+    CLINE_TOOL_NAME,
+    TOOL_NAME,
+)
+from mes_mcp.pagination import PaginationContractError
+
+ARGS = {
+    "sql": "SELECT :probe FROM DUAL@S4",
+    "binds": {"probe": 1},
+    "limit": 1,
+    "timeout_ms": 5000,
+}
+RESULT = {
+    "rows": [{"PROBE": 1}],
+    "count": 1,
+    "result_status": "VERIFIED",
+    "page_limit": 1,
+    "page_may_be_incomplete": False,
+    "page_exhausted": True,
+}
+
+
+def _event(event_type: str, *, tool_name: str = CLINE_TOOL_NAME, call_id: str = "query-1", input_value: Any = None, output: Any = None) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "type": "agent_event",
+        "event": {
+            "type": event_type,
+            "contentType": "tool",
+            "toolName": tool_name,
+            "toolCallId": call_id,
+        },
+    }
+    if input_value is not None:
+        payload["event"]["input"] = input_value
+    if output is not None:
+        payload["event"]["output"] = output
+    return {"event_id": 1 if event_type == "content_start" else 2, "stream": "stdout", "message": json.dumps(payload)}
+
+
+def _valid_events(arguments: dict[str, Any] = ARGS, output: Any = None) -> list[dict[str, Any]]:
+    tool_output = output if output is not None else {
+        "isError": False,
+        "content": [{"type": "text", "text": json.dumps(RESULT)}],
+    }
+    return [
+        _event("content_start", input_value=arguments),
+        _event("content_end", output=tool_output),
+        {"event_id": 3, "stream": "stdout", "message": json.dumps({"type": "run_result", "finishReason": "stop"})},
+    ]
+
+
+class FakeLocalClineClient:
+    def __init__(self, *, status: str = "completed", events: list[dict[str, Any]] | None = None):
+        self.status = status
+        self.events = list(events or _valid_events())
+        self.create_args: dict[str, Any] | None = None
+        self.cancelled: list[str] = []
+        self.cursor_calls: list[int] = []
+
+    async def task_create(self, **kwargs):
+        self.create_args = kwargs
+        return {"task_id": "task-offline-1", "status": "queued"}
+
+    async def task_events_since(self, task_id, after_event_id=0, limit=100, wait_seconds=5):
+        self.cursor_calls.append(after_event_id)
+        events = [event for event in self.events if event["event_id"] > after_event_id]
+        next_id = max([after_event_id, *(event["event_id"] for event in events)])
+        return {
+            "task_id": task_id,
+            "status": self.status,
+            "events": events,
+            "next_event_id": next_id,
+            "has_more": False,
+        }
+
+    async def call(self, name, arguments=None):
+        if name == "task_cancel":
+            self.cancelled.append(arguments["task_id"])
+            return {"task_id": arguments["task_id"], "status": "cancelled"}
+        raise AssertionError(f"unexpected Local Cline control call: {name}")
+
+
+def _caller(client: FakeLocalClineClient, **kwargs):
+    return AuthenticatedLocalClineToolCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: client,
+        **kwargs,
+    )
+
+
+def test_authenticated_local_cline_returns_exact_structured_tool_result():
+    client = FakeLocalClineClient()
+    result = _caller(client)(TOOL_NAME, ARGS)
+    assert result == RESULT
+    assert client.create_args is not None
+    assert client.create_args["allowed_tools"] == [CLINE_TOOL_NAME, "attempt_completion"]
+    assert client.create_args["require_tool_use"] is True
+    assert client.cursor_calls == [0]
+
+
+def test_missing_token_fails_before_client_creation():
+    client = FakeLocalClineClient()
+    caller = AuthenticatedLocalClineToolCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: pytest.fail("client must not be created without token"),
+    )
+    with pytest.raises(PaginationContractError, match="CLINE_MCP_TOKEN"):
+        caller(TOOL_NAME, ARGS)
+    assert client.create_args is None
+
+
+def test_non_unified_tool_name_is_rejected():
+    with pytest.raises(PaginationContractError, match="only oracle_mes_read_only_query"):
+        _caller(FakeLocalClineClient())("sap_material_readiness_order_discovery", {})
+
+
+def test_changed_arguments_fail_closed():
+    changed = {**ARGS, "limit": 2}
+    client = FakeLocalClineClient(events=_valid_events(arguments=changed))
+    with pytest.raises(PaginationContractError, match="changed or omitted"):
+        _caller(client)(TOOL_NAME, ARGS)
+
+
+def test_duplicate_query_tool_calls_fail_closed():
+    events = _valid_events()
+    duplicate_start = _event("content_start", call_id="query-2", input_value=ARGS)
+    duplicate_end = _event("content_end", call_id="query-2", output={"isError": False, "content": [{"type": "text", "text": json.dumps(RESULT)}]})
+    events = [events[0], duplicate_start, events[1], duplicate_end, events[2]]
+    client = FakeLocalClineClient(events=events)
+    with pytest.raises(PaginationContractError, match="exactly one"):
+        _caller(client)(TOOL_NAME, ARGS)
+
+
+def test_failed_task_is_not_treated_as_empty_success():
+    client = FakeLocalClineClient(status="failed", events=[])
+    with pytest.raises(PaginationContractError, match="status=failed"):
+        _caller(client)(TOOL_NAME, ARGS)
+
+
+def test_invalid_or_truncated_tool_output_is_rejected():
+    client = FakeLocalClineClient(events=_valid_events(output={"isError": False, "content": [{"type": "text", "text": "{truncated"}]}))
+    with pytest.raises(PaginationContractError, match="valid structured JSON|JSON object|complete rows list"):
+        _caller(client)(TOOL_NAME, ARGS)
+
+
+def test_timeout_requests_task_cancellation():
+    class FastTimeoutCaller(AuthenticatedLocalClineToolCaller):
+        def _task_timeout_seconds(self, timeout_ms: int) -> float:
+            return 0.01
+
+    client = FakeLocalClineClient(status="running", events=[])
+    caller = FastTimeoutCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: client,
+    )
+    with pytest.raises(TimeoutError, match="deadline"):
+        caller(TOOL_NAME, ARGS)
+    assert client.cancelled == ["task-offline-1"]
+
+
+
+def test_authenticated_bridge_caller_uses_fixed_local_cline_tool_without_task_dispatch():
+    class FakeBridgeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def call(self, name, arguments=None):
+            self.calls.append((name, arguments))
+            return {
+                "schema_version": "1.0",
+                "result_type": "mes_read_only_query",
+                "source_tool": TOOL_NAME,
+                "result": RESULT,
+            }
+
+        async def task_create(self, **kwargs):
+            raise AssertionError("bridge caller must not dispatch an LLM task")
+
+    client = FakeBridgeClient()
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: client,
+    )
+
+    assert caller(TOOL_NAME, ARGS) == RESULT
+    assert client.calls == [("mes_read_only_query", ARGS)]
+
+
+def test_authenticated_bridge_caller_rejects_unexpected_bridge_result():
+    class FakeBridgeClient:
+        async def call(self, name, arguments=None):
+            return {
+                "result_type": "mes_read_only_query",
+                "source_tool": "sap_query",
+                "result": RESULT,
+            }
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FakeBridgeClient(),
+    )
+
+    with pytest.raises(PaginationContractError, match="did not identify"):
+        caller(TOOL_NAME, ARGS)
+
+
+def test_authenticated_bridge_caller_enforces_total_transport_deadline():
+    class HangingBridgeClient:
+        async def call(self, name, arguments=None):
+            await asyncio.Event().wait()
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: HangingBridgeClient(),
+    )
+
+    with pytest.raises(PaginationContractError, match="bounded transport deadline"):
+        caller(TOOL_NAME, ARGS)
+
+
+def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog):
+    class FailingBridgeClient:
+        async def call(self, name, arguments=None):
+            try:
+                raise OSError("simulated bridge transport reset")
+            except OSError as inner:
+                raise ExceptionGroup("bridge request failed", [inner])
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FailingBridgeClient(),
+    )
+
+    with caplog.at_level("ERROR", logger="mes_mcp.mining.local_cline_dispatch"):
+        with pytest.raises(PaginationContractError, match="ExceptionGroup"):
+            caller(TOOL_NAME, ARGS)
+
+    diagnostic = caplog.text
+    assert "Authenticated Local Cline read-only bridge call failed" in diagnostic
+    assert "ExceptionGroup: bridge request failed" in diagnostic
+    assert "OSError: simulated bridge transport reset" in diagnostic
+    assert "Traceback (most recent call last)" in diagnostic
+    assert "offline-test-token" not in diagnostic
+    assert ARGS["sql"] not in diagnostic

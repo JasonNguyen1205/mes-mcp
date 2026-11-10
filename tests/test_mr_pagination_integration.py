@@ -47,107 +47,27 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
             schema_evidence_id="schema-test-001",
         )
 
-    def test_local_mcp_caller_invokes_only_unified_tool(self):
-        response = mcp_page([], 2)
-
-        class FakeResponse:
-            is_error = False
-            content = []
-
-        class FakeClient:
-            def __init__(self, endpoint, **kwargs):
-                self.endpoint = endpoint
-                self.client_kwargs = kwargs
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_args):
-                return False
-
-            async def call_tool(self, name, arguments, **kwargs):
-                self.name = name
-                self.arguments = arguments
-                self.call_kwargs = kwargs
-                return FakeResponse()
-
-        caller = LocalUnifiedMcpToolCaller()
-        with patch("fastmcp.Client", side_effect=lambda endpoint, **kwargs: FakeClient(endpoint, **kwargs)) as client_factory:
-            result = caller("oracle_mes_read_only_query", {"sql": "SELECT 1 FROM DUAL@S4", "limit": 2, "timeout_ms": 5000})
-        self.assertIsInstance(result, FakeResponse)
-        client_factory.assert_called_once_with(
-            "http://127.0.0.1:8000/mcp", timeout=5.0, init_timeout=5.0
+    def test_local_cline_caller_requires_auth_and_rejects_other_tools(self):
+        caller = LocalUnifiedMcpToolCaller(
+            endpoint="http://10.100.10.156:8765/mcp", token="",
+            client_factory=lambda *_args, **_kwargs: self.fail("must not create a client without a token"),
         )
+        with self.assertRaisesRegex(PaginationContractError, "CLINE_MCP_TOKEN"):
+            caller("oracle_mes_read_only_query", {
+                "sql": "SELECT :probe FROM DUAL@S4", "binds": {"probe": 1}, "limit": 1, "timeout_ms": 5000,
+            })
         with self.assertRaisesRegex(PaginationContractError, "only oracle_mes_read_only_query"):
             caller("sap_query", {})
-        with self.assertRaisesRegex(PaginationContractError, "timeout_ms"):
-            caller("oracle_mes_read_only_query", {"timeout_ms": 1000})
-        with self.assertRaisesRegex(ValueError, "loopback"):
-            LocalUnifiedMcpToolCaller("http://example.com/mcp")
+        with self.assertRaisesRegex(ValueError, "private-network"):
+            LocalUnifiedMcpToolCaller("http://example.com/mcp", token="test-token")
 
-    def test_local_mcp_caller_allows_30_minute_sap_query_with_transport_margin(self):
-        class FakeResponse:
-            is_error = False
-            content = []
-
-        clients = []
-
-        class FakeClient:
-            def __init__(self, endpoint, **kwargs):
-                self.endpoint = endpoint
-                self.client_kwargs = kwargs
-                self.call_timeout = None
-                clients.append(self)
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_args):
-                return False
-
-            async def call_tool(self, name, arguments, *, timeout=None):
-                self.name = name
-                self.arguments = arguments
-                self.call_timeout = timeout
-                return FakeResponse()
-
-        caller = LocalUnifiedMcpToolCaller()
-        sql = "SELECT MATNR FROM SAPSR3.MATDOC@S4 WHERE MANDT=:mandt ORDER BY MATNR"
-        with patch("fastmcp.Client", side_effect=lambda endpoint, **kwargs: FakeClient(endpoint, **kwargs)) as factory:
-            response = caller("oracle_mes_read_only_query", {
-                "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_000,
-            })
-        self.assertIsInstance(response, FakeResponse)
-        factory.assert_called_once_with(
-            "http://127.0.0.1:8000/mcp", timeout=1830.0, init_timeout=30.0
-        )
-        self.assertEqual(clients[0].call_timeout, 1830.0)
-
-        with patch("fastmcp.Client") as factory:
-            with self.assertRaisesRegex(PaginationContractError, "1800000"):
-                caller("oracle_mes_read_only_query", {
-                    "sql": sql, "binds": {"mandt": "500"}, "limit": 10, "timeout_ms": 1_800_001,
-                })
-        factory.assert_not_called()
-
-    def test_local_mcp_caller_surfaces_transport_timeout(self):
-        class FakeClient:
-            def __init__(self, endpoint, **kwargs):
-                self.endpoint = endpoint
-
-            async def __aenter__(self):
-                return self
-
-            async def __aexit__(self, *_args):
-                return False
-
-            async def call_tool(self, name, arguments, *, timeout=None):
-                raise TimeoutError("simulated MCP transport timeout")
-
-        caller = LocalUnifiedMcpToolCaller()
-        with patch("fastmcp.Client", side_effect=lambda endpoint, **kwargs: FakeClient(endpoint, **kwargs)):
-            with self.assertRaisesRegex(TimeoutError, "client deadline"):
-                caller("oracle_mes_read_only_query", {"sql": "SELECT 1 FROM DUAL", "limit": 1, "timeout_ms": 5000})
+    def test_local_cline_caller_has_no_direct_fastmcp_fallback(self):
+        import inspect
+        from mes_mcp.mining.local_cline_dispatch import AuthenticatedLocalClineToolCaller
+        source = inspect.getsource(AuthenticatedLocalClineToolCaller)
+        self.assertNotIn("from fastmcp import Client", source)
+        self.assertIn("task_events_since", source)
+        self.assertIn("task_cancel", source)
 
     def test_production_plan_query_builder_uses_newest_first_mixed_keyset(self):
         first_sql, first_binds = build_production_plan_page_query(None, 25)
@@ -517,3 +437,36 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_durable_store_accepts_null_cursor_rows_only_on_terminal_scope(self):
+        with TemporaryDirectory() as tmp:
+            store = DurablePaginationStore(Path(tmp) / "checkpoint.sqlite3")
+            rows = [
+                {"ZAEHLER": 7, "VCODE": "A"},
+                {"ZAEHLER": None, "VCODE": "B"},
+                {"ZAEHLER": None, "VCODE": "C"},
+            ]
+            checkpoint = KeysetCheckpoint(
+                cursor_columns=("ZAEHLER",), scope_id=self.scope_id, after_values=(7,),
+                pages_completed=1, rows_seen=3, scope_complete=True,
+            )
+            store.commit_page(rows, checkpoint)
+            stored = store.read_rows(self.scope_id)
+            self.assertEqual(store.count_rows(self.scope_id), 3)
+            self.assertEqual(stored[0]["ZAEHLER"], 7)
+            self.assertEqual(sum(row["ZAEHLER"] is None for row in stored), 2)
+            self.assertEqual(store.load_checkpoint(self.scope_id), checkpoint)
+
+    def test_durable_store_rejects_null_cursor_rows_on_incomplete_scope(self):
+        with TemporaryDirectory() as tmp:
+            store = DurablePaginationStore(Path(tmp) / "checkpoint.sqlite3")
+            checkpoint = KeysetCheckpoint(
+                cursor_columns=("ZAEHLER",), scope_id=self.scope_id, after_values=(7,),
+                pages_completed=1, rows_seen=2, scope_complete=False,
+            )
+            with self.assertRaisesRegex(PaginationContractError, "incomplete scope"):
+                store.commit_page(
+                    [{"ZAEHLER": 7}, {"ZAEHLER": None}], checkpoint
+                )
+            self.assertEqual(store.count_rows(self.scope_id), 0)
+            self.assertIsNone(store.load_checkpoint(self.scope_id))

@@ -76,7 +76,7 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 
 ## Canonical Material Readiness learning summary (2026-10-22)
 
-- [MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md](MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md): canonical MR decision contract, SO/ORDER_NO ↔ AUFNR identity and confirmed MV_PP_ORDER date semantics, order-specific demand and supply gates, receipt/GR-reversal/QM/allocation/UOM/need-date requirements, query and pagination rules under the current Builder-SQL Admin Rule (no separate per-query approval solely to duplicate the read-only permission boundary), current source exclusions, and dated bounded assessments for SAP order 000001030275. See the 2026-10-23 workflow checkpoint for the latest captured evidence; conclusion remains BLOCKED / UNVERIFIED, not READY_FOR_RELEASE and not a formal SHORTAGE. Current Admin Rules override conflicting historical notes.
+- [MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md](MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md): canonical MR decision contract, SO/ORDER_NO ↔ AUFNR identity and confirmed MV_PP_ORDER date semantics, order-specific demand and supply gates, receipt/GR-reversal/QM/allocation/UOM/need-date requirements, query and pagination rules under the standing bounded Material Readiness read authorization, current source exclusions, and dated bounded assessments for SAP order 000001030275. See the 2026-10-23 workflow checkpoint for the latest captured evidence; conclusion remains BLOCKED / UNVERIFIED, not READY_FOR_RELEASE and not a formal SHORTAGE. Current Admin Rules override conflicting historical notes.
 
 
 - [MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md](MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md) — active checkpoint for bounded live evidence on order 000001030275, P1 receipt lifecycle, UOM/special-stock reconciliation, MR gate logic, and provisional SAP BOM table/API extraction architecture. BOM claims from the supplied document are not verified in this installation; latest MR remains BLOCKED / UNVERIFIED.
@@ -90,3 +90,20 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 - [MR_CHECK_WORKFLOW_2026-10-25.md](MR_CHECK_WORKFLOW_2026-10-25.md) — provisional user-review-only exception-stock listing rule; requires a live-data matrix across multiple Production Orders (including shared-material competition) before promotion to canonical logic.
 
 - `MR_CHECK_WORKFLOW_2026-10-25.md` — customer → product → production-order discovery correction, live query evidence and current blocker.
+
+
+## Cross-tool Material Readiness learning — 2026-10-28
+
+- [MR_CROSS_TOOL_LEARNINGS_2026-10-28.md](../mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28.md) — dated plant-6730 evidence for phantom assembly 20002517, its single-level BOM candidate, externally procured material 20002518, EWM/MATDOC 121-ST reconciliation, verified EWM identity/grain rules, tool contract changes, mining-vs-discovery separation, and unresolved MR gates. Current verdict remains UNVERIFIED.
+- [MR_CROSS_TOOL_LEARNINGS_2026-10-29.md](../mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-29.md) — SO 1029568 sourcing/planning, phantom-BOM vs RESB discrepancy for 1851960, bounded MATDOC empty scopes, 90-day durable mining windows, and unresolved ES scope-status persistence verification. Current verdict remains UNVERIFIED.
+
+
+## SAP metadata catalogue and ES discovery workflow — 2026-10-30
+
+- [SAP_METADATA_CATALOGUE.md](SAP_METADATA_CATALOGUE.md) — shared SAP metadata baseline, evidence layers L0–L4, 19-table inventory, key/grain policy and ownership boundaries. Source status is `WORKBOOK_SOURCE_ONLY`; live DDIC verification remains pending.
+- [SAP_METADATA_RELATIONSHIP_CATALOGUE.md](SAP_METADATA_RELATIONSHIP_CATALOGUE.md) — nine candidate SAP relationship paths, validation record contract and promotion criteria. None are verified by the candidate register.
+- [MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md](MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md) — catalogue-driven Material Readiness workflow; discovery reads Elasticsearch-indexed business evidence only through registered MES MCP `sap_query_mined_data`.
+- [SAP_METADATA_CATALOGUE_README_2026-10-30.md](SAP_METADATA_CATALOGUE_README_2026-10-30.md) — source baseline counts and limitations.
+- [MES_MCP_KNOWLEDGE_UPDATE_MANIFEST_2026-10-30.md](MES_MCP_KNOWLEDGE_UPDATE_MANIFEST_2026-10-30.md) — publication scope and pending verification work.
+
+The workbook baseline contains 2,865 field definitions across 19 tables. It does not establish deployed keys, join cardinality or business semantics. Use the explicit evidence labels; never promote a candidate join from matching field names alone.

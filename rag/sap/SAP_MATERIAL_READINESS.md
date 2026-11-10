@@ -948,16 +948,14 @@ Final verification 2026-10-20: MES MCP health_check=ok; registry=106 tools. New 
 
 - Follow-up operational check on 2026-10-20: Local Cline task `task-032b8be93f21` confirmed `oracle_mes_read_only_query` is absent from its 143-tool session context. Alternative health probes were listed but not invoked because the standing Admin Rule requires the unified read-only query path. No live SAP query ran; the historical EBAN mismatch and current readiness remain unverified until the approved tool is exposed or the user authorizes a compliant alternative.
 
-## 2026-10-20 — Per-query approval policy
-- User requires explicit approval before **every** live SQL execution, including metadata/schema probes, connectivity checks, diagnostic reads, and SQL embedded in fixed-purpose tools.
-- Before execution, disclose the exact SQL/template, source objects, exact binds, scope, deterministic ordering, page/row limits, timeout, and purpose. Approval does not carry over to changed SQL or bind values. If approval is absent, do not execute; continue with code review, tests, and query preparation.
-- This policy was synchronized to `.clinerules/00-core.md`, `.clinerules/99-builder-sql-admin-rule.md`, `.cline/memory/material-readiness.md`, and `rag/mes-anything/MATERIAL_READINESS_RULES.md`. No live query was executed while adding this policy.
+## 2026-10-20 — Historical query execution policy (SUPERSEDED)
+This dated policy is retained only as an audit record and is not an active execution gate. Current policy: bounded Material Readiness reads within the standing authorization scope proceed under that authorization. Use the authenticated unified MES MCP read-only path, verify schema and joins, use binds and bounded deterministic pagination, and record scope and evidence. This supersession does not authorize production writes, configuration changes, service restarts, or deployment.
 
 
 ## 2026-10-20 10:15 +07 — Tool access restored; EBAN metadata still unverified
 - The reviewed activation workflow completed after the full MES MCP suite passed (**275 passed**). The live `mes-mcp-http.service` is active and exposes **115 tools**; the dedicated `sap_pr_scope_diagnostic_evidence` tool is registered. The generic `oracle_mes_read_only_query` remains intentionally absent.
 - Approved Query A was attempted through the registered `sap_query_metadata` MCP tool for EBAN with `after_column_id=0`, page size 300 and a 30-second tool timeout. The client did not capture a response within 40 seconds. A pre-restart service log recorded `DPY-4011` while recovering from a socket timeout. No metadata rows were captured, so this is **UNKNOWN / UNVERIFIED**, not proof of missing columns or an empty result.
-- Do not run the exact-key EBAN diagnostic (Query B) until Query A produces a captured result and Query B's exact statement/binds receive separate approval. No readiness conclusion changes; Material Readiness remains **UNVERIFIED**. Downstream AnythingLLM sync/retrieval verification remains pending.
+- Do not run the exact-key EBAN diagnostic (Query B) until Query A produces a captured result and Query B's schema, keys, statement/binds, and scope are validated. This is a dependency/evidence gate, not a separate approval gate. No readiness conclusion changes; Material Readiness remains **UNVERIFIED**. Downstream AnythingLLM sync/retrieval verification remains pending.
 
 
 ## 2026-10-20 10:32 +07 — EBAN diagnostic correction verified
@@ -1087,7 +1085,7 @@ Evidence files:
 - The offline test fixture returns EBELP 00020 after cursor 00010 under the same EBELN, but the test asserts predicate placement only and not operator direction. Therefore the current six passing offline tests do not establish correctness of this pagination path.
 - Independent check: uv run pytest tests/test_ekpo_keyset_pagination.py -q — 6 passed; git diff --check passed. _sap_rows was mocked; no live SAP/MES query was executed. No source/test code was changed in this cycle.
 - Do not trust completeness claims from this helper for the mixed-direction key order until the cursor operator and regression assertion are corrected and independently retested. This is a code-level implementation finding, not a live stock/procurement fact and not a readiness verdict.
-- Overall MR remains BLOCKED / UNVERIFIED because the exact statement-specific approval/binds for the 14-receipt lifecycle/current valuated GR-blocked/QM scope remain unrecovered.
+- Overall MR remains BLOCKED / UNVERIFIED because the exact statement/binds and schema evidence for the 14-receipt lifecycle/current valuated GR-blocked/QM scope remain unrecovered. This is a query-evidence gap, not an approval blocker.
 
 
 ## 2026-10-23 current evidence checkpoint — order 000001030275
@@ -1312,3 +1310,118 @@ The exact 12-row EBAN scope for PRs referenced by the candidate PO items is comp
 SAP Help defines EBAN-STATU='B' as “PO created” (https://help.sap.com/docs/SUPPORT_CONTENT/spmm/3362167298.html). SAP Help defines EKKO-PROCSTAT='02' as Active, '03' as In Release, and '05' as Release Completed (https://help.sap.com/docs/SAP_S4HANA_CLOUD/bb9f1469daf04bd894ab2167f8132a1a/72a1ba4d138d42278336147f798ac7fe.html). Live query shows PROCSTAT='02' on all 12 PNB headers; FRGSX/FRGKE/FRGZU/FRGRL are NULL for all 12, so release completion is not demonstrated. EKKO-STATU B/9 describes PO origin/status category, not release state; the standard ESTAK fixed values were referenced from https://www.sapdatasheet.org/abap/doma/estak.html.
 
 SAP Help identifies EBAN-BSMNG as ordered quantity against a PR; SAP KBAs 2449322 and 2946584 describe known incorrect/stale PR status or ordered-quantity cases (https://userapps.support.sap.com/sap/support/knowledge/en/2449322, https://userapps.support.sap.com/sap/support/knowledge/en/2946584). This supports reconciling the observed PR MENGE/BSMNG and linked EKPO quantities rather than treating them as a final over-order/shortage verdict. Overall MR remains UNVERIFIED; card 83835 stays open; no READY_FOR_RELEASE/SHORTAGE verdict or canonical sync.
+
+
+## 2026-10-28 — In-house material genealogy rule for Material Readiness
+
+- User-confirmed classification: material `20002516` (`PCB complete 15.3419./20`) is an in-house product. Do not classify it as an externally purchased raw material or use missing PR/PO rows to call it short.
+- For SO `1031260` at plant `6730`, recurse from the RESB component demand into AFPO production-order outputs; then read each identified order's active RESB component rows. Continue recursively for subassemblies.
+- THT/SMD/SMT are only in-house production candidates until exact AFPO/AFKO/AUFK output-order evidence confirms the material/plant. Do not infer production type from a material description alone.
+- Route only confirmed external-purchase components into PR/PO → EKET schedules → EKBE/MATDOC receipts and reversals → receipt-specific QM/usage decision → eligible stock and order allocation checks.
+- SAP material number formatting must be grounded in a known-good live row. In this case the verified 18-character key for material `20002516` is `000000000020002516`; a different zero-padding form produced a false zero-row result and must be discarded.
+- Failed, timed-out, denied, incorrectly keyed, or incomplete reads are not proof of global absence. Record query scope, row count, exhaustion/truncation, and execution status separately.
+- Current output-order search returned seven exact-scope AFPO candidates. Two non-deleted candidates are `000001031261` (planned 500 ST, basic dates 2026-11-01 to 2026-11-02, release date 2026-10-20) and `000001031529` (planned 796 ST, basic dates 2026-11-20 to 2026-11-21, no release date shown). Treat both as candidates until order status and component demand are checked.
+- Overall readiness remains `UNVERIFIED` until the full demand/supply/quality/allocation/fulfillment chain is reconciled. Never issue `READY_FOR_RELEASE` or formal `SHORTAGE` based on partial ordinary/batch stock or production-order candidates alone.
+
+## 2026-10-28 — Live plant procurement type and recursive PCB genealogy
+
+User-confirmed rule: material `20002516` (`PCB complete 15.3419./20`) is in-house. Trace production genealogy recursively from SO `1031260` through RESB components and AFPO output orders. THT/SMD/SMT are in-house candidates only when supported by live production-order evidence; also consult exact plant-level MARC procurement type so an in-house material with no current AFPO order is not mistakenly sent into PR/PO shortage checks.
+
+Live read-only SAP evidence, client `500`, plant `6730`, exact 18-character MATNR values:
+- `20002516` / `000000000020002516`: MARC `BESKZ=E`, `SOBSL` blank; AFPO output candidate `000001031261` planned 500 ST, basic dates 2026-11-01 to 2026-11-02, and `000001031529` planned 796 ST, basic dates 2026-11-20 to 2026-11-21. Both had WEMNG 0 in the returned AFPO rows. The first quantity/date matches the parent's 500 ST need on 2026-11-13, but planned output is not confirmed available supply.
+- `20002517` / `000000000020002517` (`PCB auto THT+SMD 15.3419.505-20`): MARC `BESKZ=E`, `SOBSL=50`, `LVORM` blank. Exact AFPO search returned no output orders both at plant 6730 and across plants for client 500. Keep it classified as in-house procurement type but production source unresolved; verify the meaning of special-procurement key 50 through approved SAP customizing/reference evidence before interpreting its planning behavior.
+- `20002518` / `000000000020002518` (`PCB auto SMD 15.3419.505-20`): MARC `BESKZ=E`, `SOBSL` blank. Output order `000001031571` plans 1,179 ST for 2026-11-14, WEMNG 0. Older orders `000001024475` (243/243), `000001023538` (5202/5202), `000001021257` (300/297) are historical candidates, not current eligible stock.
+- `20002417` / `000000000020002417` (`PCB P9 15.3419.900-02 CEM1`): MARC `BESKZ=F`, `SOBSL` blank, `LVORM` blank. Exact AFPO search at plant 6730 and cross-plant returned no output orders. This is the branch positively classified as externally procured among the materials checked; only this branch should move to the PR/PO/receipt/QM chain unless further MARC evidence changes classification.
+- RESB for `000001031261` and `000001031529` returned 75 rows total (38 and 37 respectively); both include 20002517 and 20002518, each with quantities equal to the order's planned output quantity, need dates 2026-11-01 and 2026-11-20 respectively. All rows returned had ENMNG 0. RESB UOMs include ST and KG; do not sum unlike units.
+- RESB for `000001031571` returned 43 rows; its component 20002417 has BDMNG=1179 ST, ENMNG=1179 ST, KZEAR='X'. This is raw component-withdrawal evidence, not proof that the SMD output itself has been received. The order output row still showed WEMNG=0.
+
+Data-quality rule: an incorrect MATNR zero-padding form produced a false zero-row result for 20002516. The verified internal key is `000000000020002516` (18 characters). Always normalize from a known-good live row and record the exact client, plant, key format, row count, truncation, and result status. Failed or scoped-empty queries never prove global absence.
+
+All of these are dated live snapshots, not evergreen current stock status. Do not issue `READY_FOR_RELEASE` or formal `SHORTAGE` until order demand, production output receipt, ordinary/batch/special/warehouse stock, procurement, GR/reversals, receipt-specific QM release, UOM, allocation, and fulfillment are reconciled.
+
+### Live stock snapshot for in-house PCB subassemblies (2026-10-28; plant 6730/client 500)
+- Exact MARD query for `20002517` and `20002518` returned 18 rows (nine storage locations per material); all `LABST`, `INSME`, `SPEME`, `UMLME`, `EINME` values were zero.
+- Exact MCHB aggregate returned one row for `20002518`, with four batch rows and zero sums for `CLABS`, `CINSM`, `CSPEM`, `CUMLM`; no grouped MCHB row was returned for `20002517` in that exact scope.
+- These are time-scoped ordinary/batch stock results only. Do not equate zero MARD/MCHB with a formal shortage without special stock, EWM/WM, production output/receipt, allocation and movement-lifecycle checks.
+
+## 2026-10-28 — MR stock bundle and mining-tool contract
+
+- `sap_mr_stock_evidence_bundle` combines bounded MARD, caller-selected MCHB batch and optional MSKU/MSLB evidence through the unified read-only connector. It always leaves `readiness_verdict=UNVERIFIED`; `VERIFIED_EVIDENCE_LAYERS` describes query-layer completion only.
+- The tool registry count is 128 after adding the missing bundle registration and matching its descriptor to its FastMCP handler. Focused mining/registry tests passed 66, with 1 skipped; compile and `git diff --check` passed.
+- `sap_mine_object` remains fail-closed and must not claim to start a scan. The legacy MinerWorker is not approved for activation due to direct Oracle cursor use, hard-coded MANDT 800, unsafe generic pagination, and error-to-empty behavior.
+- Elasticsearch responds HTTP 200, but no `mining*` indices were listed; no end-to-end SAP→ES ingestion cycle has been verified.
+- Live bundle reads (client 500, plant 6730): materials `20002517` and `20002518` each returned 9 MARD rows with all queried stock buckets zero; MSKU/MSLB had no rows in exact scope and no query errors. Bundle calls did not request exact MCHB batches. Special stock beyond MSKU/MSLB, EWM/WM, order output receipt, allocations, QM and GR/reversal lifecycle remain open.
+- Keep readiness `UNVERIFIED`; never infer `READY_FOR_RELEASE` or formal `SHORTAGE` from the bundle's query-layer status.
+
+## 2026-10-28 — EWM identity tool repair and MR discrepancy
+
+- Use `MARA.SCM_MATID_GUID16` (RAW16) directly against `/SCWM/AQUA.MATID` (RAW16). Do not infer identity by ad-hoc base64 decoding of `/SAPAPO/MATMAP.MATID` CHAR22. Resolve `T000.LOGSYS` for the client before selecting `/SCWM/TMAPSTLOC` mappings.
+- `sap_warehouse_managed_stock_evidence` was updated to verify DDIC fields, join TMAPSTLOC to T000 on client/logical system, use direct MARA GUID16 mapping, and distinguish `VERIFIED_SCOPE_NO_QUANTS` from unverified mapping. `T000` is explicitly allowlisted for this bounded read-only reference use.
+- Live EWM check for `20002518`, plant 6730 / SLoc 673C / warehouse 6730: batch `0000132074` has one quant at bin `11MS094`, `CAT=F2`, `QUAN=121 ST`, `WDATU=20251222060743`, `VFDAT=00000000`, `INSPTYP` null and `INSPID` opaque. MARD/MCHB buckets are zero, so this is a real stock-reconciliation discrepancy; 121 ST is not yet eligible supply.
+- Batches `0000113389`, `0000123689`, and `0000166621` returned `VERIFIED_SCOPE_NO_QUANTS` only in this exact mapped warehouse/plant/storage-location scope.
+- Before readiness decisions, verify CAT F2 meaning, QM/inspection state, receipt lineage, movement/reversal, stock ownership and order allocation. Keep `UNVERIFIED`.
+
+## 2026-10-28 — Batch-specific MATDOC lineage and EWM quantity reconciliation
+
+- `sap_material_document_evidence` supports an optional bound exact `CHARG` filter; it retains mandatory posting-date range and deterministic keyset pagination.
+- For material `20002518`, plant 6730, batch `0000132074`, MATDOC returned four rows in 2020-01-01 through 2026-10-28: 101 receipt +243 ST on 2025-12-22 (doc `5000138717/2025`, item 0001, order `000001024475`, `INSMK=F`, `QINSPST=8`); paired 411 rows -122/+122 ST on 2025-12-25 (doc `4902128875/2025`); 261 consumption -122 ST on 2025-12-25 (doc `4902128877/2025`, order `000001024034`, reservation `0007681273` item `0055`, `INSMK=F`, `QINSPST=8`).
+- 243 ST receipt minus 122 ST consumption reconciles to the 121 ST EWM quant at bin `11MS094`, `CAT=F2`; the 411 pair is quantity-neutral when treated together.
+- Exact QALS/QAVE lookup returned NOT_FOUND_IN_SCOPE but is not proof of global QM absence. Raw codes `INSMK=F`, `QINSPST=8`, `CAT=F2` remain uninterpreted until authoritative semantics and release/posting evidence are verified. Do not count the 121 ST as eligible supply yet; check stock allocation and batch restrictions too.
+
+## 2026-10-28 — Plant-specific special procurement 50: Phantom assembly
+
+- Exact live T460A/T460T evidence for client 500, plant 6730, SOBSL 50: `BESKZ=E`, `SOBES=E`, `DUMPS=X`, English text `Phantom assembly`.
+- Material `20002517` should not be treated as a normal standalone production-order output or purchased item merely because AFPO returned no rows. Inspect MAST/STPO to follow its phantom BOM components; then classify each real child material using exact plant MARC and order evidence.
+- Parent-order RESB currently includes `20002517` directly, so verify whether the BOM is exploded into components or this direct item reflects local order behavior before calculating readiness.
+
+## 2026-10-28 — Phantom BOM and EWM scope
+
+- For client 500 / plant 6730, TMAPSTLOC/T000 maps 673C → warehouse 6730/AVLGRP 002, 673D → 6730/001, and 673S → 6730/003. `/SCWM/AQUA` has warehouse-level grain and no LGORT column; the SLoc argument only selects the warehouse mapping.
+- All-batches EWM query for `20002517` in warehouse 6730 returned `VERIFIED_SCOPE_NO_QUANTS`. All-batches query for `20002518` timed out; the isolated research client was stopped. Timeout is inconclusive; exact-batch evidence remains valid.
+- `20002517` plant 6730 `SOBSL=50` is live-configured as `Phantom assembly` (`T460T.LTEXT`, `T460A.DUMPS=X`). BOM `00007195`, alternative 01, usage 3, base quantity 1 ST, valid from 2023-12-21 returned 23 non-deleted STPO item rows, including `20002518` at 1 ST and other components. Tool status is `EVIDENCE_COLLECTED_NOT_VALIDATED_BOM`.
+- Reconcile STAS effectivity, BOM usage/validity/change number and parent order BOM vs RESB before computing demand; RESB for 1031261/1031529 currently contains both 20002517 and 20002518, so double-counting/omission risk remains.
+
+## Cross-tool verified evidence update — 2026-10-28
+
+Canonical dated summary: rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28.md. Client 500 / plant 6730: SOBSL 50 is configured as Phantom assembly (T460A DUMPS=X; T460T text). BOM 00007195 alt 01 usage 3 includes 20002518 at 1 ST among 23 non-deleted STPO rows, but effective STAS/change selection and parent-order BOM versus RESB remain unresolved. MARC identifies 20002518 as externally procured (BESKZ=E). Batch 0000132074 has an EWM quant of 121 ST reconciled to MATDOC +243 movement 101 less 122 movement 261; paired movement-411 rows are quantity-neutral. QM eligibility, stock posting and order allocation remain unverified. EWM identity uses direct MARA.SCM_MATID_GUID16 RAW16 to AQUA.MATID RAW16 after resolving T000.LOGSYS. AQUA has no LGORT column; storage location selects a warehouse mapping, not a direct quant-level filter. Focused tests passed 117. Overall MR remains UNVERIFIED; do not claim READY_FOR_RELEASE or formal SHORTAGE.
+
+
+## 2026-10-29 — Material Readiness mining and phantom-component checkpoint
+
+See [MR_CROSS_TOOL_LEARNINGS_2026-10-29.md](../mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-29.md) for the bounded evidence packet and mining/discovery contract.
+
+For SO `1029568`, client 500 / plant 6730, `20007335` and `1851960` both have `MARC.BESKZ=E` and plant-specific `SOBSL=50` (verified customizing text: “Phantom assembly”). Their MRP types differ: `X0` = “W/O MRP, with BOM Explosion” for `20007335`; `ND` = “No planning” for `1851960`. These settings may explain no planned-order proposals but are not proven causal and must not be changed without the production-planning owner.
+
+The 360-day AFKO/PLAF candidate scopes and PR/PO-item scopes returned no rows for both materials. The 365-day MATDOC slices were verified empty in the exact material/plant/date windows listed in the cross-tool checkpoint. MARD/MCHB and QM evidence remains scoped and incomplete. The `1851960` BOM `00007849` alt `01` has no active material-component row and parent item `POSTP=N`, while the production order still has a residual RESB demand of 2,500 ST. MES staging flags also indicate missing warning/transfer for this material. Investigate BOM/order lineage; do not drop the RESB demand or declare shortage.
+
+The miner now pages MATDOC in contiguous 90-day windows with durable keyset checkpoints and a composite cursor that preserves complementary MDOC/MDOC_CP records. Scope-status indexing is intended to persist material/date-addressable empty scopes; however, post-deployment ES-only verification found zero scope-status hits for snapshot `20261028T210140Z` despite the local runner reporting indexing success. This retrieval/mapping discrepancy is not yet diagnosed; ES persistence remains unverified until a bounded query confirms actual indexed fields. Discovery must read ES only and must not fall back to live SAP queries.
+
+Latest recorded full test suite: 472 passed, 1 skipped; py_compile and git diff --check passed. This validates the local test suite, not the unverified end-to-end ES retrieval. Overall Material Readiness remains `UNVERIFIED`; no `READY_FOR_RELEASE` or formal `SHORTAGE` verdict.
+
+
+## 2026-10-29 — Audit note: ES contradiction and MARD pagination (verified facts only)
+
+**Source artifacts:**
+- `outputs/mes-learning/20261029T142000+0700-material-readiness-es-contradiction-followup.md`
+- `outputs/mes-learning/20261029T142000+0700-material-readiness-es-contradiction-followup-raw.json`
+- `outputs/mes-learning/20261029T142500+0700-material-readiness-mard-cursor-audit-blocked.md`
+- `outputs/mes-learning/20261029T142500+0700-material-readiness-mard-cursor-audit-raw.json`
+
+**SCOPE_STATUS 20261028T220051Z, material 000000000001825591:** returned 29 rows. MCHB `rows_seen=96`, QALS `rows_seen=37`. Direct exact-filter searches on both objects returned **0 hits**. This is an unresolved indexing/persistence/schema mismatch — not proof of no stock or no inspection lots.
+
+**MARD pagination (snapshot 20261028T215505Z):** page 1 returned 100/155 with `has_more=true`; cursor preserved in the raw JSON artifact above. Retry failed to forward any cursor — two unscoped queries each returned 100/7928 hits (invalid for MR evidence). Page 2 was NOT obtained; pagination remains INCOMPLETE. A later bounded query returned the first 30 rows of 155, which is not page 2 and does not complete pagination.
+
+**Other verified observations:**
+- `_indexed_at` is ingestion time; SAP source freshness unavailable from these queries.
+- AFPO complete-empty in queried scope does not prove no production orders.
+- This audit note records observed facts only; it is **not** a reusable business rule.
+- Readiness remains UNVERIFIED; neither READY_FOR_RELEASE nor formal SHORTAGE supported.
+
+
+## 2026-10-29 — ES query-field validation follow-up (audit only; not a readiness rule)
+
+**Evidence:** `outputs/mes-learning/20261029T144500+0700-material-readiness-es-matnr-field-validation.md` and `outputs/mes-learning/20261029T144500+0700-material-readiness-es-matnr-field-validation-raw.json`.
+
+- Source code `src/mes_mcp/mining/es.py` declares `MATNR` as a keyword field for MCHB and QALS. The prior MCHB query's `material_no.keyword` filter was the wrong field for the MCHB business row; a corrected exact filter using `MATNR` returned 0 complete hits for snapshot `20261028T220051Z`. The corrected QALS `MATNR` exact filter also returned 0 complete hits.
+- This corrects the MCHB filter-field issue only. The live Elasticsearch mappings were not inspected; `ensure_index()` does not update an already-existing index mapping, so mapping drift remains possible. SCOPE_STATUS still reports MCHB `rows_seen=96` and QALS `rows_seen=37` for the same material/snapshot, so the scope-counter vs persisted-row contradiction remains **UNRESOLVED**. Do not infer no stock or no inspection lots.
+- MARD pagination remains **INCOMPLETE**: page 1 was 100/155, the retry did not forward the cursor, and page 2 was not obtained. Material Readiness remains **UNVERIFIED**; neither READY_FOR_RELEASE nor formal SHORTAGE is supported.

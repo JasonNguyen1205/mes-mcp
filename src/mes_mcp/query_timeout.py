@@ -1,9 +1,12 @@
 """Query timeout policy for SAP S/4 DB-link queries.
 
 SAP S/4 DB-link queries may need a longer explicit deadline because of remote
-connection latency. Local MES queries retain the 60-minute ceiling. SAP S/4
-DB-link queries are capped at 30 minutes, and DUAL@S4 connectivity probes are
-capped at 60 seconds to keep quick diagnostics bounded.
+connection latency. Local MES queries retain the 60-minute ceiling. DUAL@S4
+connectivity probes and SAP S/4 DB-link queries are capped at 3,960,000 ms
+(66 minutes) to keep extended diagnostics bounded.
+
+For explicitly authorized long-running SAP S/4 research: see Admin Rule on
+long-running SAP/MES query execution (up to 3,600 seconds end-to-end).
 """
 from __future__ import annotations
 
@@ -15,7 +18,7 @@ MIN_QUERY_TIMEOUT_MS = 5_000
 MAX_STANDARD_QUERY_TIMEOUT_MS = 3_600_000
 MAX_SAP_DB_LINK_TIMEOUT_MS = 1_800_000
 TRANSPORT_CLEANUP_MARGIN_SECONDS = 30
-DUAL_S4_CAP_MS = 60_000
+DUAL_S4_CAP_MS = 3_960_000
 
 # Accept unquoted and quoted Oracle database-link identifiers.
 _DUAL_S4_PATTERNS: list[re.Pattern[str]] = [
@@ -59,9 +62,9 @@ def is_sap_s4_db_link_query(sql: str) -> bool:
 def max_query_timeout_ms(sql: str) -> int:
     """Return the timeout ceiling for the query source domain.
 
-    DUAL@S4 probes are capped at 60 seconds. SAP S/4 DB-link queries may use up
-    to MAX_SAP_DB_LINK_TIMEOUT_MS (1,800,000 ms); all others default to the
-    standard ceiling (3,600,000 ms).
+    DUAL@S4 probes are capped at 3,960,000 ms (66 minutes). SAP S/4 DB-link
+    queries may use up to MAX_SAP_DB_LINK_TIMEOUT_MS (1,800,000 ms); all others
+    default to the standard ceiling (3,600,000 ms).
     """
     if is_dual_s4_query(sql):
         return DUAL_S4_CAP_MS

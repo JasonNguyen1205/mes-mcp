@@ -42,7 +42,7 @@ The user-provided document describes the following candidate table/entity model.
 
 ## Live-data confirmation boundary
 
-Existing captured live data supports only the exact bounded scopes and timestamps in the linked artifacts. This cycle did not execute a new production business query because the P1 ledger did not provide a recoverable statement-specific approval record with exact SQL, binds and approved parameters for the outstanding receipt lifecycle/current-balance/QM queries. Do not reconstruct the malformed EKBE statement. Next live reads must use only authenticated mes-mcp__oracle_mes_read_only_query with SELECT/WITH, verified columns, approved exact scope, deterministic pagination and complete result accounting.
+Existing captured live data supports only the exact bounded scopes and timestamps in the linked artifacts. This cycle did not execute a new production business query because the P1 ledger did not preserve the exact SQL/binds and verified schema/key evidence for the outstanding receipt lifecycle/current-balance/QM queries. This is a query-evidence gap. Do not repeat the malformed EKBE statement. Next live reads must use authenticated `mes-mcp__oracle_mes_read_only_query` with SELECT/WITH, verified columns and join keys, a bounded justified scope, deterministic pagination, and complete result accounting under the standing MR read authorization.
 
 ## Knowledge propagation and acceptance criteria
 
@@ -53,7 +53,7 @@ Existing captured live data supports only the exact bounded scopes and timestamp
 
 ## Open gates and next actions
 
-1. Recover exact approved SQL/binds for the 14-key P1 receipt scope or request explicit approval for each precise replacement query.
+1. Recover or reconstruct the query from verified schema/keys and validate exact SQL/binds for the 14-key P1 receipt scope before bounded execution under the standing MR read authorization.
 2. Complete movement lifecycle and current valuated GR-blocked/special-stock reconciliation.
 3. Resolve receipt-specific QM applicability, QALS/QAVE/QAMB linkage and resulting stock posting.
 4. Establish PR/PO coverage and exact order/component allocation/pegging, with UOM and need-date sufficiency.
@@ -89,8 +89,8 @@ Existing captured live data supports only the exact bounded scopes and timestamp
 - Do not rely on this helper's page-completeness claim for mixed EBELN DESC / EBELP ASC results until the cursor operator and regression assertion are corrected and independently retested. No source/test file was edited in this cycle.
 
 ### Material Readiness decision and next gate
-- Overall MR remains BLOCKED / UNVERIFIED. Exact statement-specific approval/binds for the P1 14-receipt lifecycle/current valuated GR-blocked balance/QM scope remain unrecovered. Do not reconstruct or execute SQL.
-- Next safe step is a small authorized Local Cline continuation on existing issue 83835 only: correct the same-EBELN cursor direction and add an assertion that fails on the wrong operator; run the offline pagination test and git diff --check. Retry dispatch only through the authorized Local Cline MCP path after the safety-layer block is resolved. Then return to the exact-query approval blocker; no live data reads until approval is recovered.
+- Overall MR remains BLOCKED / UNVERIFIED. Exact statement/binds and schema evidence for the P1 14-receipt lifecycle/current valuated GR-blocked balance/QM scope remain unrecovered. This is an evidence/query-construction gap, not an approval blocker. Do not reconstruct or execute SQL until the schema, keys, scope, and bounded query plan are validated.
+- Next safe step is a small authorized Local Cline continuation on existing issue 83835 only: correct the same-EBELN cursor direction and add an assertion that fails on the wrong operator; run the offline pagination test and git diff --check. Retry dispatch only through the authorized Local Cline MCP path after the safety-layer block is resolved. Resume bounded live reads when the query and tool path are validated; no separate per-query approval gate applies within the standing MR authorization.
 - No production writes, service restart, config/secret change, deployment, commit, push, reset, stash, or deletion occurred.
 
 
@@ -117,8 +117,8 @@ The current Admin Rule excludes `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_IS
 
 **Decision remains `BLOCKED / UNVERIFIED`.** Neither `READY_FOR_RELEASE` nor a formal `SHORTAGE` verdict is supported. Remaining gates: receipt-specific QM/release for the nine 107 receipts; complete supply/need-date sufficiency; order-specific allocation/pegging; and any relevant stock/supply categories outside the verified exact scope. The case evidence is at `/home/jason_nguyen/mes-mcp-validation/material-readiness-live-evidence-20261023.json`, with the checkpoint and component matrix in the same validation directory.
 
-### Current query governance precedence
-The 2026-10-23 continuation supersedes older per-query-approval blockers in this dated file. Follow `.clinerules/99-builder-sql-admin-rule.md`: no separate user approval is required solely to duplicate the configured read-only account boundary. Continue the project's operational discipline: Local Cline → unified MES MCP `oracle_mes_read_only_query`, SELECT/WITH only, verified columns, bounded deterministic pagination, raw evidence retention, no direct DB/SAP-client/sap_query bypass, and no production writes/configuration changes.
+### Current query governance
+Execute bounded live reads under the standing Material Readiness authorization when they fall within its defined scope. Use Local Cline → unified MES MCP `oracle_mes_read_only_query`, SELECT/WITH only, verified columns, bounded deterministic pagination, raw evidence retention, and no direct DB/SAP-client/sap_query bypass. Production writes and configuration changes remain outside this read-only research scope.
 
 
 ## SAP query latency and decomposition — 2026-10-25

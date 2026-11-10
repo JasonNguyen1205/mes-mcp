@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import time
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from ..bundles import ToolBundle
@@ -52,40 +53,119 @@ _IFS_PREFIXES: tuple[str, ...] = (
 # ---------------------------------------------------------------------------
 
 
-def _es_client_or_none() -> Any:
-    """Lazy-import and return a MiningElasticsearchClient (or None)."""
+def _es_settings_or_none() -> Any | None:
+    """Load Elasticsearch settings without creating an async client."""
     try:
         from dotenv import load_dotenv  # type: ignore[import-untyped]
-        load_dotenv()
-
-        from ..mining.es import MiningElasticsearchClient, ESSettings  # type: ignore[import-untyped]
+        for env_path in ("/home/jason_nguyen/mes-mcp/.env",):
+            if Path(env_path).is_file():
+                load_dotenv(env_path, override=False)
+                break
+        from ..mining.es import ESSettings  # type: ignore[import-untyped]
         settings = ESSettings()
-        if not settings.enabled:
-            return None
-        client = MiningElasticsearchClient(es_client=None)
-        _run_await(client.connect())
-        return client
+        # Use the explicit environment parser already defined by ESSettings;
+        # Pydantic Settings may otherwise leave this bool false for string env values.
+        settings.enabled = ESSettings.is_enabled()
+        return settings if settings.enabled else None
     except Exception as exc:
         logger.warning("Mining ES unavailable: %s", exc)
         return None
 
 
-def _run_await(coro):
-    """Run an async coroutine in a synchronous context."""
-    import asyncio
+async def _inventory_mined_data_async(*, settings: Any) -> Dict[str, Any]:
+    """Inspect existing Elasticsearch mining indices without source-system reads."""
+    from ..mining.es import MiningElasticsearchClient  # type: ignore[import-untyped]
+
+    client = MiningElasticsearchClient(es_client=None)
+    client._settings = settings
     try:
-        loop = asyncio.get_running_loop()
+        await client.connect()
+        return await client.inventory()
+    finally:
+        if client._client is not None:
+            await client.close()
+
+
+def _sap_mining_inventory() -> Dict[str, Any]:
+    """Report indexed source-stream coverage and freshness; never starts mining."""
+    settings = _es_settings_or_none()
+    if settings is None:
+        return {
+            "status": "ES_DISABLED",
+            "note": "Elasticsearch mining is disabled or unavailable (MES_MCP_ES_ENABLED=1 to enable).",
+            "indices": [],
+            "index_count": 0,
+        }
+    try:
+        result = _run_async_safely(_inventory_mined_data_async(settings=settings))
+    except Exception as exc:
+        logger.exception("Mining inventory failed")
+        return {"status": "ES_ERROR", "error": f"{type(exc).__name__}: {exc}", "indices": [], "index_count": 0}
+    if not isinstance(result, dict):
+        return {"status": "ES_ERROR", "error": "Unexpected inventory result envelope", "indices": [], "index_count": 0}
+    return result
+
+
+async def _search_mined_data_async(
+    *,
+    settings: Any,
+    query_text: Optional[str],
+    filters: Dict[str, Any],
+    object_type: Optional[str],
+    sort_by: Optional[str],
+    size: int,
+    sort_order: str = "asc",
+    cursor_json: str | None = None,
+) -> Dict[str, Any]:
+    """Connect, search one bounded page, and close the transport in one event loop."""
+    from ..mining.es import MiningElasticsearchClient  # type: ignore[import-untyped]
+
+    client = MiningElasticsearchClient(es_client=None)
+    client._settings = settings
+    try:
+        await client.connect()
+        return await client.search_page(
+            object_type=object_type,
+            query_text=query_text,
+            filters=filters,
+            sort_by=sort_by,
+            sort_order=sort_order,
+            size=size,
+            cursor_json=cursor_json,
+        )
+    finally:
+        if client._client is not None:
+            await client.close()
+
+
+def _validate_search_size(size: int) -> int:
+    """Clamp search size to the supported bounded range."""
+    if isinstance(size, bool) or not isinstance(size, int):
+        raise ValueError("size must be an integer")
+    return max(0, min(size, _MAX_ROWS))
+
+
+def _run_async_safely(coro):
+    """Run an async operation from sync MCP handlers, even if a loop is active.
+
+    Async Elasticsearch clients are created and consumed inside the coroutine's
+    own loop. If the caller already runs in an event loop, isolate the coroutine
+    in a short-lived worker thread rather than nesting asyncio.run().
+    """
+    import asyncio
+
+    try:
+        asyncio.get_running_loop()
     except RuntimeError:
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        result = loop.run_until_complete(coro)
-        loop.close()
-        return result
-    else:
-        import contextvars
-        ctx = contextvars.copy_context()
-        future = ctx.run(asyncio.ensure_future, coro)
-        return ctx.run(loop.run_until_complete, future)
+        return asyncio.run(coro)
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    def run_in_thread():
+        return asyncio.run(coro)
+
+    with ThreadPoolExecutor(max_workers=1, thread_name_prefix="mes-es-search") as pool:
+        return pool.submit(run_in_thread).result()
 
 
 def _validate_object_name(object_name: str) -> str:
@@ -162,8 +242,9 @@ def _sap_mine_object(
         "code": "UNIFIED_READ_ONLY_QUERY_SCOPE_UNAVAILABLE",
         "status": "BLOCKED",
         "error": (
-            f"Object {obj!r} is a metadata table but the unified read-only query adapter and "
-            f"verified object-specific scope/key metadata are not available. Use the unified SAP query path instead."
+            f"Object {obj!r} is a metadata table but this generic mining tool has no verified "
+            f"object-specific scope/query builder/cursor-key contract wired to the public "
+            f"oracle_mes_read_only_query path. Use the unified SAP query path instead."
         ),
         "rows_fetched": 0,
         "pages_fetched": 0,
@@ -179,48 +260,75 @@ def _sap_query_mined_data(
     object_type: Optional[str] = None,
     sort_by: Optional[str] = None,
     size: int = 100,
+    sort_order: str = "asc",
+    cursor_json: str | None = None,
 ) -> dict:
-    """Search mined SAP data in Elasticsearch.
+    """Search mined SAP data in Elasticsearch with bounded cursor pagination.
 
     Parameters:
         query_text: full-text search across indexed fields.
         filters_json: JSON string of exact-match filters (e.g. '{"_scan_id": 42}').
         object_type: filter to a single SAP object type (optional).
-        sort_by: field name for sorting (default ASC).
-        size: max hits (max 10,000).
+        sort_by: optional indexed field to sort by.
+        size: bounded page size (max 10,000 without a cursor; 1,000 with a cursor).
+        sort_order: asc or desc.
+        cursor_json: continuation token returned by the previous page; repeat all query parameters.
 
-    Returns list of hit documents with _source and metadata.
+    Returns a structured page envelope with hits, total, freshness, completeness,
+    and an optional continuation cursor.
     """
-    client = _es_client_or_none()
-    if not client or not client.settings.enabled:
+    # Parse filters early so we can enforce scope before touching ES settings.
+    parsed_filters: Dict[str, Any] = {}
+    if filters_json:
+        try:
+            parsed_filters = json.loads(filters_json)
+        except (TypeError, ValueError) as exc:
+            return {"status": "INVALID_FILTERS", "error": str(exc)}
+        if not isinstance(parsed_filters, dict):
+            return {"status": "INVALID_FILTERS", "error": "filters_json must encode a JSON object"}
+
+    # Enforce bounded scope: unscoped searches are rejected.
+    if not query_text and not object_type and parsed_filters == {}:
+        return {
+            "status": "MISSING_SCOPE",
+            "error": "Both 'query_text' and 'object_type' are empty and no filters were provided; unscoped searches are rejected.",
+        }
+
+    settings = _es_settings_or_none()
+    if settings is None:
         return {
             "status": "ES_DISABLED",
-            "note": "Elasticsearch mining search is disabled (MES_MCP_ES_ENABLED=1 to enable).",
+            "note": "Elasticsearch mining search is disabled or unavailable (MES_MCP_ES_ENABLED=1 to enable).",
             "query_text": query_text,
         }
 
-    filters = {}
-    if filters_json:
-        try:
-            filters = json.loads(filters_json)
-        except Exception as exc:
-            return {"status": "INVALID_FILTERS", "error": str(exc)}
+    try:
+        bounded_size = _validate_search_size(size)
+    except ValueError as exc:
+        return {"status": "INVALID_SIZE", "error": str(exc)}
 
-    hits = _run_await(client.search(
-        object_type=object_type,
-        query_text=query_text,
-        filters=filters,
-        sort_by=sort_by,
-        size=size,
-    ))
+    try:
+        hits = _run_async_safely(_search_mined_data_async(
+            settings=settings,
+            query_text=query_text,
+            filters=parsed_filters,
+            object_type=object_type,
+            sort_by=sort_by,
+            size=bounded_size,
+            sort_order=sort_order,
+            cursor_json=cursor_json,
+        ))
+    except Exception as exc:
+        logger.exception("Mining ES search failed")
+        return {"status": "ES_ERROR", "error": str(exc), "query_text": query_text}
 
-    return {
-        "status": "OK",
-        "query_text": query_text,
-        "filters": filters,
-        "hits_count": len(hits),
-        "hits": hits[:min(size, 10_000)],
-    }
+    # Keep ES status/error/completeness metadata intact; an empty successful page
+    # is distinct from an unavailable or missing index.
+    if not isinstance(hits, dict):
+        return {"status": "ES_ERROR", "error": "Unexpected ES search result envelope", "query_text": query_text}
+    hits.setdefault("query_text", query_text)
+    hits.setdefault("filters", parsed_filters)
+    return hits
 
 
 # ---------------------------------------------------------------------------
@@ -230,15 +338,18 @@ def _sap_query_mined_data(
 def build_mining_bundle() -> ToolBundle:
     tools = (
         ToolDescriptor(name="sap_mine_object", namespace="mining",
-                       description="Trigger a new paginated mining scan for the given SAP S/4 object. ES auto-indexes on completion when enabled.",
+                       description="Fail-closed placeholder: returns BLOCKED until a verified object-specific query builder, source scope, and stable cursor contract are wired to oracle_mes_read_only_query. Does not start a scan or index SAP data.",
                        tags=["sap", "mining", "scan"]),
+        ToolDescriptor(name="sap_mining_inventory", namespace="mining",
+                       description="Read-only inventory of existing Elasticsearch mining indices, indexed timestamps, client/object coverage, and priority Material Readiness streams missing from the index. Does not query SAP or start a scan; missing index is not proof of missing source data.",
+                       tags=["sap", "mining", "inventory", "coverage"]),
         ToolDescriptor(name="sap_query_mined_data", namespace="mining",
-                       description="Search mined SAP data in Elasticsearch (text search + exact-match filters). Disabled by default; set MES_MCP_ES_ENABLED=1 to activate.",
+                       description="Search mined SAP data in Elasticsearch with exact filters, explicit index/error status, sort direction, and bounded PIT/search_after pagination. Repeat the same query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.",
                        tags=["sap", "mining", "search", "elasticsearch"]),
     )
 
     def register(server, settings: AppSettings, library) -> None:
-        @server.tool(name="sap_mine_object", description="Trigger a new mining scan for the given SAP S/4 object. Returns scan_id; ES auto-indexes on completion when enabled.")
+        @server.tool(name="sap_mine_object", description="Fail-closed placeholder. Returns BLOCKED until verified query scope, keyset pagination and unified read-only adapter are implemented; does not start a scan.")
         def _tool_sap_mine_object(object_name: str, days_ago: int = 180, date_to: Optional[str] = None) -> dict:
             return _sap_mine_object(
                 object_name=object_name,
@@ -246,13 +357,19 @@ def build_mining_bundle() -> ToolBundle:
                 date_to=date_to,
             )
 
-        @server.tool(name="sap_query_mined_data", description="Search mined SAP data in Elasticsearch with full-text or exact-match filters. Disabled by default; set MES_MCP_ES_ENABLED=1 to activate.")
+        @server.tool(name="sap_mining_inventory", description="Read-only inventory of existing Elasticsearch mining indices, indexed timestamps, client/object coverage, and priority Material Readiness streams missing from the index. Does not query SAP or start a scan; missing index is not proof of missing source data.")
+        def _tool_sap_mining_inventory() -> dict:
+            return _sap_mining_inventory()
+
+        @server.tool(name="sap_query_mined_data", description="Search indexed SAP data in Elasticsearch. Returns explicit ES/index status, hit totals, freshness and completeness metadata. Supports sort_order asc/desc and bounded PIT/search_after pagination; repeat query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.")
         def _tool_sap_query_mined_data(
             query_text: Optional[str] = None,
             filters_json: str | None = None,
             object_type: Optional[str] = None,
             sort_by: Optional[str] = None,
             size: int = 100,
+            sort_order: str = "asc",
+            cursor_json: str | None = None,
         ) -> dict:
             return _sap_query_mined_data(
                 query_text=query_text,
@@ -260,6 +377,8 @@ def build_mining_bundle() -> ToolBundle:
                 object_type=object_type,
                 sort_by=sort_by,
                 size=size,
+                sort_order=sort_order,
+                cursor_json=cursor_json,
             )
 
-    return ToolBundle(name="mining", description="Mining service — scan status and ES-based mined-data search.", tools=tools, register=register)
+    return ToolBundle(name="mining", description="Mining service — read-only index inventory, coverage, and ES-based mined-data search.", tools=tools, register=register)

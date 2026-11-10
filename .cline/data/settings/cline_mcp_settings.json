@@ -1,0 +1,55 @@
+{
+  "mcpServers": {
+    "mes-mcp": {
+      "type": "streamableHttp",
+      "url": "http://127.0.0.1:8000/mcp",
+      "timeout": 3600,
+      "retry": {
+        "maxRetries": 3,
+        "backoffMultiplier": 2
+      }
+    },
+    "web-search-mcp": {
+      "type": "stdio",
+      "command": "/usr/bin/env",
+      "args": [
+        "node",
+        "/home/jason_nguyen/projects/web-search-mcp/dist/index.js"
+      ],
+      "env": {
+        "EXA_API_KEY": "${EXA_API_KEY}"
+      },
+      "timeout": 300
+    },
+    "local-cline": {
+      "type": "streamableHttp",
+      "url": "http://10.100.10.156:8765/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LOCAL_CLINE_TOKEN}"
+      },
+      "disabled": false,
+      "timeout": 300,
+      "retry": {
+        "maxRetries": 3,
+        "backoffMultiplier": 2
+      }
+    },
+    "desktop-commander": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@wonderwhy-er/desktop-commander@1.0.0"
+      ],
+      "timeout": 300
+    },
+    "exa": {
+      "type": "streamableHttp",
+      "url": "https://mcp.exa.ai/mcp",
+      "retry": {
+        "maxRetries": 2,
+        "backoffMultiplier": 1.5
+      }
+    }
+  }
+}

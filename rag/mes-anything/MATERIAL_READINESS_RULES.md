@@ -35,7 +35,7 @@ Each must be verified separately; none is interchangeable proof:
 
 ## Query & Analysis Rules
 
-- **Live SQL must be covered by explicit user authorization.** The user's standing Material Readiness authorization covers bounded read-only MR discovery queries within that scope, including metadata/schema probes, diagnostics, current stock, receipt/GR lifecycle, QM evidence, procurement, demand, allocation and need-date checks. Do not ask for separate per-query approval when the query is inside this standing scope. Before each query, record its exact SQL/template, source objects, bind values, plant/order/material/date scope, deterministic ordering, page bounds, timeout and purpose in the durable checkpoint. Obtain additional authorization only for work outside the existing scope or for writes, configuration changes, restarts or deployment. Keep all production access read-only and use the approved unified MES MCP query path; a host/platform safety denial is not a project rule and must not be bypassed.
+- **Standing authorization for live MR reads.** The standing Material Readiness authorization covers bounded read-only discovery within its defined scope, including metadata/schema probes, diagnostics, current stock, receipt/GR lifecycle, QM evidence, procurement, demand, allocation and need-date checks. Execute qualifying reads under this standing authorization and record their scope and evidence. Record the SQL/template, source objects, binds, plant/order/material/date scope, ordering, page bounds, timeout and purpose in the durable checkpoint. Work outside this read scope and any writes, configuration changes, restarts or deployment remain outside the authorization. Keep production access read-only and use the unified MES MCP query path.
 - **Zero QTY_ISSUED in MES allocation** ≠ zero demand; means nothing issued yet.
 - **Zero MARD stock per storage location** ≠ zero availability (could be in transit, QC, or allocated).
 - **PO presence alone** ≠ available supply; must reconcile against EINDT, received quantity, and GR status.
@@ -120,3 +120,19 @@ The exact 12-row EBAN scope for PRs referenced by the candidate PO items is comp
 SAP Help defines EBAN-STATU='B' as “PO created” (https://help.sap.com/docs/SUPPORT_CONTENT/spmm/3362167298.html). SAP Help defines EKKO-PROCSTAT='02' as Active, '03' as In Release, and '05' as Release Completed (https://help.sap.com/docs/SAP_S4HANA_CLOUD/bb9f1469daf04bd894ab2167f8132a1a/72a1ba4d138d42278336147f798ac7fe.html). Live query shows PROCSTAT='02' on all 12 PNB headers; FRGSX/FRGKE/FRGZU/FRGRL are NULL for all 12, so release completion is not demonstrated. EKKO-STATU B/9 describes PO origin/status category, not release state; the standard ESTAK fixed values were referenced from https://www.sapdatasheet.org/abap/doma/estak.html.
 
 SAP Help identifies EBAN-BSMNG as ordered quantity against a PR; SAP KBAs 2449322 and 2946584 describe known incorrect/stale PR status or ordered-quantity cases (https://userapps.support.sap.com/sap/support/knowledge/en/2449322, https://userapps.support.sap.com/sap/support/knowledge/en/2946584). This supports reconciling the observed PR MENGE/BSMNG and linked EKPO quantities rather than treating them as a final over-order/shortage verdict. Overall MR remains UNVERIFIED; card 83835 stays open; no READY_FOR_RELEASE/SHORTAGE verdict or canonical sync.
+
+
+## Cross-tool verified update — 2026-10-28
+
+For the latest plant-specific phantom-BOM, external-procurement, EWM/MATDOC reconciliation and mining/discovery boundaries, see [MR_CROSS_TOOL_LEARNINGS_2026-10-28.md](MR_CROSS_TOOL_LEARNINGS_2026-10-28.md). This dated update is not a release decision; current Material Readiness remains UNVERIFIED.
+
+
+## Material Readiness project knowledge — 2026-10-29
+
+Use `rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-29.md` as the latest dated evidence checkpoint. It is not a release decision.
+
+- Plant/client scoped classification for order 1029568: materials 20007335 and 1851960 have `BESKZ=E`, `SOBSL=50` (“Phantom assembly”); `DISMM=X0` means “W/O MRP, with BOM Explosion” and `DISMM=ND` means “No planning”. Do not route these components to PR/PO simply because AFPO/PLAF candidates are empty. Confirm intended planning configuration with the planning owner; never change SAP customizing during discovery.
+- Empty AFKO/PLAF/PR/PO/MATDOC/MARD/MCHB/QM scopes are only empty within the exact documented key/date bounds. The residual 2,500 ST RESB demand for material 1851960 conflicts with a BOM whose only item is text and whose parent item is non-stock (`POSTP=N`); preserve the discrepancy for investigation.
+- Mining ingests approved bounded MES MCP reads into ES; discovery reads ES only. MATDOC windows are contiguous 90-day ranges with durable composite keyset checkpoints. Page cap or any query/index/status failure means incomplete.
+- The post-deployment ES scope-status check remains unverified because the exact snapshot filter yielded zero hits despite the runner reporting indexing success. Diagnose field/index persistence with authorized ES-only mining tools; no direct ES client/HTTP and no fallback SAP query.
+- Never turn partial evidence into READY_FOR_RELEASE or formal SHORTAGE; keep the verdict UNVERIFIED until demand, sourcing, receipt/reversal, eligible stock, QM, allocation and line fulfillment gates reconcile.

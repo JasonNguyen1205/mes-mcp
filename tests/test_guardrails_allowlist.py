@@ -48,7 +48,7 @@ class TestAllowListLayers(unittest.TestCase):
 
     def test_business_row_prefixes_present(self):
         """All known business-row prefixes must be in the allowlist."""
-        required = {"EKKO", "EKPO", "EBKN", "AFRU", "MATDOC", "MSEG", "QALS", "QAVE", "QAMB", "MARM", "T006"}
+        required = {"EKKO", "EKPO", "EBKN", "AFRU", "MATDOC", "MSEG", "QALS", "QAVE", "QAMB", "MARM", "T006", "T156T", "T000", "T460A", "T460T"}
         actual = set(self._load_prefixes())
         missing = required - actual
         self.assertEqual(missing, set(), f"Missing from ALLOWED_TABLE_PREFIXES: {missing}")

@@ -6,6 +6,7 @@ from mes_mcp.connectors import oracle_mes as _oracle_mes
 _ORIGINAL_ORACLE_ROWS = _oracle_mes._rows
 
 from mes_mcp.query_timeout import (
+    DUAL_S4_CAP_MS,
     DEFAULT_QUERY_TIMEOUT_MS,
     MAX_SAP_DB_LINK_TIMEOUT_MS,
     MAX_STANDARD_QUERY_TIMEOUT_MS,
@@ -30,7 +31,7 @@ def test_timeout_ceiling_matches_query_source_policy():
     assert max_query_timeout_ms(SAP_SQL) == 1_800_000
     assert max_query_timeout_ms(SAP_SQL) == MAX_SAP_DB_LINK_TIMEOUT_MS
     assert max_query_timeout_ms(MES_SQL) == MAX_STANDARD_QUERY_TIMEOUT_MS
-    assert max_query_timeout_ms(DUAL_SQL) == 60_000
+    assert max_query_timeout_ms(DUAL_SQL) == DUAL_S4_CAP_MS
 
 
 @pytest.mark.parametrize(
@@ -44,7 +45,7 @@ def test_timeout_ceiling_matches_query_source_policy():
 )
 def test_dual_s4_probe_syntax_is_recognized(sql):
     assert is_dual_s4_query(sql)
-    assert max_query_timeout_ms(sql) == 60_000
+    assert max_query_timeout_ms(sql) == DUAL_S4_CAP_MS
 
 
 @pytest.mark.parametrize("sql", [SAP_SQL, MES_SQL])
@@ -56,13 +57,13 @@ def test_minimum_and_default_timeout_are_valid(sql):
 def test_source_specific_timeout_ceilings_are_enforced():
     assert validate_query_timeout_ms(MES_SQL, MAX_STANDARD_QUERY_TIMEOUT_MS) == 3_600_000
     assert validate_query_timeout_ms(SAP_SQL, MAX_SAP_DB_LINK_TIMEOUT_MS) == 1_800_000
-    assert validate_query_timeout_ms(DUAL_SQL, 60_000) == 60_000
+    assert validate_query_timeout_ms(DUAL_SQL, DUAL_S4_CAP_MS) == DUAL_S4_CAP_MS
     with pytest.raises(ValueError, match="3600000"):
         validate_query_timeout_ms(MES_SQL, MAX_STANDARD_QUERY_TIMEOUT_MS + 1)
     with pytest.raises(ValueError, match="1800000"):
         validate_query_timeout_ms(SAP_SQL, MAX_SAP_DB_LINK_TIMEOUT_MS + 1)
-    with pytest.raises(ValueError, match="60000"):
-        validate_query_timeout_ms(DUAL_SQL, 60_001)
+    with pytest.raises(ValueError, match="3960000"):
+        validate_query_timeout_ms(DUAL_SQL, DUAL_S4_CAP_MS + 1)
 
 
 def test_timeout_minimum_is_enforced():

@@ -359,10 +359,10 @@ def build_sap_bundle() -> ToolBundle:
         "sap_custom_po_source_metadata": "Inspect remote dictionary metadata for approved custom PO schedule/confirmation objects; does not imply current PO allocation or ETA.",
         "sap_allowed_objects": "Return separate SAP business-row query allowlist and metadata-only reference candidates.",
         "sap_order_component_requirements": "Return SAP RESB component demand by normalized SAP AUFNR, including direct EBELN/EBELP and BANFN/BNFPO references at reservation-item grain. MES ORDER_NO/SO is the same production-order identity and does not require TRACE.SAP_SHOP_ORDERS. Production-order dates come from TRACE.MV_PP_ORDER (GSTRP/GLTRP/GSTRS/GLTRS). Direct references require item/quantity/date/receipt validation; readiness remains UNVERIFIED until independent evidence gates are verified.",
-        "sap_material_readiness_order_discovery": "Discover production-order candidates from TRACE.V_PRODUCTION_PLAN with deterministic bounded pagination; groups by CONTRACT, ORDER_NO, PART_NO, WERKS and excludes RELEASE_NO/SEQUENCE_NO as identity keys.",
+        "sap_material_readiness_order_discovery": "Discover ZP01 production-order candidates from TRACE.MV_PP_ORDER with AUFNR keyset pagination; cross-check AUART, WERKS and LOEKZ in SAPSR3.AUFK@S4. V_PRODUCTION_PLAN is not an allowed source.",
         "sap_bom_structure_evidence": "Check live MAST/STPO fields, then collect bounded single-level BOM assignment and item rows separately. Does not validate effectivity/alternative/phantom/production version or perform a multi-level explosion.",
         "sap_verify_reference_schema": "Check live SAP DDIC fields for bounded reference objects including MAST/STKO/STAS/STPO/MATDOC/MARD/RESB. Metadata only; errors and empty results remain UNVERIFIED.",
-        "sap_material_document_evidence": "Query bounded SAPSR3.MATDOC@S4 evidence by material, plant and required posting-date range, including STOCK_QTY, RECORD_TYPE, QINSPST, reversal/cancellation links, batch, stock category, PO and order references. MDOC_CP requires special reconciliation; no automatic net-stock verdict.",
+        "sap_material_document_evidence": "Query bounded SAPSR3.MATDOC@S4 evidence by material, plant and required posting-date range, with an optional exact batch filter. Includes STOCK_QTY, RECORD_TYPE, QINSPST, reversal/cancellation links, stock category, PO and order references; supports keyset pagination. MDOC_CP requires special reconciliation; no automatic net-stock verdict.",
         "sap_quality_release_evidence": "Read bounded QALS inspection lots and QAVE usage decisions after live metadata verification. Returns raw codes; does not infer quality release or readiness from custom codes.",
         "sap_production_version_evidence": "Read production-order AFPO items and matching MKAL production-version rows through bounded, fixed-purpose SAP reads. Reports order version references and unresolved BOM validity/lot-size gates; read-only.",
         "sap_qm_code_text_evidence": "Read a specific SAP QM usage-decision catalog type 3 code text/status from QPCT after live DDIC verification. Does not infer custom follow-up-action behavior or stock eligibility.",
@@ -378,7 +378,8 @@ def build_sap_bundle() -> ToolBundle:
         "sap_component_production_order_evidence": "Find exact-material SAP production-order item candidates through AFPO/AFKO/AUFK, with deterministic pagination and raw status fields only.",
         "sap_material_uom_evidence": "Read live MARA base UOM and MARM material-specific conversion ratios, optionally with global T006 unit definitions. Raw factors only; no conversion direction or readiness is inferred.",
         "sap_material_batch_stock_evidence": "Read bounded MCHB batch-level stock categories by material and plant. Raw stock evidence only; does not certify quality release, shelf-life or readiness.",
-        "sap_warehouse_managed_stock_evidence": "Read bounded raw EWM /SCWM/AQUA quant evidence for exact material, plant, storage location and batch after resolving /SCWM/TMAPSTLOC and /SAPAPO/MATMAP. Uses composite keyset pagination. Does not infer stock eligibility from CAT or quantity; conversion or mapping ambiguity is UNVERIFIED.",
+        "sap_mr_stock_evidence_bundle": "Collect bounded MARD, selected MCHB batch, and optional customer/vendor special-stock evidence for one material/plant. This is a convenience bundle only; readiness_verdict always remains UNVERIFIED.",
+        "sap_warehouse_managed_stock_evidence": "Read bounded raw EWM /SCWM/AQUA quant evidence for exact material, plant and storage location, optionally filtered by exact batch. Resolves current-client TMAPSTLOC mapping and joins MARA.SCM_MATID_GUID16 directly to AQUA.MATID. Uses composite keyset pagination; no automatic stock-eligibility inference.",
         "sap_material_procurement_evidence": "Read local MES PO schedule/confirmation projection; material match alone does not prove order allocation, delivery ETA or readiness.",
         "sap_component_supply_pipeline_evidence": "Read SAP RESB components through PRs, PR/PO account assignments, PO items, schedules and PO history using bounded joins and verified DDIC fields. Read-only; no readiness verdict.",
         "sap_pr_scope_diagnostic_evidence": "Read bounded procurement-range scope for a set of exact material/plant keys through the unified MES read-only query path. Does not certify readiness.",
@@ -392,7 +393,7 @@ def build_sap_bundle() -> ToolBundle:
         "mes_research_job_resume": "Resume only previously approved, incomplete research steps after interruption; never approves new SQL.",
         "mes_research_job_cancel": "Cancel a research job and prevent pending/unapproved steps from running.",
         "mes_research_job_events": "Read a bounded audit trail of research job planning, approvals, execution and evaluation.",
-        "oracle_mes_read_only_query": "Execute a bounded, read-only SELECT through the unified query path. Enforces guardrails: DDL-block (INSERT/UPDATE/DELETE/TRUNCATE denied), SELECT/WITH-only, valid-object check (SAPSR3@S4 allowlist; DUAL@S4 probes only), bind-variable enforcement, mandatory row-bound + timeout, and deterministic ordering for traceability queries. Returns page_limit, page_may_be_incomplete, and keyset pagination guidance. SAP queries require @S4 suffix; RAG objects are excluded until manually verified.",
+        "oracle_mes_read_only_query": "Execute a bounded, read-only SELECT through the unified query path. Enforces guardrails: DDL-block (INSERT/UPDATE/DELETE/TRUNCATE denied), SELECT/WITH-only, valid-object check (SAPSR3@S4 allowlist; DUAL@S4 probes only), bind-variable enforcement, mandatory row-bound + timeout, and deterministic ordering for traceability queries. Returns page_limit, page_may_be_incomplete, and keyset pagination guidance. Default 30s timeout; SAPSR3 object queries over @S4 capped at 1800s (1800000 ms); DUAL@S4 probes capped at 3960s (3960000 ms); all other local MES queries capped at 3600s (3600000 ms). SAP queries require @S4 suffix; RAG objects are excluded until manually verified.",
         "sap_query_job_start": "Start a persisted background read-only query with a 60-minute timeout; returns a job ID immediately.",
         "sap_query_job_status": "Poll a background read-only query without rerunning it.",
         "sap_query_job_result": "Read a persisted bounded result page from a completed background query.",
@@ -770,25 +771,27 @@ def build_sap_bundle() -> ToolBundle:
         @server.tool(name="sap_order_component_requirements", description="Read SAP RESB component demand by normalizing MES ORDER_NO/SO to the same SAP AUFNR; no TRACE.SAP_SHOP_ORDERS bridge is required. Reads production-order dates from TRACE.MV_PP_ORDER (GSTRP/GLTRP/GSTRS/GLTRS). Preserves component/plant/UOM grain; all reads use unified MES MCP read-only query path.")
         def sap_order_component_requirements_tool(order_no: str, limit: int = 200) -> dict: return order_component_requirements(order_no, limit)
 
-        @server.tool(name="sap_material_readiness_order_discovery", description="Discover bounded production-order candidates from TRACE.V_PRODUCTION_PLAN through the unified MES read-only path. Groups by CONTRACT, ORDER_NO, PART_NO and WERKS; excludes RELEASE_NO/SEQUENCE_NO as identity keys. Empty/error/limit-reached results do not prove exhaustive discovery.")
+        @server.tool(name="sap_material_readiness_order_discovery", description="Discover ZP01 production-order candidates from TRACE.MV_PP_ORDER through the unified MES read-only path with AUFNR keyset pagination. Cross-check AUART, WERKS and LOEKZ against SAPSR3.AUFK@S4. Continue with after_aufnr until scope_complete=true. V_PRODUCTION_PLAN is not an allowed order-discovery source.")
         def sap_material_readiness_order_discovery_tool(
-            order_prefix: str = "102%",
+            order_prefix: str = "%",
             limit: int = 100,
             explicit_orders: list[str] | None = None,
             page_offset: int = 0,
+            after_aufnr: str | None = None,
         ) -> dict:
-            return material_readiness_order_discovery(order_prefix, limit, explicit_orders, page_offset)
+            return material_readiness_order_discovery(order_prefix, limit, explicit_orders, page_offset, after_aufnr)
         @server.tool(name="sap_bom_structure_evidence", description="Check live MAST/STPO fields and collect bounded single-level BOM assignment and item evidence through the unified MES read-only query path. Not a validated multi-level BOM explosion.")
         def sap_bom_structure_evidence_tool(
             material_no: str,
             plant: str,
             bom_usage: str | None = None,
+            bom_alternative: str | None = None,
             assignment_limit: int = 20,
             item_limit_per_bom: int = 100,
         ) -> dict:
             return bom_structure_evidence(
                 material_no=material_no, plant=plant, bom_usage=bom_usage,
-                assignment_limit=assignment_limit,
+                bom_alternative=bom_alternative, assignment_limit=assignment_limit,
                 item_limit_per_bom=item_limit_per_bom,
             )
 
@@ -800,7 +803,7 @@ def build_sap_bundle() -> ToolBundle:
         ) -> dict:
             return verify_sap_reference_schema(objects=objects, expected_fields=expected_fields, timeout_ms=timeout_ms)
 
-        @server.tool(name="sap_material_document_evidence", description="Read bounded MATDOC rows filtered by material, plant and mandatory posting-date range, including STOCK_QTY, RECORD_TYPE, QINSPST and reversal/cancellation fields. Supports deterministic keyset pagination. MDOC_CP rows require careful reconciliation; no net eligible-stock verdict.")
+        @server.tool(name="sap_material_document_evidence", description="Read bounded MATDOC rows filtered by material, plant and mandatory posting-date range, with an optional exact batch filter. Supports deterministic keyset pagination and exposes reversal/quality fields; no net eligible-stock verdict.")
         def sap_material_document_evidence_tool(
             material_no: str,
             plant: str,
@@ -808,11 +811,13 @@ def build_sap_bundle() -> ToolBundle:
             posting_date_to: str,
             limit: int = 100,
             after_cursor: dict[str, str] | None = None,
+            batch: str | None = None,
         ) -> dict:
             return material_document_evidence(
                 material_no=material_no, plant=plant,
                 posting_date_from=posting_date_from,
-                posting_date_to=posting_date_to, limit=limit, after_cursor=after_cursor,
+                posting_date_to=posting_date_to, limit=limit,
+                after_cursor=after_cursor, batch=batch,
             )
 
         @server.tool(name="sap_production_version_evidence", description="Read AFPO order-item production-version references and matching MKAL rows through the unified MES read-only query path. Does not independently certify BOM effectivity or readiness.")
@@ -903,6 +908,69 @@ def build_sap_bundle() -> ToolBundle:
         def sap_material_batch_stock_evidence_tool(material_no: str, plant: str, storage_location: str | None = None, batch: str | None = None, limit: int = 100) -> dict:
             return material_batch_stock_evidence(material_no, plant, storage_location, batch, limit)
 
+        @server.tool(name="sap_mr_stock_evidence_bundle", description="Collect bounded MARD, selected MCHB batch and optional customer/vendor special-stock evidence. Convenience bundle only; readiness_verdict always remains UNVERIFIED.")
+        def sap_mr_stock_evidence_bundle_tool(
+            material_no: str,
+            plant: str,
+            batches: list[str] | None = None,
+            include_special_stock: bool = False,
+            limit: int = 100,
+        ) -> dict:
+            material = str(material_no or "").strip()
+            plant_value = str(plant or "").strip().upper()
+            if not material or len(material) > 40:
+                return {"status": "REJECTED", "error": "material_no must contain 1..40 characters", "readiness_verdict": "UNVERIFIED", "read_only": True}
+            if not re.fullmatch(r"[A-Z0-9_$#]{1,4}", plant_value):
+                return {"status": "REJECTED", "error": "plant must contain 1..4 valid identifier characters", "readiness_verdict": "UNVERIFIED", "read_only": True}
+            if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 200:
+                return {"status": "REJECTED", "error": "limit must be between 1 and 200", "readiness_verdict": "UNVERIFIED", "read_only": True}
+            if batches is not None and (
+                not isinstance(batches, list)
+                or len(batches) > 20
+                or any(not isinstance(batch, str) or not batch.strip() for batch in batches)
+            ):
+                return {"status": "REJECTED", "error": "batches must contain at most 20 non-empty batch strings", "readiness_verdict": "UNVERIFIED", "read_only": True}
+
+            stock = material_stock_evidence(material_no=material, plant=plant_value, limit=min(limit, 200))
+            batch_evidence = [
+                material_batch_stock_evidence(
+                    material_no=material,
+                    plant=plant_value,
+                    batch=batch.strip(),
+                    limit=min(limit, 200),
+                )
+                for batch in (batches or [])
+            ]
+            special = (
+                material_special_stock_evidence(material_nos=[material], plant=plant_value, limit=20)
+                if include_special_stock
+                else {"status": "NOT_REQUESTED", "results": [], "read_only": True}
+            )
+            evidence_statuses = [stock.get("status"), *(item.get("status") for item in batch_evidence)]
+            if include_special_stock:
+                evidence_statuses.append(special.get("status"))
+            accepted = {"VERIFIED_ROWS", "NOT_FOUND_IN_SCOPE", "VERIFIED_SCOPE", "VERIFIED_SCOPE_WITH_EMPTY_MATERIALS"}
+            status = "VERIFIED_EVIDENCE_LAYERS" if all(value in accepted for value in evidence_statuses) else "PARTIAL_UNVERIFIED_EVIDENCE"
+            return {
+                "status": status,
+                "material_no": material,
+                "plant": plant_value,
+                "stock_by_storage_location": stock,
+                "exact_batch_stock": batch_evidence,
+                "special_stock": special,
+                "readiness_verdict": "UNVERIFIED",
+                "missing_gates": [
+                    "UOM and conversion validation",
+                    "batch restrictions and shelf-life",
+                    "receipt-specific QM usage decision and stock posting",
+                    "warehouse-managed and other special-stock categories",
+                    "source freshness and stock allocation",
+                    "GR/reversal reconciliation and order need-date coverage",
+                ],
+                "read_only": True,
+                "interpretation": "This bundle collects evidence layers only. It does not net stock or infer READY_FOR_RELEASE/SHORTAGE.",
+            }
+
         @server.tool(name="sap_component_supply_pipeline_evidence", description="Read SAP PR/PO/account-assignment/schedule/history evidence for one production order's component materials through the unified read-only query path. No stock netting or readiness verdict.")
         def sap_component_supply_pipeline_evidence_tool(order_no: str, plant: str | None = None, limit: int = 100) -> dict:
             return component_supply_pipeline_evidence(order_no=order_no, plant=plant, limit=limit)
@@ -915,8 +983,8 @@ def build_sap_bundle() -> ToolBundle:
         ) -> dict:
             return sap_pr_scope_diagnostic_evidence(exact_keys=exact_keys, plant=plant, date_from=date_from)
 
-        @server.tool(name="sap_warehouse_managed_stock_evidence", description="Read bounded raw EWM /SCWM/AQUA quant evidence for exact material, plant, storage location and batch. Resolves warehouse/material mapping first, validates MATID conversion, and supports composite keyset pagination. Raw evidence only; no stock-eligibility inference.")
-        def sap_warehouse_managed_stock_evidence_tool(material_no: str, plant: str, storage_location: str, batch: str, limit: int = 100, after_cursor: str | None = None) -> dict:
+        @server.tool(name="sap_warehouse_managed_stock_evidence", description="Read bounded raw EWM /SCWM/AQUA quant evidence for exact material and mapped warehouse, optionally filtered by batch. T000 and direct MARA GUID16 identity are verified. AQUA has no LGORT; storage_location selects mapping but is not a direct quant filter.")
+        def sap_warehouse_managed_stock_evidence_tool(material_no: str, plant: str, storage_location: str, batch: str | None = None, limit: int = 100, after_cursor: str | None = None) -> dict:
             return warehouse_managed_stock_evidence(material_no, plant, storage_location, batch, limit, after_cursor)
 
         @server.tool(name="sap_material_procurement_evidence", description="Read local PO projection; does not prove order allocation or ETD/ETA.")

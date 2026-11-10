@@ -75,76 +75,7 @@ def _decode_tool_result(value: Any) -> Mapping[str, Any]:
     raise PaginationContractError("unified MCP tool returned no decodable structured result")
 
 
-class LocalUnifiedMcpToolCaller:
-    """Synchronous bridge to the running local MES MCP HTTP service.
-
-    The synchronous coordinator needs a synchronous callable; each invocation
-    opens a short-lived MCP client session and calls only the unified query tool.
-    It deliberately accepts loopback endpoints only and never falls back to DB
-    connectors or SAP-specific wrappers. Use from a synchronous orchestration
-    context (not from inside an already-running asyncio event loop).
-    """
-
-    def __init__(self, endpoint: str = "http://127.0.0.1:8000/mcp") -> None:
-        parsed = urlparse(endpoint)
-        if parsed.scheme not in {"http", "https"} or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError("unified MES MCP endpoint must be a loopback HTTP(S) URL")
-        if not parsed.path.rstrip("/").endswith("/mcp"):
-            raise ValueError("unified MES MCP endpoint path must end with /mcp")
-        self._endpoint = endpoint
-
-    def __call__(self, name: str, arguments: Mapping[str, Any]) -> Any:
-        if name != TOOL_NAME:
-            raise PaginationContractError("only oracle_mes_read_only_query is permitted for production reads")
-
-        timeout_ms = arguments.get("timeout_ms", DEFAULT_QUERY_TIMEOUT_MS)
-        sql = arguments.get("sql", "")
-        if not isinstance(sql, str):
-            raise PaginationContractError("sql must be a string to select the query timeout policy")
-        try:
-            validate_query_timeout_ms(sql, timeout_ms)
-        except ValueError as exc:
-            raise PaginationContractError(str(exc)) from exc
-        timeout_seconds = timeout_ms / 1000
-        transport_margin_seconds = (
-            TRANSPORT_CLEANUP_MARGIN_SECONDS if is_sap_s4_db_link_query(sql) else 0
-        )
-        transport_timeout_seconds = timeout_seconds + transport_margin_seconds
-
-        async def invoke() -> Any:
-            from fastmcp import Client
-
-            # Bound initialization and the tool request at the MCP transport layer.
-            # Client-side timeout does not imply Oracle-side cancellation.
-            async with Client(
-                self._endpoint,
-                timeout=transport_timeout_seconds,
-                # MCP initialization is a separate control-plane step; keep it
-                # bounded while allowing the actual read-only tool call its full deadline.
-                init_timeout=min(timeout_seconds, 30),
-            ) as client:
-                response = await client.call_tool(
-                    TOOL_NAME, dict(arguments), timeout=transport_timeout_seconds
-                )
-                if getattr(response, "is_error", False):
-                    raise PaginationContractError("unified MES MCP tool call returned an MCP error")
-                return response
-
-        try:
-            asyncio.get_running_loop()
-        except RuntimeError:
-            try:
-                return asyncio.run(
-                    asyncio.wait_for(
-                        invoke(),
-                        timeout=timeout_seconds + transport_margin_seconds + 1,
-                    )
-                )
-            except TimeoutError as exc:
-                raise TimeoutError(
-                    f"unified MES MCP request exceeded {timeout_ms} ms client deadline"
-                ) from exc
-        raise RuntimeError("LocalUnifiedMcpToolCaller must be used outside an active asyncio event loop")
+from .mining.local_cline_dispatch import AuthenticatedLocalClineBridgeCaller as LocalUnifiedMcpToolCaller
 
 
 class UnifiedMcpPageFetcher:
@@ -342,6 +273,7 @@ class DurablePaginationStore:
 
     def commit_page(self, rows: Sequence[Mapping[str, Any]], checkpoint: KeysetCheckpoint) -> None:
         encoded_checkpoint = json.dumps(checkpoint.to_dict(), sort_keys=True, separators=(",", ":"))
+        null_cursor_occurrences: dict[str, int] = {}
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
             for row in rows:
@@ -349,10 +281,20 @@ class DurablePaginationStore:
                     cursor = [row[column] for column in checkpoint.cursor_columns]
                 except KeyError as exc:
                     raise PaginationContractError(f"durable row missing cursor column: {exc.args[0]}") from exc
-                if any(value is None for value in cursor):
-                    raise PaginationContractError("durable cursor values cannot be null")
-                cursor_json = json.dumps(cursor, sort_keys=True, separators=(",", ":"))
                 row_json = json.dumps(row, sort_keys=True, separators=(",", ":"), default=_json_default)
+                if any(value is None for value in cursor):
+                    if not checkpoint.scope_complete:
+                        raise PaginationContractError("durable cursor values cannot be null on an incomplete scope")
+                    digest = hashlib.sha256(row_json.encode("utf-8")).hexdigest()
+                    occurrence = null_cursor_occurrences.get(digest, 0)
+                    null_cursor_occurrences[digest] = occurrence + 1
+                    cursor_json = json.dumps(
+                        {"__terminal_null_cursor__": [digest, occurrence]},
+                        sort_keys=True,
+                        separators=(",", ":"),
+                    )
+                else:
+                    cursor_json = json.dumps(cursor, sort_keys=True, separators=(",", ":"))
                 existing = conn.execute(
                     "SELECT row_json FROM mr_page_rows WHERE scope_id = ? AND cursor_json = ?",
                     (checkpoint.scope_id, cursor_json),
@@ -378,6 +320,24 @@ class DurablePaginationStore:
             row = conn.execute("SELECT COUNT(*) FROM mr_page_rows WHERE scope_id = ?", (scope_id,)).fetchone()
         return int(row[0])
 
+    def prune_old_scopes(self, *, max_age_hours: int = 168) -> int:
+        """Prune expired local snapshot scopes after successful ingestion only."""
+        if isinstance(max_age_hours, bool) or not isinstance(max_age_hours, int) or max_age_hours < 1:
+            raise ValueError("max_age_hours must be a positive integer")
+        with self._connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            expired = [row[0] for row in conn.execute(
+                "SELECT scope_id FROM mr_checkpoints "
+                "WHERE updated_at < datetime('now', ?) "
+                "AND json_extract(checkpoint_json, '$.scope_complete') = 1",
+                (f"-{max_age_hours} hours",),
+            ).fetchall()]
+            for scope_id in expired:
+                conn.execute("DELETE FROM mr_page_rows WHERE scope_id = ?", (scope_id,))
+                conn.execute("DELETE FROM mr_checkpoints WHERE scope_id = ?", (scope_id,))
+            conn.commit()
+        return len(expired)
+
     def read_rows(self, scope_id: str) -> list[dict[str, Any]]:
         checkpoint = self.load_checkpoint(scope_id)
         if checkpoint is None:
@@ -393,6 +353,8 @@ class DurablePaginationStore:
                 a, b = left[name], right[name]
                 if a == b:
                     continue
+                if a is None or b is None:
+                    return 1 if a is None else -1
                 result = -1 if a < b else 1
                 return result if direction == "ASC" else -result
             return 0

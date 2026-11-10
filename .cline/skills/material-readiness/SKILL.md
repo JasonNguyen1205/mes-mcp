@@ -91,12 +91,12 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 - Oracle call_timeout, the result-cache single-flight wait, and authenticated MCP transport must allow the selected timeout plus a small cleanup margin. Timeout remains part of the result-cache key.
 
 
-## Standing admin authorization for MR read-only discovery (user-approved 2026-10-21)
-- The user grants standing approval for all production data-discovery queries reasonably required to investigate, validate, and finish Material Readiness (MR), including schema/metadata discovery, receipt and GR-blocked lifecycle reconciliation, current stock, QM inspection/usage-decision evidence, demand, procurement, order allocation, and multi-case pattern validation. Do not ask for separate approval for each query within this MR read-only discovery scope.
-- The user's stated basis is that the credentials used for this workflow are read-only. Treat this as authorization for data reads, not as authorization to change data, credentials, configuration, code deployment, services, or access controls.
+## Standing authorization for MR read-only discovery
+- The standing user authorization covers bounded production data reads reasonably required to investigate, validate, and finish Material Readiness (MR), including schema/metadata discovery, receipt and GR-blocked lifecycle reconciliation, current stock, QM inspection/usage-decision evidence, demand, procurement, order allocation, and multi-case pattern validation. Execute qualifying reads under this standing authorization and record their scope and evidence.
+- This authorization covers data reads only. It does not authorize changing data, credentials, configuration, deployments, services, or access controls.
 - Every live query must still use the approved unified MES MCP `oracle_mes_read_only_query` path; use only `SELECT`/`WITH`, verified columns, narrow bound predicates, bounded result sizes, deterministic ordering, and stable pagination/checkpoints for larger populations. Inspect query/tool constraints and source semantics before execution; avoid overlapping/heavy queries.
 - Search existing project knowledge and prior evidence first. For learning, analyze the broadest practical eligible population rather than overfitting to one case; report coverage, denominator, exclusions, exceptions, freshness, and incomplete pages. A read-only result is not automatically complete or correct.
-- This standing approval does not authorize writes, DDL/DML, materialized-view refreshes, service/configuration changes, secret changes, deployments, or starting/resuming worker-mining cycles unless separately requested. Preserve all existing work and secrets.
+- This standing authorization does not cover writes, DDL/DML, materialized-view refreshes, service/configuration changes, secret changes, deployments, or starting/resuming worker-mining cycles. Preserve all existing work and secrets.
 
 
 ## SAP GR-blocked and QM interpretation guardrails (external reference checked 2026-10-21)
@@ -112,7 +112,7 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 - Query the full result set permitted by the DB-link account for the requested, well-scoped investigation. Preserve the exact returned row count and any explicit truncation/limit metadata from the MCP tool. Do not silently discard rows.
 - Keep the investigation predicate and join semantics correct: never put a limit inside a joined subquery in a way that can eliminate valid matches or bias the cohort. Define the eligible population first, then reconcile joins across that population.
 - This rule does not mean query without scope. Use verified columns, correct plant/client/material/document predicates, appropriate date or key boundaries for the question, and read-only `SELECT`/`WITH`. Avoid unnecessarily broad cross-product joins. For large outputs, use the MCP's supported streaming/result-delivery mechanism or stable keyset pagination across the full permitted population, without lowering the configured DB-link row cap. If the MCP/database enforces a cap, report it and use checkpoints to cover the full population where possible.
-- Standing MR read-only approval applies; do not ask for per-query approval within the approved MR scope. This remains read-only authorization only and does not permit writes, DDL/DML, config/secrets changes, service restarts, or deployment.
+- Execute bounded MR reads within the defined scope under the standing authorization. Production writes, DDL/DML, config/secrets changes, service restarts, and deployment remain outside this scope.
 
 
 ## MR live evidence checkpoint (2026-10-21; unified MES MCP read-only queries)
@@ -193,3 +193,37 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 - Independent current-stock checks disagree with treating that batch as on hand: purpose-built MARD evidence returned all 9 storage locations for material 1847650 with LABST/INSME/SPEME/RETME/EINME/UMLME zero; exact MCHB and purpose-built batch-stock evidence returned rows for batch 0000165521 at 673C and 673D with all reported batch stock categories zero. Purpose-built MSKU/MSLB evidence returned no customer/vendor special-stock rows for any of the six component materials in the exact plant/material scope; this does not cover every special-stock category. Investigate what P_EWM_A / FOLGEAKTI_EWM=X means for the local selected set and where the stock should be represented, using approved read-only evidence only.
 - Overall SO 1029950 / product 20007574 / plant 6730 remains UNVERIFIED. Allocation to the production order is not proven for either candidate PO, the 1847650 current-balance contradiction remains open, and four component materials have no candidate PO row in the searched scope. Do not promote canonical knowledge or sync AnythingLLM until stock, QM, date/UOM, and allocation gates pass.
 - Validation after this continuation: git diff --check exit 0; targeted supply-pipeline tests 7 passed; full `uv run pytest -q --tb=short` 298 passed in 9.45 s. Preserve all existing dirty/untracked files, including `tests/test_qamb_matdoc_exact_item.py`; no writes to production, commits, or service restarts were performed.
+
+
+## Cross-tool learning checkpoint — 2026-10-28
+
+Read rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28.md before continuing the current branch. Key constraints:
+- 20002517 is configured as a phantom assembly at plant 6730 (T460A/T460T SOBSL=50, DUMPS=X); BOM 00007195 is only single-level evidence, not a validated effective explosion. Reconcile STAS/effectivity/change number and parent order BOM vs RESB before counting components.
+- 20002518 is externally procured at plant 6730 (MARC BESKZ=E). Batch 0000132074 reconciles MATDOC +243 receipt -122 consumption to 121 ST in EWM, but eligibility/QM/stock posting/allocation remain unresolved.
+- EWM product identity uses MARA.SCM_MATID_GUID16 RAW16 ↔ /SCWM/AQUA.MATID RAW16; T000.LOGSYS selects the relevant TMAPSTLOC mapping. AQUA is warehouse-level and has no LGORT; do not assert exact SLoc from quant rows.
+- Preserve the operator hold on starting/resuming worker-mining cycles. Current evidence did not verify a continuous SAP-to-ES miner or any mining* indices. Do not claim the miner is active.
+- Keep MR UNVERIFIED. This knowledge update does not authorize service/config changes or production writes.
+
+
+## Superseding project-wide mining/discovery checkpoint — 2026-10-29
+
+This dated checkpoint supersedes the 2026-10-28 note that continuous SAP-to-ES mining had not been verified and that an operator hold remained on starting the miner. The user has since authorized the bounded hourly Material Readiness mining workflow.
+
+- Mining is an hourly scheduled **oneshot** service that performs bounded approved unified MES MCP reads and ingests them into Elasticsearch. The service being inactive after exit status 0 is normal; the systemd timer is the scheduler. Do not call it a continuously running long-lived process.
+- The latest captured run is snapshot `20261028T210140Z`, started 2026-10-29 04:01:40 ICT. It reported `COMPLETE_WITH_GAPS`. The timer was active and the oneshot exited successfully. Local full tests reported 472 passed / 1 skipped; py_compile and git diff --check passed.
+- For SO 1029568, client 500 / plant 6730, materials 20007335 and 1851960 both have MARC BESKZ=E and SOBSL=50, whose verified plant-specific customizing text is “Phantom assembly”. DISMM X0 means “W/O MRP, with BOM Explosion”; DISMM ND means “No planning”. These may explain empty PLAF scopes, but causality is not established; do not change SAP configuration.
+- 1851960 remains a critical BOM/order discrepancy: BOM 00007849 alternative 01 has no active material-component row and parent item POSTP=N, but the order has residual RESB demand of 2,500 ST. Preserve the demand and investigate order BOM/effectivity/phantom semantics; do not double count or silently drop it.
+- MATDOC now uses contiguous inclusive 90-day windows across the 365-day lookback, durable keyset checkpoints, and cursor (BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE). Per-window page cap, cursor/query/index/status errors must remain incomplete. MDOC and MDOC_CP records must not overwrite or be naively netted.
+- **Outstanding deployment verification gap:** a bounded ES query for SCOPE_STATUS snapshot 20261028T210140Z returned zero hits although the local runner reported scope-status indexing as OK. Follow-up Local Cline result retrieval failed, so actual stored fields/index persistence remain unverified. Diagnose only through authorized mining inventory and ES-based query tools. Do not use direct ES HTTP/clients or fall back to SAP queries in the discovery task.
+- Overall Material Readiness remains UNVERIFIED. No READY_FOR_RELEASE or formal SHORTAGE until demand, recursive sourcing, current eligible stock, receipt/reversal lifecycle, receipt-specific QM release, order allocation and line fulfillment are reconciled.
+
+
+## SAP catalogue-driven Elasticsearch discovery (2026-10-30)
+
+- Before MR discovery, read `rag/sap/SAP_METADATA_CATALOGUE.md`, `rag/sap/SAP_METADATA_RELATIONSHIP_CATALOGUE.md`, and `rag/sap/MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md`. Pin catalogue version 1.0.0 and retain the workbook-only evidence status until verified.
+- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the MR discovery worker reads ES-indexed business data only through the registered MES MCP `sap_query_mined_data` tool.
+- Capture and validate the exact registered tool schema, query modes, index/source provenance, pagination, sort/aggregation behavior, freshness and completeness before business-data discovery. Never guess arguments or substitute direct Oracle, SAP, Elasticsearch clients or unregistered wrappers.
+- Use the catalogue to plan candidate relationships, not to assume joins. Verify exact keys, client scope, grain, cardinality, duplicate/null/fan-out behavior and coverage. Keep all candidate paths unverified until evidence is complete.
+- No arbitrary discovery caps on orders, materials, tables or relationship candidates. Use deterministic keyset pagination and reconcile per-page and grouped totals. Never limit a base relation before a join where it can hide matches.
+- Preserve order-specific component demand, eligible stock, procurement, GR/reversal, QM, UOM, allocation and MES staging/fulfillment as separate evidence gates. A PO schedule is not stock; material equality is not allocation; zero ES rows are scoped not-found, not global absence.
+- Use only `READY_FOR_RELEASE`, `AT_RISK`, `SHORTAGE`, or `UNVERIFIED` under the decision contract in the workflow. Missing/stale/incomplete/contradictory evidence remains `UNVERIFIED`, never an inferred shortage.

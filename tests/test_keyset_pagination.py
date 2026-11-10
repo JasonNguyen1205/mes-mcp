@@ -227,3 +227,34 @@ class KeysetResearchTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_terminal_short_page_may_contain_null_cursor_without_persisting_null(self):
+        consumed = []
+        response = page([{"ID": 3}, {"ID": None}], 5)
+        result = run_keyset_research(
+            lambda _after, _size: response,
+            scope_id="terminal-null-cursor-scope",
+            cursor_columns=("ID",),
+            page_size=5,
+            on_page=lambda rows: consumed.extend(rows),
+        )
+        self.assertTrue(result.scope_complete)
+        self.assertEqual(result.rows_seen, 2)
+        self.assertEqual(consumed, [{"ID": 3}, {"ID": None}])
+        self.assertEqual(result.checkpoint.after_values, (3,))
+
+    def test_full_page_with_null_cursor_or_non_null_after_null_is_rejected(self):
+        with self.assertRaisesRegex(PaginationContractError, "cursor values must be non-null"):
+            run_keyset_research(
+                lambda _after, size: page([{"ID": 3}, {"ID": None}], size),
+                scope_id="full-null-cursor-scope",
+                cursor_columns=("ID",),
+                page_size=2,
+            )
+        with self.assertRaisesRegex(PaginationContractError, "followed a terminal NULL"):
+            run_keyset_research(
+                lambda _after, size: page([{"ID": None}, {"ID": 3}], size),
+                scope_id="null-ordering-scope",
+                cursor_columns=("ID",),
+                page_size=5,
+            )

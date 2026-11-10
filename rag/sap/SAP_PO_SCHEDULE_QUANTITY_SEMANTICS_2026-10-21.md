@@ -15,6 +15,6 @@
 - 75 active schedule lines had physical outstanding MENGE-WEMNG > 0. Only 34 active lines across 16 materials had project MRP-open MENGE-DABMG > 0. No active MRP-open line was due on or before 2026-10-22.
 - PO 4500094400/00010, material 1825591: MENGE=3100.032 KG, WEMNG=0, DABMG=MENGE, INSMK=X, EKET/EKES date 2026-10-22, linked PR LFDAT 2026-11-07. Date conflict remains unresolved; exact EKBE query returned no rows in the recorded scope.
 - PO 4500083937/00040, material 20002420: MENGE=35000 ST, WEMNG=0, DABMG=MENGE, INSMK=X, EKET date 2026-10-22, AB confirmation date 2026-10-28. Exact EKBE query returned no rows in the recorded scope.
-- Material readiness remains UNVERIFIED: these rows do not prove GR, QM release, unrestricted stock, or allocation to production order 000001028258. Do not repeat the exhausted scope; obtain approval before any new exact production query.
+- Material readiness remains UNVERIFIED: these rows do not prove GR, QM release, unrestricted stock, or allocation to production order 000001028258. Do not repeat the exhausted scope; define a distinct, justified query and follow the current bounded read-only query contract.
 
 Evidence: /home/jason_nguyen/mes-mcp-validation/po-schedule-1028258-verification-20261021-corrected.md and the corresponding JSONL, pagination state, and confirmation/history JSON in /home/jason_nguyen/mes-mcp-validation.

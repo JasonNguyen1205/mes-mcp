@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly resumable ZP01 Material Readiness mining
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=1min
+Unit=mes-mcp-material-readiness-mining.service
+
+[Install]
+WantedBy=timers.target

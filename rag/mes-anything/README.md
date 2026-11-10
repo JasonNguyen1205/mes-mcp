@@ -10,6 +10,7 @@ This directory holds curated, human-readable knowledge artifacts imported from `
 - `MES_SAP_INTEGRATION.md` — promoted MES/SAP integration knowledge generated 2026-10-15.
 - `SAP_INTELLIGENCE.md` — promoted SAP consolidated knowledge generated 2026-10-15.
 - `MATERIAL_READINESS_RULES.md` — Material Readiness learning rules from mes-anything.
+- `MR_CROSS_TOOL_LEARNINGS_2026-10-29.md` — dated SO 1029568 mining, phantom-BOM/RESB discrepancy, bounded MATDOC evidence, and ES verification gap; operational verdict remains UNVERIFIED.
 - `MES_RESULT_DATA_BLOB_LEARNING_20261009.md` — historical engineering sample of station `RESULT_DATA` payloads. Its sample frequencies are not site-wide defect rates or current production status.
 - `SD_PP_MM_RAG_AGENTS_AND_TOOLS.md` — supplementary, source-labeled SAP SD–PP–MM RAG/agent/tool architecture extracted from the user-provided four-page PDF on 2026-10-18; proposed tools and example data are not claimed as live or deployed.
 

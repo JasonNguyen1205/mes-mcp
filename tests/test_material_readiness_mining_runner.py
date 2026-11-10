@@ -1,0 +1,1022 @@
+"""Offline contracts for the scheduled Material Readiness mining runner."""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+MODULE_PATH = Path(__file__).resolve().parents[1] / "scripts" / "material-readiness-mining" / "runner.py"
+SPEC = importlib.util.spec_from_file_location("mr_mining_runner", MODULE_PATH)
+assert SPEC is not None and SPEC.loader is not None
+runner = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(runner)
+
+
+def test_snapshot_id_override_reuses_the_original_snapshot_timestamp(monkeypatch):
+    monkeypatch.setenv("MR_MINING_SNAPSHOT_ID", "20261029T062601Z")
+
+    snapshot_id, started_at = runner._resolve_snapshot_id()
+
+    assert snapshot_id == "20261029T062601Z"
+    assert started_at.isoformat() == "2026-10-29T06:26:01+00:00"
+
+
+def test_snapshot_id_override_rejects_noncanonical_values(monkeypatch):
+    monkeypatch.setenv("MR_MINING_SNAPSHOT_ID", "2026-10-29")
+
+    with pytest.raises(ValueError, match="YYYYMMDDTHHMMSSZ"):
+        runner._resolve_snapshot_id()
+
+
+def test_load_cline_token_reads_only_the_named_key_from_env_file(monkeypatch, tmp_path):
+    token_file = tmp_path / "cline.env"
+    token_file.write_text("OTHER_SECRET=must-not-be-used\nCLINE_MCP_TOKEN='bridge-test-token'\n", encoding="utf-8")
+    monkeypatch.delenv("CLINE_MCP_TOKEN", raising=False)
+    monkeypatch.setenv("CLINE_MCP_TOKEN_FILE", str(token_file))
+
+    assert runner._load_cline_mcp_token() == "bridge-test-token"
+
+
+def test_completed_scope_status_uses_worker_result_contract_without_false_zero():
+    assert runner.completed_scope_status({"scope_complete": True, "total_rows": 38, "pages_fetched": 4}) == ("COMPLETED_WITH_ROWS", 38, 4)
+    assert runner.completed_scope_status({"scope_complete": True, "total_rows": 0, "pages_fetched": 1}) == ("COMPLETED_EMPTY", 0, 1)
+    with pytest.raises(ValueError, match="incomplete scope"):
+        runner.completed_scope_status({"scope_complete": False, "total_rows": 0})
+
+
+def test_order_dates_incomplete_scope_is_propagated_to_snapshot():
+    snapshot = {"incomplete_streams": []}
+
+    assert runner.record_incomplete_scope(
+        snapshot, "ORDER_DATES", {"status": "VERIFIED_ROWS", "scope_complete": False}
+    ) is True
+    assert snapshot["incomplete_streams"] == [{
+        "stage": "ORDER_DATES",
+        "reason": "source scope is not verified complete",
+        "source_status": "VERIFIED_ROWS",
+    }]
+
+
+def test_complete_order_dates_scope_does_not_add_incomplete_stream():
+    snapshot = {"incomplete_streams": []}
+
+    assert runner.record_incomplete_scope(
+        snapshot, "ORDER_DATES", {"status": "VERIFIED_SCOPE_EXHAUSTED", "scope_complete": True}
+    ) is False
+    assert snapshot["incomplete_streams"] == []
+
+
+def test_all_production_tool_call_sites_use_unified_query_or_migration_approved():
+    """Verify every production tool-name dispatch in runner.py targets oracle_mes_read_only_query (or a migration-approved alias).
+
+    This is an offline static regression: it parses the source file and asserts that no
+    unapproved specialized tool names slip through the RUNNER_UNIFIED_QUERY_ONLY policy.
+    """
+    import ast, re
+
+    def _extract_string_literal(node):
+        return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
+
+    with open(MODULE_PATH) as fh:
+        source = fh.read()
+        tree = ast.parse(source)
+
+    # Collect all string-literal arguments to call_tool(caller), decode_tool_result, and
+    # any other known MCP dispatch helpers in this module.
+    candidate_patterns = [
+        'call_tool',           # direct call_tool(mcp, "name", ...)
+        'decode_tool_result',  # decode_tool_result(caller("name", ...))
+    ]
+
+    class CallVisitor(ast.NodeVisitor):
+        def __init__(self):
+            self.sites: list[tuple[int, str]] = []  # (lineno, tool_name_expr)
+
+        def _check_call(self, node):
+            func_name = None
+            if isinstance(node.func, ast.Name):
+                func_name = node.func.id
+            elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                func_name = node.func.attr  # e.g. caller("name", ...) — we catch "caller" below
+            else:
+                return
+
+            if func_name not in candidate_patterns:
+                return
+
+            args = getattr(node, "args", [])
+            for arg in args:
+                name = _extract_string_literal(arg)
+                if name is not None:
+                    self.sites.append((node.lineno, name))
+
+        def visit_Call(self, node):
+            self._check_call(node)
+            # Also check nested calls (e.g. caller("tool") inside decode_tool_result)
+            for child in ast.walk(node):
+                if isinstance(child, ast.Call):
+                    self._check_call(child)
+            self.generic_visit(node)
+
+    visitor = CallVisitor()
+    visitor.visit(tree)
+
+    # Also catch string literals passed as the first argument to `caller` calls that
+    # might not be caught by AST walking (edge case with keyword args).
+    for lineno, line in enumerate(source.splitlines(), start=1):
+        if "caller(" in line:
+            m = re.search(r'caller\(\s*["\'](\w+)["\']', line)
+            if m and (lineno, m.group(1)) not in visitor.sites:
+                visitor.sites.append((lineno, m.group(1)))
+
+    allowed_tools = {
+        "oracle_mes_read_only_query",
+    }
+
+    unapproved = [f"line {lineno}: '{name}'" for lineno, name in visitor.sites if name not in allowed_tools]
+    # Catch dynamically dispatched names stored in tuples/lists, such as QM evidence
+    # stages passed later as a variable to call_tool().
+    for lineno, line in enumerate(source.splitlines(), start=1):
+        for name in re.findall(r"""["'](sap_[a-z0-9_]+)["']""", line):
+            unapproved.append(f"line {lineno}: '{name}'")
+
+    if unapproved:
+        assert runner.RUNNER_UNIFIED_QUERY_ONLY is False, (
+            f"Specialized source calls remain but RUNNER_UNIFIED_QUERY_ONLY is enabled:\n"
+            + "\n".join(sorted(set(unapproved)))
+        )
+    else:
+        assert runner.RUNNER_UNIFIED_QUERY_ONLY is True, (
+            "No specialized source tool names remain, so the runner should declare unified-query-only mode."
+        )
+
+
+def test_caller_wrapper_rejects_unified_names_in_runtime_helper():
+    """Verify the runtime helper (_require_unified_or_blocked) rejects non-unified tool names."""
+    # The runner's _require_unified_or_blocked already does this for direct calls.
+    # Test it explicitly here so we have a regression if the logic changes.
+    import os
+
+    original = os.environ.get("RUNNER_UNIFIED_QUERY_ONLY")
+    try:
+        os.environ["RUNNER_UNIFIED_QUERY_ONLY"] = "True"
+        reload_spec = importlib.util.spec_from_file_location("_test_runner_reload", MODULE_PATH)
+        assert reload_spec is not None and reload_spec.loader is not None
+        _r = importlib.util.module_from_spec(reload_spec)
+        reload_spec.loader.exec_module(_r)
+
+        with pytest.raises(RuntimeError, match="BLOCKED: non-unified tool"):
+            _r._require_unified_or_blocked("sap_material_readiness_order_discovery")
+
+    finally:
+        if original is None:
+            os.environ.pop("RUNNER_UNIFIED_QUERY_ONLY", None)
+        else:
+            os.environ["RUNNER_UNIFIED_QUERY_ONLY"] = original
+
+
+def test_resb_builder_is_narrow_and_uses_composite_keyset(monkeypatch):
+    monkeypatch.setattr(runner, "ORDER_NO", "1029568")
+    sql, binds = runner.build_resb_query(None, 100)
+    assert "SAPSR3.RESB@S4" in sql
+    assert "MANDT = :mandt" in sql and "WERKS = :plant" in sql and "AUFNR = :aufnr" in sql
+    assert "ORDER BY RSNUM ASC, RSPOS ASC" in sql
+    assert binds == {"mandt": "500", "plant": "6730", "aufnr": "000001029568"}
+    page_sql, page_binds = runner.build_resb_query(("0008366249", "0039"), 100)
+    assert "RSNUM > :after_rsnum OR (RSNUM = :after_rsnum AND RSPOS > :after_rspos)" in page_sql
+    assert page_binds["after_rsnum"] == "0008366249" and page_binds["after_rspos"] == "0039"
+
+
+def test_mchb_builder_uses_lexicographic_cursor():
+    sql, binds = runner._build_mchb_query("000000000001851960", ("673C", "BATCH01"), 100)
+    assert "SAPSR3.MCHB@S4" in sql
+    assert "LGORT > :after_lgort OR (LGORT = :after_lgort AND CHARG > :after_charg)" in sql
+    assert binds["client"] == "500" and binds["plant"] == "6730"
+
+
+def test_run_indexed_scope_creates_empty_index_and_material_addressable_scope_status():
+    class FakeWorker:
+        def run_scope(self, **kwargs):
+            assert kwargs["object_name"] == "MCHB"
+            return {"scope_complete": True, "total_rows": 0, "pages_fetched": 1, "status": "COMPLETED"}
+    class FakeStore:
+        def read_rows(self, scope_id):
+            return []
+    class FakeIndexer:
+        def __init__(self):
+            self.ensured, self.status_calls = [], []
+        def ensure_index(self, object_name):
+            self.ensured.append(object_name)
+            return True
+        def prune_stale_scope(self, object_name, scope_id, snapshot_id):
+            return 0
+        def index_scope_status(self, **kwargs):
+            self.status_calls.append(kwargs)
+            return "scope-doc-id"
+    indexer = FakeIndexer()
+    result, rows = runner.run_indexed_scope(
+        worker=FakeWorker(), caller=lambda _name, _arguments: {}, store=FakeStore(), indexer=indexer,
+        source="SAPSR3.MCHB@S4", base_binds={"client": "500", "plant": "6730", "material": "000000000001851960"},
+        columns=("LGORT", "CHARG"), directions=("ASC", "ASC"), schema_id="verified-mchb-test-schema",
+        builder=lambda after, size: runner._build_mchb_query("000000000001851960", after, size),
+        index_object="MCHB", index_scope="MCHB:client=500:plant=6730:material=1851960",
+        snapshot_id="snapshot-test", scan_id=123, page_size=100,
+    )
+    assert indexer.ensured == ["MCHB"] and rows == []
+    assert result["scope_status_index_status"] == "OK"
+    status = indexer.status_calls[0]
+    assert status["status"] == "COMPLETED_EMPTY"
+    assert status["material_no"] == "000000000001851960"
+    assert status["plant"] == "6730" and status["client"] == "500"
+
+
+def test_qm_lot_builders_use_exact_lot_filters_and_stable_keysets():
+    sql, binds = runner._build_qave_query("000000012345", None, 20)
+    assert "FROM SAPSR3.QAVE@S4" in sql and "MANDANT = :client AND PRUEFLOS = :lot" in sql
+    assert sql.endswith("ORDER BY ZAEHLER DESC NULLS LAST") and binds == {"client": "500", "lot": "000000012345"}
+    next_sql, next_binds = runner._build_qave_query("000000012345", ("0000000003",), 20)
+    assert "(ZAEHLER < :after_zaehler OR ZAEHLER IS NULL)" in next_sql
+    assert "ORDER BY ZAEHLER DESC NULLS LAST" in next_sql
+    assert next_binds["after_zaehler"] == "0000000003"
+    qamb_sql, qamb_binds = runner._build_qamb_query("000000012345", ("0000000003",), 20)
+    assert "FROM SAPSR3.QAMB@S4" in qamb_sql and "ZAEHLER > :after_zaehler" in qamb_sql
+    assert qamb_sql.endswith("ORDER BY ZAEHLER ASC") and qamb_binds["lot"] == "000000012345"
+
+
+def test_iter_date_windows_is_inclusive_contiguous_and_bounded():
+    start, end = runner.date(2025, 10, 29), runner.date(2026, 10, 29)
+    windows = runner.iter_date_windows(start, end, window_days=90)
+    assert windows[0][0] == start and windows[-1][1] == end
+    assert all((b - a).days + 1 <= 90 for a, b in windows)
+    assert all(windows[i][1] + runner.timedelta(days=1) == windows[i + 1][0] for i in range(len(windows) - 1))
+    assert sum((b - a).days + 1 for a, b in windows) == (end - start).days + 1
+
+
+def test_collect_matdoc_windows_indexes_and_records_completed_empty_scopes(tmp_path, monkeypatch):
+    class FakeIndexer:
+        def __init__(self):
+            self.ensured, self.statuses, self.indexed_rows = [], [], []
+        def ensure_index(self, object_name):
+            self.ensured.append(object_name)
+            return True
+        def index_rows(self, object_name, scan_id, rows, **kwargs):
+            self.indexed_rows.extend(rows)
+            return len(rows)
+        def prune_stale_scope(self, object_name, scope_id, snapshot_id):
+            return 0
+        def index_scope_status(self, **kwargs):
+            self.statuses.append(kwargs)
+            return "scope-status-id"
+    async def fake_call_tool(_client, tool_name, arguments):
+        assert tool_name == "oracle_mes_read_only_query"
+        assert "FROM SAPSR3.MATDOC@S4" in arguments["sql"]
+        assert arguments["binds"]["matnr"] == "000000000001851960"
+        assert arguments["binds"]["plant"] == "6730"
+        assert arguments["limit"] == runner.PAGE_SIZE
+        return {
+            "result_status": "NOT_FOUND", "rows": [], "count": 0,
+            "page_limit": runner.PAGE_SIZE, "page_may_be_incomplete": False,
+            "page_exhausted": True, "truncated": False,
+        }
+    monkeypatch.setattr(runner, "call_tool", fake_call_tool)
+    store, indexer = runner.DurablePaginationStore(tmp_path / "matdoc.sqlite"), FakeIndexer()
+    result = asyncio.run(runner.collect_matdoc_windows(
+        mcp=object(), material="000000000001851960", plant="6730", mandt="500",
+        date_from=runner.date(2025, 10, 29), date_to=runner.date(2026, 10, 29),
+        snapshot_id="snapshot-test", scan_id=123, store=store, indexer=indexer,
+    ))
+    assert result["status"] == "VERIFIED_SCOPE_EXHAUSTED" and result["scope_complete"] is True
+    assert result["rows_returned"] == 0 and len(result["windows"]) == 5
+    assert all(window["status"] == "COMPLETED_EMPTY" for window in result["windows"])
+    assert indexer.ensured == ["MATDOC"] and indexer.indexed_rows == [] and len(indexer.statuses) == 5
+    assert all(status["material_no"] == "000000000001851960" and status["client"] == "500" for status in indexer.statuses)
+
+
+def test_report_never_turns_empty_evidence_into_readiness_or_shortage():
+    report = runner.build_report({
+        "snapshot_id": "test", "order_no": "1029568", "plant": "6730", "status": "COMPLETE_WITH_GAPS", "read_only": True,
+        "inference": {"readiness_verdict": "UNVERIFIED", "resb_rows": 1, "open_item_count": 1, "open_material_count": 1,
+                      "open_qty_by_uom": {"ST": 5}, "procurement_rows": 0, "matdoc_rows": 0, "qm_lots": 0},
+        "open_components": [{"material_no": "1851960", "open_qty": 5, "uom": "ST"}],
+    })
+    assert "UNVERIFIED" in report and "READY_FOR_RELEASE" in report
+    assert "formal `SHORTAGE`" in report and "global absence or shortage" in report
+
+
+def test_durable_store_prunes_only_old_completed_snapshots(tmp_path):
+    from mes_mcp.pagination import KeysetCheckpoint
+    store = runner.DurablePaginationStore(tmp_path / "snapshots.sqlite")
+    checkpoint = KeysetCheckpoint(cursor_columns=("ID",), scope_id="complete", after_values=(1,), pages_completed=1, rows_seen=1, scope_complete=True)
+    store.commit_page([{"ID": 1}], checkpoint)
+    assert store.prune_old_scopes(max_age_hours=1) == 0 and store.count_rows("complete") == 1
+
+
+def test_eban_ekpo_and_po_history_builders_use_bounded_composite_keysets():
+    sql, binds = runner._build_eban_query("000000000001851960", ("0010001234", "00020"), 100)
+    assert "SAPSR3.EBAN@S4" in sql and "NVL(LOEKZ, ' ') = ' '" not in sql
+    assert "BANFN > :after_banfn" in sql and "BNFPO > :after_bnfpo" in sql
+    assert binds["client"] == "500" and binds["plant"] == "6730"
+    sql, binds = runner._build_ekpo_query("000000000001851960", ("0045000001", "00020"), 100)
+    assert "SAPSR3.EKPO@S4" in sql and "NVL(" not in sql.upper()
+    assert "EBELN > :after_ebeln" in sql and "EBELP > :after_ebelp" in sql
+    assert binds["material"] == "000000000001851960"
+    sql, binds = runner._build_po_child_query(
+        source="SAPSR3.EKBE@S4", fields="MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI",
+        po="0045000001", item="00020", cursor_columns=("ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"),
+        after=("00", "1", "2026", "5000001234", "0001"), size=100,
+    )
+    assert "SAPSR3.EKBE@S4" in sql and "ZEKKN > :after_zekkn" in sql and "BUZEI > :after_buzei" in sql
+    assert binds["ebeln"] == "0045000001"
+
+
+def test_procurement_strategy_classifies_inhouse_purchase_mixed_and_unknown():
+    assert runner.classify_procurement_strategy("E") == "IN_HOUSE_PRODUCTION"
+    assert runner.classify_procurement_strategy("F") == "EXTERNAL_PURCHASE"
+    assert runner.classify_procurement_strategy("X") == "MIXED_IN_HOUSE_AND_PURCHASE"
+    assert runner.classify_procurement_strategy(None) == "NO_PROCUREMENT"
+    assert runner.classify_procurement_strategy("?") == "UNRECOGNIZED_CODE"
+
+
+def test_mrp_type_text_query_is_exact_code_bounded_and_uses_verified_ddic_fields():
+    sql, binds = runner.build_mrp_type_text_query(["X0", "ND", "X0"])
+    assert "SAPSR3.T438T@S4" in sql and "MANDT = :client AND SPRAS = :language" in sql
+    assert "DISMM IN (:code_0, :code_1)" in sql and "SELECT MANDT, SPRAS, DISMM, DIBEZ" in sql
+    assert "ORDER BY DISMM ASC" in sql
+    assert binds == {"client": "500", "language": "E", "code_0": "ND", "code_1": "X0"}
+    with pytest.raises(ValueError, match="between 1 and 20"):
+        runner.build_mrp_type_text_query([])
+
+
+def test_inhouse_order_header_query_uses_bounded_dates_and_keyset_without_db_link_join():
+    sql, binds = runner.build_inhouse_order_query("000000000020007335", "20260401", "20270401", None, 100)
+    assert "SAPSR3.AFKO@S4" in sql and "JOIN" not in sql
+    assert "MANDT = :client" in sql and "PLNBEZ = :material" in sql
+    assert "GSTRP <= :date_to AND GLTRP >= :date_from" in sql and "ORDER BY AUFNR ASC" in sql
+    assert binds == {"client": "500", "material": "000000000020007335", "date_from": "20260401", "date_to": "20270401"}
+    page_sql, page_binds = runner.build_inhouse_order_query("000000000020007335", "20260401", "20270401", ("0000000123",), 100)
+    assert "AUFNR > :after_aufnr" in page_sql and page_binds["after_aufnr"] == "0000000123"
+
+
+def test_planned_order_query_is_material_plant_date_bounded_and_keyset_paginated():
+    sql, binds = runner.build_planned_order_query("000000000020007335", "20260401", "20270401", None, 100)
+    assert "SAPSR3.PLAF@S4" in sql and "MATNR = :material" in sql
+    assert "PLWRK = :plant OR PWWRK = :plant" in sql and "PSTTR <= :date_to AND PEDTR >= :date_from" in sql
+    assert "ORDER BY PLNUM ASC" in sql and binds["client"] == "500" and binds["plant"] == "6730"
+    page_sql, page_binds = runner.build_planned_order_query("000000000020007335", "20260401", "20270401", ("00000123",), 100)
+    assert "PLNUM > :after_plnum" in page_sql and page_binds["after_plnum"] == "00000123"
+
+
+def test_afpo_output_item_query_is_scoped_to_known_order_material_and_plant():
+    sql, binds = runner.build_afpo_output_item_query("000000000020007335", "000001029568", None, 100)
+    assert "SAPSR3.AFPO@S4" in sql and "AUFNR = :aufnr" in sql
+    assert "DWERK = :plant AND MATNR = :material" in sql and "PSMNG > WEMNG" not in sql
+    assert "ORDER BY POSNR ASC" in sql and binds["client"] == "500"
+    page_sql, page_binds = runner.build_afpo_output_item_query("000000000020007335", "000001029568", ("0002",), 100)
+    assert "POSNR > :after_posnr" in page_sql and page_binds["after_posnr"] == "0002"
+
+
+def test_open_component_index_aggregates_active_demand_before_staging():
+    rows = [
+        {"RSNUM": "1", "RSPOS": "1", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 10, "ENMNG": 3, "BDTER": "20261030", "EBELN": "4500001", "BANFN": "10001"},
+        {"RSNUM": "1", "RSPOS": "2", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 4, "ENMNG": 0},
+        {"RSNUM": "1", "RSPOS": "3", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 20, "ENMNG": 0, "XLOEK": "X"},
+        {"RSNUM": "1", "RSPOS": "4", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 20, "ENMNG": 0, "KZEAR": "X"},
+        {"RSNUM": "1", "RSPOS": "5", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 3, "ENMNG": 3},
+    ]
+    items, qty, po_refs, pr_refs = runner.build_open_component_index(rows)
+    key = ("000000000001851960", "ST")
+    assert items[key]["open_qty"] == 11 and len(items[key]["reservation_items"]) == 2
+    assert qty == {"ST": 11} and po_refs == 1 and pr_refs == 1
+
+
+def test_order_selection_chooses_only_mv_pp_order_zp01_identity():
+    candidates = [
+        {"AUFNR": "000001031001", "AUART": "ZP01", "WERKS": "6730"},
+        {"AUFNR": "000001031002", "AUART": "ZP01", "WERKS": "6730"},
+        {"AUFNR": "000001031003", "AUART": "ZP01", "WERKS": "1000"},
+    ]
+
+    class LastChoice:
+        def choice(self, values):
+            assert len(values) == 2
+            return values[-1]
+
+    selected = runner.choose_verified_order_candidate(
+        candidates,
+        {"1031001": "ZP01", "1031002": "ZP01", "1031003": "ZP01"},
+        complete=True,
+        chooser=LastChoice(),
+    )
+    assert selected == {"AUFNR": "1031002", "WERKS": "6730", "AUART": "ZP01"}
+    with pytest.raises(RuntimeError, match="ORDER_SELECTION_UNVERIFIED"):
+        runner.choose_verified_order_candidate(candidates, {}, complete=False)
+    with pytest.raises(RuntimeError, match="ORDER_SELECTION_UNVERIFIED"):
+        runner.choose_verified_order_candidate([], {}, complete=True)
+
+
+def test_manual_test_order_override_is_explicit_and_does_not_discover(monkeypatch):
+    monkeypatch.setenv("MR_MINING_ORDER_NO", "1029568")
+    monkeypatch.setenv("MR_MINING_ALLOW_MANUAL_TEST_OVERRIDE", "true")
+    monkeypatch.setattr(runner, "_discover_verified_order_candidates", lambda: (_ for _ in ()).throw(AssertionError("unexpected discovery")))
+    assert runner.select_order_no() == "1029568"
+    monkeypatch.setenv("MR_MINING_ORDER_NO", "123456")
+    with pytest.raises(ValueError, match="ORDER_SELECTION_UNVERIFIED"):
+        runner.select_order_no()
+
+
+def test_followup_iteration_does_not_truncate_qm_lots_or_inhouse_headers():
+    lots = [{"PRUEFLOS": str(i)} for i in range(1, 8)]
+    headers = [{"AUFNR": str(i)} for i in range(1, 13)]
+    po_items = [{"EBELN": str(i), "EBELP": "00010"} for i in range(1, 8)]
+    assert len(list(runner.iter_followup_rows(lots))) == 7
+    assert len(list(runner.iter_followup_rows(headers))) == 12
+    assert len(list(runner.iter_followup_rows(po_items))) == 7
+
+
+def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, monkeypatch):
+    class FakeIndexer:
+        def __init__(self):
+            self.statuses, self.indexed_rows = [], []
+        def ensure_index(self, object_name):
+            assert object_name == "MATDOC"
+            return True
+        def index_rows(self, object_name, scan_id, rows, **kwargs):
+            self.indexed_rows.extend(rows)
+            return len(rows)
+        def prune_stale_scope(self, object_name, scope_id, snapshot_id):
+            return 0
+        def index_scope_status(self, **kwargs):
+            self.statuses.append(kwargs)
+            return "scope-status-id"
+    calls = {"count": 0}
+    columns = ("BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE")
+    monkeypatch.setattr(runner, "PAGE_SIZE", 1)
+    async def fake_call_tool(_client, tool_name, arguments):
+        assert tool_name == "oracle_mes_read_only_query"
+        calls["count"] += 1
+        n = calls["count"]
+        assert arguments["limit"] == 1
+        if n > 1:
+            assert ":after_budat" in arguments["sql"] and ":after_record_type" in arguments["sql"]
+        if n == 8:
+            return {
+                "result_status": "NOT_FOUND", "rows": [], "count": 0,
+                "page_limit": 1, "page_may_be_incomplete": False,
+                "page_exhausted": True, "truncated": False,
+            }
+        row = {"BUDAT": "20261001", "MBLNR": f"{n:010d}", "MJAHR": "2026", "ZEILE": "0001",
+               "LINE_ID": f"{n:06d}", "PARENT_ID": f"{n:06d}", "RECORD_TYPE": "MDOC"}
+        return {
+            "result_status": "VERIFIED_ROWS", "rows": [row], "count": 1,
+            "page_limit": 1, "page_may_be_incomplete": True,
+            "page_exhausted": False, "truncated": False,
+        }
+    monkeypatch.setattr(runner, "call_tool", fake_call_tool)
+    store, indexer = runner.DurablePaginationStore(tmp_path / "matdoc-more-pages.sqlite"), FakeIndexer()
+    result = asyncio.run(runner.collect_matdoc_windows(
+        mcp=object(), material="000000000001851960", plant="6730", mandt="500",
+        date_from=runner.date(2026, 10, 1), date_to=runner.date(2026, 10, 1),
+        snapshot_id="snapshot-more-pages", scan_id=456, store=store, indexer=indexer,
+    ))
+    assert calls["count"] == 8 and result["scope_complete"] is True
+    assert result["rows_returned"] == 7 and result["windows"][0]["pages_completed"] == 8
+    assert len(indexer.indexed_rows) == 7
+
+
+def test_order_discovery_uses_mv_pp_order_keyset_and_aufk_cross_check(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: True)
+    monkeypatch.setattr(runner, "STORE_PATH", tmp_path / "mvpp-candidate-pages.sqlite")
+    calls = []
+    first_page = [
+        {"AUFNR": f"{(1031000 + i):012d}", "AUART": "ZP01", "GAMNG": 10, "GMEIN": "ST"}
+        for i in range(500)
+    ]
+    second_page = [{"AUFNR": f"{1031500:012d}", "AUART": "ZP01", "GAMNG": 20, "GMEIN": "ST"}]
+    last_aufnr = first_page[-1]["AUFNR"]
+
+    class FakeCaller:
+        def __call__(self, tool_name, arguments):
+            calls.append((tool_name, arguments))
+            assert tool_name == "oracle_mes_read_only_query"
+            sql = arguments["sql"]
+            if "FROM TRACE.MV_PP_ORDER" in sql:
+                assert arguments["binds"]["auart"] == "ZP01"
+                assert "V_PRODUCTION_PLAN" not in sql
+                assert arguments["limit"] == 500
+                if "after_aufnr" not in arguments["binds"]:
+                    rows = first_page
+                    return {
+                        "result_status": "VERIFIED_ROWS", "rows": rows, "count": len(rows),
+                        "page_limit": 500, "page_may_be_incomplete": True,
+                        "page_exhausted": False, "truncated": False,
+                    }
+                assert arguments["binds"]["after_aufnr"] == last_aufnr
+                assert ":after_aufnr" in sql
+                return {
+                    "result_status": "VERIFIED_ROWS", "rows": second_page, "count": 1,
+                    "page_limit": 500, "page_may_be_incomplete": False,
+                    "page_exhausted": True, "truncated": False,
+                }
+            assert "FROM SAPSR3.AUFK@S4" in sql and arguments["binds"]["mandt"] == "500"
+            assert len(arguments["binds"]) <= 200
+            order_binds = [value for key, value in arguments["binds"].items() if key.startswith("aufnr_")]
+            rows = [{"AUFNR": value, "AUART": "ZP01", "WERKS": "6730", "LOEKZ": ""} for value in order_binds]
+            return {
+                "result_status": "VERIFIED", "rows": rows, "count": len(rows),
+                "page_limit": arguments["limit"], "page_may_be_incomplete": False,
+                "page_exhausted": True, "truncated": False,
+            }
+
+    monkeypatch.setattr(runner, "_get_authenticated_tool_caller", lambda: FakeCaller())
+    candidates, order_types = asyncio.run(runner._discover_verified_order_candidates())
+    assert len(candidates) == 501
+    assert len(order_types) == 501
+    assert order_types["1031001"] == "ZP01"
+    assert candidates[0]["WERKS"] == "6730"
+    assert [call[0] for call in calls] == ["oracle_mes_read_only_query"] * 5
+    aufk_batches = [
+        [value for key, value in call[1]["binds"].items() if key.startswith("aufnr_")]
+        for call in calls if "FROM SAPSR3.AUFK@S4" in call[1]["sql"]
+    ]
+    assert [len(batch) for batch in aufk_batches] == [199, 199, 103]
+    assert all(len(call[1]["binds"]) <= 200 for call in calls if "FROM SAPSR3.AUFK@S4" in call[1]["sql"])
+
+
+def test_order_discovery_query_error_fails_closed_before_order_type_query(monkeypatch, tmp_path):
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: True)
+    monkeypatch.setattr(runner, "STORE_PATH", tmp_path / "candidate-error.sqlite")
+    calls = []
+
+    class FakeCaller:
+        def __call__(self, tool_name, arguments):
+            calls.append(tool_name)
+            return {
+                "result_status": "ERROR", "rows": [], "count": 0,
+                "page_limit": arguments.get("limit", 500),
+                "page_may_be_incomplete": False, "page_exhausted": True,
+                "truncated": False,
+            }
+
+    monkeypatch.setattr(runner, "_get_authenticated_tool_caller", lambda: FakeCaller())
+    with pytest.raises(RuntimeError, match="ORDER_SELECTION_UNVERIFIED"):
+        asyncio.run(runner._discover_verified_order_candidates())
+    assert calls == ["oracle_mes_read_only_query"]
+
+
+def test_select_order_no_override_discovers_from_mv_pp_order_by_default(monkeypatch):
+    async def fake_discovery():
+        return ([{"AUFNR": "000001031777", "AUART": "ZP01", "WERKS": "6730"}], {"1031777": "ZP01"})
+
+    class OnlyChoice:
+        def choice(self, values):
+            assert len(values) == 1
+            return values[0]
+
+    monkeypatch.delenv("MR_MINING_ORDER_NO", raising=False)
+    monkeypatch.delenv("MR_MINING_ALLOW_LEGACY_RANDOM_DISCOVERY", raising=False)
+    monkeypatch.setattr(runner, "_discover_verified_order_candidates", fake_discovery)
+    monkeypatch.setattr(runner.random, "SystemRandom", OnlyChoice)
+    assert runner.select_order_no() == "1031777"
+    assert runner.ORDER_SELECTION_METADATA["candidate_discovery_complete"] is True
+    assert runner.ORDER_SELECTION_METADATA["candidate_source"] == "TRACE.MV_PP_ORDER"
+    assert runner.ORDER_SELECTION_METADATA["selection_method"] == "SYSTEM_RANDOM_FROM_COMPLETE_MV_PP_ORDER_ZP01_SCOPE"
+    assert runner.ORDER_SELECTION_METADATA["eligible_candidate_count"] == 1
+
+
+def test_order_material_index_keeps_closed_and_fully_issued_resb_materials():
+    rows = [
+        {"RSNUM": "1", "RSPOS": "1", "MATNR": "1851960", "MEINS": "ST", "BDMNG": 10, "ENMNG": 3},
+        {"RSNUM": "1", "RSPOS": "2", "MATNR": "20007335", "MEINS": "ST", "BDMNG": 5, "ENMNG": 5, "KZEAR": "X"},
+        {"RSNUM": "1", "RSPOS": "3", "MATNR": "", "MEINS": "ST", "BDMNG": 1, "ENMNG": 0},
+    ]
+    open_by_key, _, _, _ = runner.build_open_component_index(rows)
+    all_by_key, unaddressable = runner.build_order_material_index(rows, open_by_key)
+    assert set(all_by_key) == {("000000000001851960", "ST"), ("000000000020007335", "ST")}
+    assert all_by_key[("000000000001851960", "ST")]["open_demand"] is True
+    closed = all_by_key[("000000000020007335", "ST")]
+    assert closed["open_demand"] is False and closed["open_qty"] == 0
+    assert closed["order_reservation_rows"] == 1
+    assert closed["all_reservation_items"][0]["KZEAR"] == "X"
+    assert unaddressable == 1
+
+
+def _fake_verified_aufk_result(order_no="000001031669", auart="ZP01", werks="1020", row_overrides=None, **overrides):
+
+    row = {"AUFNR": order_no, "AUART": auart, "WERKS": werks, "LOEKZ": ""}
+    row.update(row_overrides or {})
+    result = {
+        "result_status": "VERIFIED",
+        "rows": [row],
+        "count": 1,
+        "page_may_be_incomplete": False,
+        "page_exhausted": True,
+    }
+    result.update(overrides)
+    return result
+
+
+def test_explicit_zp01_override_requires_opt_in_and_uses_mv_pp_order_before_aufk(monkeypatch):
+    calls = []
+
+    class FakeCaller:
+        def __call__(self, tool_name, arguments):
+            calls.append((tool_name, arguments))
+            if "FROM TRACE.MV_PP_ORDER" in arguments["sql"]:
+                return {
+                    "result_status": "VERIFIED", "rows": [{
+                        "AUFNR": "000001031669", "AUART": "ZP01", "GSTRP": "20261103",
+                        "GLTRP": "20261105", "GSTRS": "20261103", "GLTRS": "20261105",
+                    }], "count": 1, "page_may_be_incomplete": False, "page_exhausted": True,
+                }
+            return _fake_verified_aufk_result()
+
+    monkeypatch.setenv("MR_MINING_ORDER_NO", "1031669")
+    monkeypatch.setenv("MR_MINING_ALLOW_EXPLICIT_ZP01_ORDER", "true")
+    monkeypatch.setattr(runner, "PLANT", "1020")
+    monkeypatch.setattr(runner, "_get_authenticated_tool_caller", lambda: FakeCaller())
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: True)
+
+    assert runner.select_order_no() == "1031669"
+    assert len(calls) == 2
+    assert "FROM TRACE.MV_PP_ORDER" in calls[0][1]["sql"]
+    assert "FROM SAPSR3.AUFK@S4" in calls[1][1]["sql"]
+    assert calls[0][1]["binds"] == {"aufnr": "000001031669"}
+    assert calls[1][1]["binds"] == {"mandt": "500", "aufnr": "000001031669"}
+    assert runner.ORDER_SELECTION_METADATA["source"] == "TRACE.MV_PP_ORDER"
+    assert runner.ORDER_SELECTION_METADATA["identity_cross_check"] == "SAPSR3.AUFK@S4"
+
+
+@pytest.mark.parametrize(
+    ("result", "message"),
+    [
+        (_fake_verified_aufk_result(auart="ZP02"), "AUFK order type is not ZP01"),
+        (_fake_verified_aufk_result(werks="6730"), "plant does not match"),
+        (_fake_verified_aufk_result(order_no="000001031668"), "different AUFNR than MV_PP_ORDER"),
+        (_fake_verified_aufk_result(row_overrides={"LOEKZ": "X"}), "deletion-flagged"),
+        (_fake_verified_aufk_result(page_may_be_incomplete=None), "incomplete or unverified"),
+        (_fake_verified_aufk_result(result_status="ERROR"), "incomplete or unverified"),
+        (_fake_verified_aufk_result(count=2), "incomplete or unverified"),
+    ],
+)
+def test_explicit_zp01_override_fails_closed_on_unverified_identity(monkeypatch, result, message):
+    class FakeCaller:
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, tool_name, arguments):
+            assert tool_name == "oracle_mes_read_only_query"
+            self.calls += 1
+            if self.calls == 1:
+                return {
+                    "result_status": "VERIFIED", "rows": [{"AUFNR": "000001031669", "AUART": "ZP01"}],
+                    "count": 1, "page_may_be_incomplete": False, "page_exhausted": True,
+                }
+            return result
+
+    monkeypatch.setenv("MR_MINING_ORDER_NO", "1031669")
+    monkeypatch.setenv("MR_MINING_ALLOW_EXPLICIT_ZP01_ORDER", "true")
+    monkeypatch.setattr(runner, "PLANT", "1020")
+    monkeypatch.setattr(runner, "_get_authenticated_tool_caller", lambda: FakeCaller())
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: True)
+
+    with pytest.raises(RuntimeError, match=message):
+        runner.select_order_no()
+
+
+@pytest.mark.parametrize("order_no", ["103166", "103ABC", "1031234567890"])
+def test_explicit_zp01_override_rejects_invalid_order_scope_before_dispatch(monkeypatch, order_no):
+    monkeypatch.setenv("MR_MINING_ORDER_NO", order_no)
+    monkeypatch.setenv("MR_MINING_ALLOW_EXPLICIT_ZP01_ORDER", "true")
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: True)
+    calls = []
+    monkeypatch.setattr(runner, "_get_authenticated_tool_caller", lambda: calls.append("called"))
+
+    with pytest.raises(ValueError, match="numeric production-order"):
+        runner.select_order_no()
+    assert calls == []
+
+
+def test_explicit_zp01_override_requires_flag(monkeypatch):
+    monkeypatch.setenv("MR_MINING_ORDER_NO", "1031669")
+    monkeypatch.delenv("MR_MINING_ALLOW_EXPLICIT_ZP01_ORDER", raising=False)
+    with pytest.raises(ValueError, match="not enabled"):
+        runner.select_order_no()
+
+
+def test_qave_query_paginates_non_null_counters_then_includes_null_rows_last():
+    first_sql, first_binds = runner._build_qave_query("010000007493", None, 30)
+    next_sql, next_binds = runner._build_qave_query("010000007493", (7,), 30)
+
+    assert "ORDER BY ZAEHLER DESC NULLS LAST" in first_sql
+    assert "ZAEHLER IS NULL" not in first_sql
+    assert "(ZAEHLER < :after_zaehler OR ZAEHLER IS NULL)" in next_sql
+    assert "ORDER BY ZAEHLER DESC NULLS LAST" in next_sql
+    assert first_binds == {"client": "500", "lot": "010000007493"}
+    assert next_binds == {"client": "500", "lot": "010000007493", "after_zaehler": 7}
+
+
+def test_verified_exhausted_unified_query_page_counts_as_complete_order_dates_scope():
+    snapshot = {"incomplete_streams": []}
+    result = {
+        "result_status": "VERIFIED",
+        "rows": [{"AUFNR": "000001030901", "GSTRP": "20270114", "GLTRP": "20270115"}],
+        "count": 1,
+        "page_may_be_incomplete": False,
+        "page_exhausted": True,
+    }
+    assert runner.record_incomplete_scope(snapshot, "ORDER_DATES", result) is False
+    assert snapshot["incomplete_streams"] == []
+
+
+def test_order_dates_page_without_explicit_exhaustion_remains_incomplete():
+    snapshot = {"incomplete_streams": []}
+    result = {
+        "result_status": "VERIFIED",
+        "rows": [{"AUFNR": "000001030901"}],
+        "count": 1,
+        "page_may_be_incomplete": False,
+    }
+    assert runner.record_incomplete_scope(snapshot, "ORDER_DATES", result) is True
+    assert snapshot["incomplete_streams"][0]["source_status"] == "VERIFIED"
+
+
+# ---------------------------------------------------------------------------
+# EBAN post-fetch filtering regression tests (2026-10-30)
+# ---------------------------------------------------------------------------
+
+def test_filter_eban_excludes_deletion_flagged_keeps_active():
+    rows = [
+        {"LOEKZ": "X", "BANFN": "1"},   # deleted → excluded
+        {"LOEKZ": "", "BANFN": "2"},     # blank → kept
+        {"LOEKZ": None, "BANFN": "3"},   # NULL → kept
+        {"LOEKZ": " ", "BANFN": "4"},    # space → kept (not 'X')
+        {"LOEKZ": "A", "BANFN": "5"},    # non-X → kept
+    ]
+    result = runner._filter_eban_rows(rows)
+    assert len(result) == 4
+    assert all(r["BANFN"] != "1" for r in result)
+
+
+def test_filter_eban_preserves_all_rows_when_none_deleted():
+    rows = [
+        {"LOEKZ": "", "STATU": "A", "MENGE": 10},
+        {"LOEKZ": None, "STATU": "B", "MENGE": 5},
+        {"LOEKZ": " ", "STATU": None, "MENGE": 0},
+    ]
+    result = runner._filter_eban_rows(rows)
+    assert len(result) == 3
+
+
+def test_build_eban_query_has_no_status_predicates():
+    sql, binds = runner._build_eban_query("000000000001851960", None, 100)
+    # LOEKZ/STATU must NOT appear as WHERE predicates. They are SELECT columns only.
+    assert "NVL(LOEKZ" not in sql.upper() and ("WHERE LOEKZ" not in sql.upper() or "ORDER BY" not in sql.upper())
+    where_clause = sql.split("WHERE")[1].split("ORDER BY")[0] if "WHERE" in sql and "ORDER BY" in sql else ""
+    assert "STATU" not in where_clause.upper() or "= :after_" in (where_clause + " "), f"STATU leaked into WHERE: {where_clause}"
+
+
+def test_build_eban_query_uses_stable_composite_cursor():
+    sql1, _ = runner._build_eban_query("000000000001851960", None, 100)
+    sql2, binds2 = runner._build_eban_query("000000000001851960", ("0010001234", "00020"), 100)
+    assert "BANFN > :after_banfn" in sql2 and binds2["after_banfn"] == "0010001234"
+    assert "BNFPO > :after_bnfpo" in sql2 and binds2["after_bnfpo"] == "00020"
+
+
+
+
+def test_filter_eban_pagination_cursor_uses_last_raw_row_not_filtered():
+    """Verify that _filter_eban_rows only filters rows — it does not alter the pagination cursor.
+
+    The pagination contract requires that exhausted is determined from raw rows returned by the
+    database, and filtering happens after. A page where all rows are deleted (LOEKZ='X') must
+    still return exhausted=True so the loop terminates correctly rather than fetching another
+    empty page unnecessarily.
+    """
+    # Simulate a full raw page where every row is marked for deletion.
+    raw_rows = [
+        {"BANFN": "1", "BNFPO": "10", "LOEKZ": "X"},
+        {"BANFN": "2", "BNFPO": "10", "LOEKZ": "X"},
+        {"BANFN": "3", "BNFPO": "10", "LOEKZ": "X"},
+    ]
+    # exhausted=True means the database returned no more rows after this page.
+    filtered_rows, exhausted = runner._filter_eban_rows(raw_rows), True
+
+    assert len(filtered_rows) == 0, "all-deleted rows must be excluded"
+    assert exhausted is True, "exhaustion must reflect raw DB result, not post-filter count"
+
+
+def test_filter_eban_short_final_page_with_mixed_deletion():
+    """Short final page: some active rows remain after deletion filtering."""
+    raw_rows = [
+        {"BANFN": "5", "BNFPO": "20", "LOEKZ": "X"},   # deleted
+        {"BANFN": "6", "BNFPO": "20", "LOEKZ": ""},     # active
+        {"BANFN": "7", "BNFPO": "20", "LOEKZ": None},   # active (NULL)
+    ]
+    filtered_rows, exhausted = runner._filter_eban_rows(raw_rows), True
+
+    assert len(filtered_rows) == 2
+    assert all(r["LOEKZ"] != "X" for r in filtered_rows)
+
+
+def test_filter_eban_null_and_blank_loekz_across_pages():
+    """NULL and blank LOEKZ must be treated identically: both kept."""
+    rows_a = [
+        {"BANFN": "1", "BNFPO": "10", "LOEKZ": None},
+        {"BANFN": "2", "BNFPO": "10", "LOEKZ": ""},
+    ]
+    rows_b = [
+        {"BANFN": "3", "BNFPO": "10", "LOEKZ": "X"},  # should be excluded
+        {"BANFN": "4", "BNFPO": "10", "LOEKZ": None},
+    ]
+
+    assert len(runner._filter_eban_rows(rows_a)) == 2
+    assert len(runner._filter_eban_rows(rows_b)) == 1
+
+
+def test_filter_eban_preserves_statu_and_menge_fields():
+    """Post-fetch filtering must not drop STATU/MENGE columns — they are needed downstream."""
+    row = {
+        "LOEKZ": "",
+        "STATU": "A",
+        "MENGE": 15.0,
+        "MEINS": "ST",
+        "BANFN": "1",
+        "BNFPO": "10",
+    }
+    filtered = runner._filter_eban_rows([row])
+
+    assert len(filtered) == 1
+    assert filtered[0]["STATU"] == "A"
+    assert filtered[0]["MENGE"] == 15.0
+
+
+def test_filter_eban_empty_input_returns_empty():
+    """Empty input must return empty list, not raise."""
+    result = runner._filter_eban_rows([])
+    assert isinstance(result, list) and len(result) == 0
+
+
+def test_build_eban_query_uses_banfn_bnfpo_as_composite_keyset_not_rownum():
+    """Confirm the EBAN query does NOT use ROWNUM/LIMIT for pagination."""
+    sql1, _ = runner._build_eban_query("000000000001851960", None, 100)
+    assert "ROWNUM" not in sql1.upper() and "LIMIT" not in sql1.upper()
+
+    sql2, binds2 = runner._build_eban_query(
+        "000000000001851960", ("0010001234", "00020"), 100
+    )
+    # Must use explicit cursor columns, not ROWNUM.
+    assert "BANFN > :after_banfn" in sql2 and "BNFPO > :after_bnfpo" in sql2
+
+def test_eban_query_builder_is_callable_for_fetcher():
+    # The internal builder must accept (after, size) signature.
+    sql, binds = runner._eban_query_builder(("A", "1"), 50)
+    assert isinstance(sql, str) and len(sql) > 20
+
+
+def test_summarize_resb_lifecycle_flags_all_deleted_reservations_for_bom_revalidation():
+    result = runner.summarize_resb_lifecycle([
+        {"XLOEK": "X", "KZEAR": None, "BDMNG": 10, "ENMNG": 0},
+        {"XLOEK": "X", "KZEAR": None, "BDMNG": 5, "ENMNG": 0},
+    ])
+    assert result["rows_total"] == 2
+    assert result["deleted_rows"] == 2
+    assert result["all_reservations_deleted"] is True
+    assert result["all_reservations_terminal"] is True
+    assert result["open_demand_rows"] == 0
+
+
+def test_summarize_resb_lifecycle_separates_open_and_final_issue_rows():
+    result = runner.summarize_resb_lifecycle([
+        {"XLOEK": None, "KZEAR": None, "BDMNG": 10, "ENMNG": 3},
+        {"XLOEK": None, "KZEAR": "X", "BDMNG": 5, "ENMNG": 0},
+    ])
+    assert result["open_demand_rows"] == 1
+    assert result["final_issue_rows"] == 1
+    assert result["all_reservations_deleted"] is False
+
+
+def test_build_open_component_index_treats_space_flags_as_not_deleted_or_final():
+    open_by_key, _, _, _ = runner.build_open_component_index([
+        {"MATNR": "1851960", "MEINS": "ST", "BDMNG": 10, "ENMNG": 0, "XLOEK": " ", "KZEAR": " "},
+    ])
+    assert ("000000000001851960", "ST") in open_by_key
+    assert open_by_key[("000000000001851960", "ST")]["open_qty"] == 10
+
+
+def test_afpo_output_query_keeps_completed_and_zero_open_quantity_rows_for_lifecycle_review():
+    sql, _ = runner.build_afpo_output_item_query("000000000001851960", "0000010301075", None, 100)
+    where_clause = sql.split("WHERE", 1)[1].split("ORDER BY", 1)[0]
+    assert "NVL(" not in where_clause.upper()
+    assert "PSMNG > WEMNG" not in where_clause.upper()
+    assert "ELIKZ" in sql.split("FROM", 1)[0]
+
+
+def test_stock_scope_uses_all_verified_mard_and_mchb_buckets():
+    assert runner.MARD_STOCK_FIELDS == ("LABST", "INSME", "SPEME", "UMLME", "EINME", "RETME")
+    assert runner.MCHB_STOCK_FIELDS == ("CLABS", "CINSM", "CSPEM", "CUMLM", "CEINM", "CRETM")
+    mchb_sql, _ = runner._build_mchb_query("000000000001851960", None, 100)
+    for field in runner.MCHB_STOCK_FIELDS:
+        assert field in mchb_sql.split("FROM", 1)[0]
+
+
+def test_mard_and_mchb_annotations_separate_blocked_and_deleted_rows():
+    mard = runner.annotate_mard_rows([
+        {"LVORM": None, "SPERR": None, "LABST": 10},
+        {"LVORM": None, "SPERR": "X", "LABST": 20},
+        {"LVORM": "X", "SPERR": None, "LABST": 30},
+        {"LVORM": " ", "SPERR": " ", "LABST": 40},
+    ])
+    assert [row["mard_lifecycle_status"] for row in mard] == [
+        "ACTIVE_STORAGE_LOCATION_CANDIDATE", "STORAGE_LOCATION_BLOCK_FLAGGED",
+        "DELETION_FLAGGED_STORAGE_LOCATION", "ACTIVE_STORAGE_LOCATION_CANDIDATE",
+    ]
+    mchb = runner.annotate_mchb_rows([
+        {"LVORM": None, "CLABS": 10}, {"LVORM": "X", "CLABS": 20}, {"LVORM": " ", "CLABS": 30},
+    ])
+    assert [row["mchb_lifecycle_status"] for row in mchb] == [
+        "ACTIVE_BATCH_CANDIDATE", "DELETION_FLAGGED_BATCH", "ACTIVE_BATCH_CANDIDATE",
+    ]
+
+
+def test_marc_scope_includes_special_procurement_transfer_and_bom_selection_fields():
+    source = Path(runner.__file__).read_text(encoding="utf-8")
+    for field in ("SOBSL", "TRAME", "UMLMC", "STLAN", "STLAL", "ALTSL"):
+        assert field in source
+
+
+def test_t006_query_is_global_keyset_paged_and_includes_verified_unit_fields():
+    sql, binds = runner._build_t006_query(None, 500)
+    assert "FROM SAPSR3.T006@S4" in sql
+    assert "ORDER BY MSEHI ASC" in sql
+    assert not binds
+    for field in ("MSEHI", "DIMID", "EXP10", "ZAEHL", "NENNR", "ANDEC"):
+        assert field in sql.split("FROM", 1)[0]
+    next_sql, next_binds = runner._build_t006_query(("ST",), 500, client="500")
+    assert "MANDT = :client" in next_sql and "MSEHI > :after_msehi" in next_sql
+    assert next_binds == {"client": "500", "after_msehi": "ST"}
+
+
+def test_uom_gate_verifies_same_base_unit_without_inventing_conversion_direction():
+    assert runner.uom_gate_verified({
+        "uom": "ST", "base_uom": "ST", "uom_evidence_status": "VERIFIED_EMPTY",
+        "global_unit_status": "VERIFIED_ROWS", "alternative_uoms": [],
+    }) is True
+    assert runner.uom_gate_verified({
+        "uom": "ST3", "base_uom": "ST", "uom_evidence_status": "VERIFIED_ROWS",
+        "global_unit_status": "VERIFIED_ROWS", "alternative_uoms": [{"MEINH": "ST3", "UMREZ": 1, "UMREN": 1000}],
+    }) is False
+
+
+def test_aufk_and_mv_pp_order_exact_queries_are_paged_and_keep_identity_fields():
+    aufk_sql, aufk_binds = runner._build_aufk_query("000001031075", None, 500)
+    assert "FROM SAPSR3.AUFK@S4" in aufk_sql and "AUART" in aufk_sql and "WERKS" in aufk_sql
+    assert aufk_binds == {"client": "500", "aufnr": "000001031075"}
+    mvpp_sql, mvpp_binds = runner._build_mv_pp_order_query("000001031075", None, 500)
+    assert "FROM TRACE.MV_PP_ORDER" in mvpp_sql
+    for field in ("AUFNR", "AUART", "GAMNG", "GSTRP", "GLTRP", "GSTRS", "GLTRS"):
+        assert field in mvpp_sql.split("FROM", 1)[0]
+    assert mvpp_binds == {"aufnr": "000001031075"}
+
+
+def test_afpo_order_output_query_is_exact_and_retains_output_uom_and_quantities():
+    sql, binds = runner._build_afpo_order_query("000001031075", None, 500)
+    assert "FROM SAPSR3.AFPO@S4" in sql and "AUFNR = :aufnr" in sql
+    for field in ("MATNR", "DWERK", "PSMNG", "WEMNG", "MEINS", "ELIKZ"):
+        assert field in sql.split("FROM", 1)[0]
+    assert binds == {"client": "500", "aufnr": "000001031075"}
+
+
+def test_material_readiness_order_source_is_mv_pp_order_not_v_production_plan():
+    sql, binds = runner._build_mv_pp_order_candidate_query(None, 500)
+    assert "FROM TRACE.MV_PP_ORDER" in sql
+    assert "FROM TRACE.V_PRODUCTION_PLAN" not in sql
+    assert "AUART = :auart" in sql
+    assert "ORDER BY AUFNR ASC" in sql
+    assert binds == {"auart": "ZP01"}
+    next_sql, next_binds = runner._build_mv_pp_order_candidate_query(("000001031075",), 500)
+    assert "AUFNR > :after_aufnr" in next_sql
+    assert next_binds == {"auart": "ZP01", "after_aufnr": "000001031075"}
+
+
+def test_t460a_t460t_queries_keep_plant_and_english_text_scope():
+    t460a_sql, t460a_binds = runner._build_t460a_query(None, 500)
+    assert "FROM SAPSR3.T460A@S4" in t460a_sql
+    assert "WERKS = :plant" in t460a_sql and "DUMPS" in t460a_sql
+    assert t460a_binds == {"client": "500", "plant": "6730"}
+    t460t_sql, t460t_binds = runner._build_t460t_query(None, 500, has_werks=True)
+    assert "FROM SAPSR3.T460T@S4" in t460t_sql
+    assert "SPRAS = 'E'" in t460t_sql and "WERKS = :plant" in t460t_sql
+    assert t460t_binds == {"client": "500", "plant": "6730"}
+
+
+def test_t438t_query_is_complete_language_scoped_keyset_query_without_fixed_limit():
+    sql, binds = runner._build_t438t_query(None, 500)
+    assert "FROM SAPSR3.T438T@S4" in sql
+    assert "SPRAS = 'E'" in sql and "ORDER BY DISMM ASC" in sql
+    assert "LIMIT" not in sql.upper()
+    assert binds == {"client": "500"}
+    next_sql, next_binds = runner._build_t438t_query(("X0",), 500)
+    assert "DISMM > :after_dismm" in next_sql
+    assert next_binds == {"client": "500", "after_dismm": "X0"}

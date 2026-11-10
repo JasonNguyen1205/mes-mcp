@@ -11,6 +11,8 @@ from mes_mcp.connectors.sap_oracle import (
     SAP_COMPATIBILITY_OBJECTS,
     SAP_OBJECTS,
     SAP_NAMESPACED_OBJECTS,
+    SAP_METADATA_OBJECTS,
+    SAP_METADATA_ONLY_OBJECTS,
     SAP_REFERENCE_OBJECTS,
     _identifier,
     _metadata_identifier,
@@ -21,6 +23,7 @@ from mes_mcp.connectors.sap_oracle import (
     _sap_rows,
     material_procurement_evidence,
     material_readiness_evidence,
+    material_readiness_order_discovery,
     order_component_requirements,
     order_material_staging_readiness,
     query_sap_link,
@@ -28,6 +31,69 @@ from mes_mcp.connectors.sap_oracle import (
     sap_link_health,
 )
 from mes_mcp.tools.sap import _sap_knowledge_search
+
+
+class SapMaterialReadinessOrderDiscoveryTests(unittest.TestCase):
+    def test_discovery_uses_mv_pp_order_and_cross_checks_aufk(self):
+        mv_rows = [
+            {"AUFNR": "000001031075", "AUART": "ZP01", "GSTRP": "20261103", "GAMNG": 100, "GMEIN": "ST"},
+            {"AUFNR": "000001031090", "AUART": "ZP01", "GSTRP": "20261104", "GAMNG": 50, "GMEIN": "ST"},
+        ]
+        aufk_rows = [
+            {"AUFNR": "000001031075", "AUART": "ZP01", "WERKS": "1020", "LOEKZ": ""},
+            {"AUFNR": "000001031090", "AUART": "ZP01", "WERKS": "6730", "LOEKZ": ""},
+        ]
+        with (
+            patch("mes_mcp.connectors.sap_oracle._rows", return_value=mv_rows) as mv_query,
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=aufk_rows) as aufk_query,
+        ):
+            result = material_readiness_order_discovery(limit=10)
+        sql, binds = mv_query.call_args.args[:2]
+        self.assertIn("FROM TRACE.MV_PP_ORDER", sql)
+        self.assertNotIn("V_PRODUCTION_PLAN", sql)
+        self.assertIn("AUART = 'ZP01'", sql)
+        self.assertIn("LTRIM(AUFNR, '0') LIKE :order_prefix", sql)
+        self.assertEqual(binds["order_prefix"], "%")
+        self.assertEqual(result["source"], "TRACE.MV_PP_ORDER")
+        self.assertTrue(result["scope_complete"])
+        self.assertEqual([row["WERKS"] for row in result["rows"]], ["1020", "6730"])
+        self.assertIn("FROM SAPSR3.AUFK@S4", aufk_query.call_args.args[0])
+
+    def test_discovery_marks_missing_aufk_cross_check_incomplete(self):
+        mv_rows = [{"AUFNR": "000001031075", "AUART": "ZP01"}]
+        with (
+            patch("mes_mcp.connectors.sap_oracle._rows", return_value=mv_rows),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]),
+        ):
+            result = material_readiness_order_discovery(limit=10)
+        self.assertEqual(result["status"], "UNVERIFIED_AUFK_CROSS_CHECK_INCOMPLETE")
+        self.assertFalse(result["scope_complete"])
+        self.assertEqual(result["missing_aufnr"], ["000001031075"])
+
+    def test_explicit_order_missing_from_mv_pp_order_never_falls_back_to_aufk(self):
+        with (
+            patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows") as aufk_query,
+        ):
+            result = material_readiness_order_discovery(explicit_orders=["1031075"], limit=10)
+        self.assertEqual(result["source"], "TRACE.MV_PP_ORDER")
+        self.assertTrue(result["scope_complete"])
+        self.assertEqual(result["count"], 0)
+        aufk_query.assert_not_called()
+
+    def test_discovery_uses_aufnr_keyset_and_rejects_offset_paging(self):
+        with (
+            patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]) as mv_query,
+            patch("mes_mcp.connectors.sap_oracle._sap_rows") as aufk_query,
+        ):
+            result = material_readiness_order_discovery(limit=10, after_aufnr="000001031075")
+        sql, binds = mv_query.call_args.args[:2]
+        self.assertIn("AUFNR > :after_aufnr", sql)
+        self.assertEqual(binds["after_aufnr"], "000001031075")
+        self.assertEqual(result["status"], "VERIFIED_EMPTY_AFTER_CURSOR")
+        aufk_query.assert_not_called()
+        with self.assertRaises(ValueError):
+            material_readiness_order_discovery(page_offset=10)
 
 
 class SapLinkHealthTests(unittest.TestCase):
@@ -63,41 +129,96 @@ class SapLinkHealthTests(unittest.TestCase):
         self.assertIn('64 hex', result['error'])
         rows.assert_not_called()
 
-    def test_ewm_empty_aqua_result_does_not_claim_zero_stock(self):
-        import base64
-        matid = base64.urlsafe_b64encode(bytes(range(16))).decode().rstrip('=')
-        with patch('mes_mcp.connectors.sap_oracle._sap_rows', side_effect=[
-            [{'LGNUM': 'WH01'}],
-            [{'MATID': matid}],
-            [],
-        ]):
-            result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', limit=10)
-        self.assertEqual(result['status'], 'UNVERIFIED')
-        self.assertIn('not been independently confirmed', result['note'])
-        self.assertFalse(result.get('page_exhausted', False))
+    def test_ewm_empty_aqua_result_is_scoped_no_quants_with_direct_guid(self):
+        matid_hex = bytes(range(16)).hex().upper()
+        verified_schema = {
+            "results": [
+                {"object": name, "status": "VERIFIED_FIELDS"}
+                for name in ("/SCWM/TMAPSTLOC", "T000", "MARA", "/SCWM/AQUA")
+            ]
+        }
+        with (
+            patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", return_value=verified_schema),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
+                [{"LGNUM": "WH01"}],
+                [{"MATID_HEX": matid_hex}],
+                [],
+            ]),
+        ):
+            result = warehouse_managed_stock_evidence("20003565", "6730", "673D", "0000166037", limit=10)
+        self.assertEqual(result["status"], "VERIFIED_SCOPE_NO_QUANTS")
+        self.assertIn("SCM_MATID_GUID16", result["material_mapping"]["source"])
+        self.assertTrue(result["page_exhausted"])
+        self.assertFalse(result["page_may_be_incomplete"])
 
     def test_ewm_stock_returns_raw_rows_and_composite_next_cursor(self):
-        import base64
         raw_guid = bytes(range(16))
-        matid = base64.urlsafe_b64encode(raw_guid).decode().rstrip('=')
-        parent1, stock1 = '1' * 32, '2' * 32
-        parent2, stock2 = '3' * 32, '4' * 32
+        matid_hex = raw_guid.hex().upper()
+        parent1, stock1 = "1" * 32, "2" * 32
+        parent2, stock2 = "3" * 32, "4" * 32
+
         def stock_row(parent, stock):
-            return {'GUID_PARENT_HEX': parent, 'GUID_STOCK_HEX': stock,
-                    'MATID_HEX': raw_guid.hex().upper(), 'LGNUM': 'WH01', 'CHARG': '0000166037',
-                    'CAT': 'B', 'QUAN': 5, 'UNIT': 'ST'}
-        with patch('mes_mcp.connectors.sap_oracle._sap_rows', side_effect=[
-            [{'LGNUM': 'WH01'}],
-            [{'MATID': matid}],
-            [stock_row(parent1, stock1), stock_row(parent2, stock2)],
-        ]) as rows:
-            result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', limit=1)
-        self.assertEqual(result['status'], 'VERIFIED_ROWS')
-        self.assertEqual(result['rows_returned'], 1)
-        self.assertTrue(result['page_may_be_incomplete'])
-        self.assertEqual(result['next_cursor'], parent1 + stock1)
-        self.assertIn('RAWTOHEX(a.MATID)', rows.call_args.args[0])
-        self.assertIn('ORDER BY a.GUID_PARENT, a.GUID_STOCK', rows.call_args.args[0])
+            return {
+                "GUID_PARENT_HEX": parent, "GUID_STOCK_HEX": stock,
+                "MATID_HEX": matid_hex, "LGNUM": "WH01", "CHARG": "0000166037",
+                "CAT": "B", "QUAN": 5, "UNIT": "ST",
+            }
+
+        verified_schema = {
+            "results": [
+                {"object": name, "status": "VERIFIED_FIELDS"}
+                for name in ("/SCWM/TMAPSTLOC", "T000", "MARA", "/SCWM/AQUA")
+            ]
+        }
+        with (
+            patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", return_value=verified_schema),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
+                [{"LGNUM": "WH01"}],
+                [{"MATID_HEX": matid_hex}],
+                [stock_row(parent1, stock1), stock_row(parent2, stock2)],
+            ]) as rows,
+        ):
+            result = warehouse_managed_stock_evidence("20003565", "6730", "673D", "0000166037", limit=1)
+        self.assertEqual(result["status"], "VERIFIED_ROWS")
+        self.assertEqual(result["rows_returned"], 1)
+        self.assertTrue(result["page_may_be_incomplete"])
+        self.assertEqual(result["next_cursor"], parent1 + stock1)
+        self.assertIn("RAWTOHEX(a.MATID)", rows.call_args.args[0])
+        self.assertIn("ORDER BY a.GUID_PARENT, a.GUID_STOCK", rows.call_args.args[0])
+        self.assertIn("SCM_MATID_GUID16", rows.call_args_list[1].args[0])
+        self.assertIn("JOIN SAPSR3.T000@S4", rows.call_args_list[0].args[0])
+
+    def test_ewm_query_can_list_all_batches_in_exact_storage_location(self):
+        matid_hex = bytes(range(16)).hex().upper()
+        verified_schema = {
+            "results": [
+                {"object": name, "status": "VERIFIED_FIELDS"}
+                for name in ("/SCWM/TMAPSTLOC", "T000", "MARA", "/SCWM/AQUA")
+            ]
+        }
+        quant = {
+            "GUID_PARENT_HEX": "1" * 32,
+            "GUID_STOCK_HEX": "2" * 32,
+            "MATID_HEX": matid_hex,
+            "LGNUM": "6730",
+            "CHARG": "0000132074",
+            "CAT": "F2",
+            "QUAN": 121,
+            "UNIT": "ST",
+        }
+        with (
+            patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", return_value=verified_schema),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
+                [{"LGNUM": "6730"}],
+                [{"MATID_HEX": matid_hex}],
+                [quant],
+            ]) as rows,
+        ):
+            result = warehouse_managed_stock_evidence("20002517", "6730", "673C", limit=10)
+        self.assertEqual(result["status"], "VERIFIED_ROWS")
+        self.assertEqual(result["rows"][0]["CHARG"], "0000132074")
+        self.assertEqual(result["scope"]["quant_grain"], "warehouse-level; /SCWM/AQUA has no LGORT column")
+        self.assertNotIn("CHARG = :batch", rows.call_args_list[2].args[0])
 
     def test_health_uses_exact_dual_query(self):
         with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{"PING": 1}]) as rows:
@@ -198,6 +319,14 @@ class SapMcpAllowlistTests(unittest.TestCase):
     def test_rejects_injection(self):
         with self.assertRaises(ValueError):
             _identifier("RESB WHERE 1=1")
+
+    def test_kna1_is_metadata_only_not_business_allowlisted(self):
+        self.assertIn("KNA1", SAP_METADATA_ONLY_OBJECTS)
+        self.assertIn("KNA1", SAP_METADATA_OBJECTS)
+        self.assertNotIn("KNA1", SAP_OBJECTS)
+        self.assertEqual(_metadata_identifier("kna1"), "KNA1")
+        with self.assertRaisesRegex(ValueError, "approved metadata-discovery set"):
+            _metadata_identifier("KNA1_UNAPPROVED")
 
     def test_allowlist_is_not_empty(self):
         self.assertIn("EKBE", SAP_OBJECTS)
@@ -431,7 +560,7 @@ class SapRowsHelperTests(unittest.TestCase):
             sql="SELECT 1 AS REACHABLE FROM DUAL@S4",
             binds={"p": 1},
             limit=5,
-            timeout_ms=60000,
+            timeout_ms=999999,
         )
         self.assertEqual(result, [{"REACHABLE": 1}])
 
@@ -654,6 +783,27 @@ class SapReferenceVerificationToolTests(unittest.TestCase):
         self.assertEqual(result["status"], "VERIFIED_ROWS")
         self.assertIn("reversal", result["interpretation"].lower())
 
+    def test_material_document_evidence_supports_exact_batch_filter(self):
+        from mes_mcp.connectors.sap_oracle import material_document_evidence
+
+        schema_result = {
+            "status": "VERIFIED_FOR_RETURNED_METADATA",
+            "results": [{"object": "MATDOC", "status": "VERIFIED_FIELDS", "fields": ["CHARG"]}],
+        }
+        with (
+            patch("mes_mcp.connectors.sap_oracle.verify_sap_reference_schema", return_value=schema_result),
+            patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]) as rows,
+        ):
+            result = material_document_evidence(
+                "20002518", "6730", "2020-01-01", "2026-10-28",
+                limit=50, batch="0000132074",
+            )
+        sql, binds = rows.call_args.args[:2]
+        self.assertIn("CHARG = :batch", sql)
+        self.assertEqual(binds["batch"], "0000132074")
+        self.assertEqual(result["batch"], "0000132074")
+        self.assertEqual(result["status"], "NOT_FOUND_IN_SCOPE")
+
     def test_material_document_evidence_does_not_query_if_schema_incomplete(self):
         from mes_mcp.connectors.sap_oracle import material_document_evidence
         with patch("mes_mcp.connectors.sap_oracle.object_columns", return_value=[{"COLUMN_NAME": "MATNR"}]), \
@@ -707,9 +857,11 @@ class SapBomStructureEvidenceTests(unittest.TestCase):
             [{"STLNR": "00001234", "STLAL": "01", "STLKN": "0010", "LKENZ": ""}],
             [{"STLNR": "00001234", "STLKN": "0010", "IDNRK": "000000000009876543", "MENGE": 2, "MEINS": "EA", "POSTP": "L", "LKENZ": ""}],
         ]) as rows:
-            result = bom_structure_evidence("123456", "6730", "1", assignment_limit=5, item_limit_per_bom=10)
+            result = bom_structure_evidence("123456", "6730", "1", bom_alternative="01", assignment_limit=5, item_limit_per_bom=10)
 
         self.assertEqual(rows.call_count, 4)
+        self.assertIn("STLAL = :bom_alternative", rows.call_args_list[0].args[0])
+        self.assertEqual(rows.call_args_list[0].args[1]["bom_alternative"], "01")
         self.assertIn("FROM SAPSR3.MAST@S4", rows.call_args_list[0].args[0])
         self.assertIn("FROM SAPSR3.STKO@S4", rows.call_args_list[1].args[0])
         self.assertIn("FROM SAPSR3.STAS@S4", rows.call_args_list[2].args[0])
@@ -717,6 +869,38 @@ class SapBomStructureEvidenceTests(unittest.TestCase):
         self.assertEqual(result["status"], "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM")
         self.assertEqual(result["bom_evidence"][0]["items_returned"], 1)
         self.assertIn("not a validated BOM explosion", result["interpretation"])
+
+    def test_bom_structure_reports_actual_truncation_with_sentinel_rows(self):
+        from mes_mcp.connectors.sap_oracle import bom_structure_evidence
+
+        metadata = [
+            ["MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"],
+            ["MANDT", "STLNR", "STLAL", "STKOZ", "DATUV", "AENNR", "LKENZ", "STLST", "BMENG", "BMEIN"],
+            ["MANDT", "STLNR", "STLAL", "STLKN", "DATUV", "AENNR", "LKENZ", "STLTY"],
+            ["MANDT", "STLNR", "STLKN", "IDNRK", "MENGE", "MEINS", "POSTP", "LKENZ"],
+        ]
+        assignments = [
+            {"MATNR": "123456", "WERKS": "6730", "STLNR": "00001234", "STLAL": "01", "STLAN": "1"},
+            {"MATNR": "123456", "WERKS": "6730", "STLNR": "00001235", "STLAL": "01", "STLAN": "1"},
+        ]
+        with patch("mes_mcp.connectors.sap_oracle.object_columns", side_effect=[
+            [{"COLUMN_NAME": name} for name in fields] for fields in metadata
+        ]), patch("mes_mcp.connectors.sap_oracle._sap_rows", side_effect=[
+            assignments,
+            [{"STLNR": "00001234", "STLAL": "01", "STKOZ": "0001", "DATUV": "20260101", "LKENZ": ""}],
+            [{"STLNR": "00001234", "STLAL": "01", "STLKN": "0010", "LKENZ": ""}, {"STLNR": "00001234", "STLAL": "01", "STLKN": "0020", "LKENZ": ""}],
+            [{"STLNR": "00001234", "STLKN": "0010", "IDNRK": "000000000009876543", "MENGE": 2, "MEINS": "EA", "POSTP": "L", "LKENZ": ""}, {"STLNR": "00001234", "STLKN": "0020", "IDNRK": "000000000009876544", "MENGE": 1, "MEINS": "EA", "POSTP": "L", "LKENZ": ""}],
+        ]) as query:
+            result = bom_structure_evidence("123456", "6730", "1", assignment_limit=1, item_limit_per_bom=1)
+
+        self.assertTrue(result["assignment_truncated_or_limited"])
+        evidence = result["bom_evidence"][0]
+        self.assertTrue(evidence["selection_nodes_truncated_or_limited"])
+        self.assertTrue(evidence["items_truncated_or_limited"])
+        self.assertEqual(query.call_args_list[0].kwargs["limit"], 2)
+        self.assertEqual(query.call_args_list[2].kwargs["limit"], 2)
+        self.assertEqual(query.call_args_list[3].kwargs["limit"], 2)
+        self.assertEqual(len(result["bom_evidence"]), 1)
 
     def test_bom_structure_stops_if_schema_is_unverified(self):
         from mes_mcp.connectors.sap_oracle import bom_structure_evidence

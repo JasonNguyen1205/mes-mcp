@@ -1,0 +1,25 @@
+[Unit]
+Description=Read-only ZP01 Material Readiness queue mining through MES MCP
+Requires=mes-mcp-http.service
+After=mes-mcp-http.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/jason_nguyen/mes-mcp
+Environment=PYTHONUNBUFFERED=1
+Environment=MES_MCP_ES_ENABLED=true
+Environment=MES_MCP_URL=http://127.0.0.1:8000/mcp
+Environment=MR_MINING_LLM_ENABLED=true
+Environment=MR_MINING_MODEL=qwen3.6:27b
+Environment=MR_MINING_OLLAMA_URL=http://127.0.0.1:11434
+Environment=MR_MINING_CACHE_DIR=/home/jason_nguyen/.cache/mes-mcp/material-readiness
+Environment=MR_MINING_QUEUE_BUDGET_SECONDS=3300
+Environment=MR_MINING_REPORT_DIR=/home/jason_nguyen/mes-anything/outputs/knowledge-discovery/material-readiness-live-mining
+UMask=0077
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=1G
+TimeoutStartSec=3600
+KillMode=control-group
+ExecStart=/home/jason_nguyen/mes-mcp/.venv/bin/python /home/jason_nguyen/mes-mcp/scripts/material-readiness-mining/zp01_queue_runner.py

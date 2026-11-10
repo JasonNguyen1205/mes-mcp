@@ -331,7 +331,7 @@ def database_link_status() -> dict[str, Any]:
     try:
         rows = _rows(
             """SELECT 1 AS reachable FROM dual@S4""",
-            limit=1, timeout_ms=5_000,
+            limit=1, timeout_ms=3_960_000,
         )
         return {
             "link": "S4",

@@ -68,7 +68,7 @@ A PO schedule is not confirmed usable supply. A goods receipt is historical move
 
 ## 6. MES execution is a separate phase
 
-Assess MES material preparation, staging, warehouse transfer/fulfillment, MI and line receipt/consumption only after SAP-side supply evidence, and only where the current Admin Rules permit those sources. Current MR scope explicitly excludes material-issue/transfer projections, MES staging/fulfillment views, MI sources, IFS-named objects and TRACE.COMPONENT_USED as evidence for the SAP-side readiness decision. Historical case notes that used these sources are audit history, not current MR evidence. OEE-sourced RELEASE_NO/SEQUENCE_NO must never be used for identity or readiness.
+Assess MES material preparation, staging, warehouse transfer/fulfillment, MI and line receipt/consumption only after SAP-side supply evidence, and only where the current Admin Rules permit those sources. Current MR scope explicitly excludes material-issue/transfer projections, MES staging/fulfillment views, MI sources, previous-ERP-named objects and TRACE.COMPONENT_USED as evidence for the SAP-side readiness decision. Historical case notes that used these sources are audit history, not current MR evidence. OEE-sourced RELEASE_NO/SEQUENCE_NO must never be used for identity or readiness.
 
 Line Control ORDER_ID must not be assumed equivalent to MES ORDER_NO. Routing/layout is not execution evidence.
 

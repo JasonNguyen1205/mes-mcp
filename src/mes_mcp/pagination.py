@@ -178,7 +178,9 @@ def run_keyset_research(
         if isinstance(count, bool) or not isinstance(count, int) or count != len(rows):
             raise PaginationContractError("authoritative count must equal the returned row count")
 
+        exhausted = len(rows) < page_size
         page_cursor = previous_cursor
+        terminal_null_cursor_seen = False
         for row in rows:
             if not isinstance(row, Mapping):
                 raise PaginationContractError("each row must be a mapping")
@@ -189,7 +191,17 @@ def run_keyset_research(
                     f"cursor column missing from row: {exc.args[0]}"
                 ) from exc
             if any(value is None for value in key):
-                raise PaginationContractError("cursor values must be non-null")
+                # A verified short page is terminal, so no cursor is needed to fetch
+                # another page. Keep the last valid cursor in the checkpoint rather
+                # than persisting NULL. A full page with NULL remains unsafe to resume.
+                if not exhausted:
+                    raise PaginationContractError("cursor values must be non-null")
+                terminal_null_cursor_seen = True
+                continue
+            if terminal_null_cursor_seen:
+                raise PaginationContractError(
+                    "non-null cursor row followed a terminal NULL cursor row"
+                )
             if page_cursor is not None:
                 try:
                     advances = _cursor_advances(key, page_cursor, directions)
@@ -203,12 +215,11 @@ def run_keyset_research(
                     )
             page_cursor = key
 
-        if rows and page_cursor == previous_cursor:
+        if rows and page_cursor == previous_cursor and not terminal_null_cursor_seen:
             raise PaginationContractError("non-empty page did not advance the cursor")
         pages_completed += 1
         rows_seen += len(rows)
-        exhausted = len(rows) < page_size
-        next_cursor = page_cursor if rows else previous_cursor
+        next_cursor = page_cursor if rows and not terminal_null_cursor_seen else previous_cursor
         state = KeysetCheckpoint(
             cursor_columns=columns,
             scope_id=scope_id,
