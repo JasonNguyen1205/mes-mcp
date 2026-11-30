@@ -35,8 +35,11 @@ def test_all_tool_descriptors_match_registered_tools_and_have_schemas() -> None:
         library = build_default_library(settings)
         server = create_server(settings)
         descriptors = [tool.name for tool in library.tools]
-        assert len(descriptors) == 129
+        assert descriptors
         assert len(descriptors) == len(set(descriptors)), "duplicate tool descriptors"
+        async with Client(server) as client:
+            registered = {tool.name for tool in await client.list_tools()}
+        assert set(descriptors) == registered
 
         for name, tool in [(t.name, t) for t in library.tools]:
             assert tool.name == name
@@ -51,7 +54,8 @@ def test_mcp_protocol_lists_tools_and_calls_safe_handlers() -> None:
         async with Client(server) as client:
             listed = await client.list_tools()
             names = {tool.name for tool in listed}
-            assert len(names) == 129
+            expected_names = {tool.name for tool in build_default_library(_test_settings()).tools}
+            assert names == expected_names
             assert "health_check" in names
             assert "preview_traceability" in names
             assert "sap_mr_stock_evidence_bundle" in names
@@ -144,9 +148,10 @@ def test_library_catalog_tool_protocol_returns_all_descriptors() -> None:
             assert not result.is_error
             payload = json.loads(result.content[0].text)
             assert isinstance(payload, list)
-            assert len(payload) == 129
+            expected_names = {tool.name for tool in build_default_library(_test_settings()).tools}
             names = {item["name"] for item in payload}
-            assert len(names) == 129
+            assert len(payload) == len(expected_names)
+            assert names == expected_names
             assert "oracle_mes_read_only_query" in names
             assert "mes_research_sap_metadata" in names
             assert {"mes_research_job_create", "mes_research_job_approve", "mes_research_job_status", "mes_research_job_result", "mes_research_job_resume", "mes_research_job_cancel", "mes_research_job_events"} <= names

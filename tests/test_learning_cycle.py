@@ -82,6 +82,7 @@ def test_approved_candidate_can_be_promoted(tmp_path: Path) -> None:
     run = promote_to_rag(run, tmp_path, "mes/LINE_STATE_SEMANTICS.md")
     target = tmp_path / "mes/LINE_STATE_SEMANTICS.md"
     assert run.status == "promoted"
+    assert run.sync_status == "NOT_APPLICABLE"  # isolated test RAG roots never dispatch external sync
     assert run.promoted_target == str(target.resolve())
     assert target.exists()
     assert "LINE_LAST_STATE" in target.read_text(encoding="utf-8")

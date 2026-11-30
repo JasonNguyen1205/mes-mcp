@@ -128,4 +128,4 @@ for the combined service topology and validation steps.
 
 ## Material-data terminology
 
-Use the canonical definitions in [`rag/mes/MATERIAL_DATA_TERMINOLOGY.md`](rag/mes/MATERIAL_DATA_TERMINOLOGY.md): SAP is the ERP; the user-facing material section is “Thông tin nguyên vật liệu đã được load xuống MES”. Legacy database identifiers are preserved but do not define the ERP system.
+Use the canonical definitions in [`rag/mes/MATERIAL_DATA_TERMINOLOGY.md`](rag/mes/MATERIAL_DATA_TERMINOLOGY.md): SAP is the ERP; the user-facing material section is “Material information loaded into MES”. Legacy database identifiers are preserved but do not define the ERP system.

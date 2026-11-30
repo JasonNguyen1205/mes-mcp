@@ -179,3 +179,17 @@ The sample is evidence that the response renderer preserves nested evidence and 
 - `chatbot-app/IMPLEMENTATION_PLAN.md`: implementation and verification history.
 - `.cline/task/current.md`: append-only task history for the current work.
 - `scripts/knowledge-sync/sync.py`: controlled synchronization of consolidated MES/SAP knowledge into the AnythingLLM workspace; use the configured sync workflow and verify the resulting workspace documents/retrieval.
+
+
+## Current policy override — 2026-11-16 (supersedes routing text in this snapshot)
+
+This consolidated document is a dated knowledge snapshot, not the current authority for SAP Work Center or routing interpretation. Use `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` as the single canonical rule for all agents:
+
+- SAP Work Center associated with the SAP Production Order classifies the MES production level (SMD/SMT, MI, Final Assembly, etc.).
+- SAP operation/routing context is distinct from MES Routing.
+- MES Routing defines the MES station sequence.
+- Actual execution requires separate station/unit evidence.
+- Do not treat `V_PRODUCTION_PLAN` as the sole production-level classifier, do not use the excluded legacy-named plan view as fallback, and do not infer a local Work Center-to-level mapping from names or code prefixes.
+- `TRACE.SAP_OPERATION_LIST` has schema-only verification as of 2026-11-16; business rows, Work Center mapping and production-level classifications remain unverified. The table is not currently in the general query allowlist; do not widen access or use another transport without approval.
+
+Historical content below/above remains for provenance only where it does not conflict with this override.

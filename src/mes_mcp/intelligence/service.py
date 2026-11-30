@@ -197,9 +197,8 @@ class MESIntelligenceService:
             if intent == "find_orders_by_part":
                 data = self._find_orders(entities.part_no)
                 provenance = (
-                    "TRACE.V_PPRODUCTION_PLAN",
+                    "TRACE.MV_PP_ORDER",
                     "TRACE.SHOP_ORDER_HISTORY",
-                    "TRACE.V_PRODUCTION_PLAN",
                     "TRACE.FINISHED_GOOD_PS",
                     "TRACE.DATA_*",
                     "TRACE.LINK_ORDER_PCB",
@@ -209,14 +208,25 @@ class MESIntelligenceService:
                 provenance = self._production_order_role.provenance
             elif intent == "routing":
                 data = self._routing(entities.order_no, entities.part_no or "")
-                provenance = ("TRACE.SHOP_ORDER_HISTORY", "TRACE.V_PRODUCTION_PLAN")
+                provenance = (
+                    "TRACE.MV_PP_ORDER",
+                    "TRACE.SHOP_ORDER_HISTORY",
+                    "TRACE.SAP_OPERATION_LIST",
+                    "TRACE.ROUTING",
+                    "TRACE.ROUTING_STATION",
+                )
             elif intent == "genealogy":
                 data = self._genealogy(entities.order_no, entities.part_no)
-                provenance = ("TRACE.SHOP_ORDER_HISTORY", "TRACE.LINK_ORDER_PCB")
+                provenance = (
+                    "TRACE.MV_PP_ORDER",
+                    "TRACE.SHOP_ORDER_HISTORY",
+                    "TRACE.LINK_ORDER_PCB",
+                )
             elif intent == "production_timeline":
                 data = self._production_timeline(entities.order_no, entities.part_no or "")
                 provenance = (
-                    "TRACE.V_PRODUCTION_PLAN",
+                    "TRACE.MV_PP_ORDER",
+                    "TRACE.SAP_OPERATION_LIST",
                     "TRACE.LINK_ORDER_PCB",
                     "TRACE.DATA_*",
                     "TRACE.FINISHED_GOOD_PS",
@@ -225,8 +235,8 @@ class MESIntelligenceService:
             elif intent == "quality_wip_material":
                 data = self._quality_wip_material(entities.order_no, entities.part_no or "")
                 provenance = (
+                    "TRACE.MV_PP_ORDER",
                     "TRACE.SHOP_ORDER_HISTORY",
-                    "TRACE.V_PRODUCTION_PLAN",
                     "TRACE.DATA_*",
                     "TRACE.MATERIAL_TRANSFER",
                     "TRACE.MATERIAL_TRANSFER_BB",

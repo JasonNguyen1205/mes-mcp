@@ -46,3 +46,21 @@ Produce a schema coverage matrix with object, verified fields, candidate keys, c
 - Candidate paths remain `CANDIDATE` until exact fields, grain, cardinality, nulls, duplicates, fan-out, coverage and scope are measured against indexed evidence. Record positive/negative examples and Learning Cycle state.
 - Keep metadata validation separate from business-data discovery. MR business rows must be read from ES only through the exact registered `sap_query_mined_data` schema; if the registered tool contract or index provenance is unavailable, stop that branch rather than switching to Oracle/SAP/direct ES clients.
 - Preserve deterministic pagination, complete grouped counts and the rule that missing/incomplete ES evidence is not proof of global absence.
+
+
+## Canonical SAP Work Center / MES Routing policy (2026-11-16)
+
+Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every task involving production-order level, SAP Work Centers, SAP operations/routing, MES Routing or station execution. The rule is: SAP Work Center classifies the MES production level; SAP operation/routing context is separate; MES Routing defines the MES station sequence; actual execution requires independent station/unit evidence. Do not infer mappings or collapse multiple Work Centers. `V_PRODUCTION_PLAN` is not the sole classification source, an empty result proves nothing beyond that query scope, and `PRODUCTION_PLAN_IFS` is not an approved fallback. Schema-only `SAP_OPERATION_LIST` verification does not prove business rows or a local Work Center-to-level mapping.
+
+
+## SAP business-object access policy
+
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit a separate coordinator-led live SAP S/4 read-only evidence step when required by an approved evidence plan; use only authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots.
+
+## PPDS history scoped keyset example (accepted 2026-11-30)
+
+See `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` and `src/mes_mcp/ppds_pagination.py`. The exact-scope cursor is `(CREATE_DATE, CREATE_TIME, ITEM)` with strict lexicographic continuation; it is empirically unique/non-null for the captured order only and is not claimed as a global DDIC primary key. The caller must provide current live DDIC column evidence and separate cursor-key evidence. Do not reuse workbook-only fields as live-verified columns, and preserve the distinction between the 123 workbook definitions and 135 live metadata columns.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

@@ -20,11 +20,13 @@ class RoleAttributeTests(unittest.TestCase):
     def test_supports_intent(self) -> None:
         self.assertEqual(ProductionOrderRole.supports_intent, "order_report")
 
-    def test_provenance_is_six_item_tuple(self) -> None:
+    def test_provenance_includes_order_master_mes_mapping_and_execution_sources(self) -> None:
         expected = (
-            "TRACE.V_PPRODUCTION_PLAN",
+            "TRACE.MV_PP_ORDER",
             "TRACE.SHOP_ORDER_HISTORY",
-            "TRACE.V_PRODUCTION_PLAN",
+            "TRACE.SAP_OPERATION_LIST",
+            "TRACE.ROUTING",
+            "TRACE.ROUTING_STATION",
             "TRACE.LINK_ORDER_PCB",
             "TRACE.DATA_*",
             "TRACE.FINISHED_GOOD_PS",
@@ -68,9 +70,11 @@ class ServiceDelegationTests(unittest.TestCase):
 
         expected_data = {"status": "completed", "summary": "so-123"}
         provenance_items = (
-            "TRACE.V_PPRODUCTION_PLAN",
+            "TRACE.MV_PP_ORDER",
             "TRACE.SHOP_ORDER_HISTORY",
-            "TRACE.V_PRODUCTION_PLAN",
+            "TRACE.SAP_OPERATION_LIST",
+            "TRACE.ROUTING",
+            "TRACE.ROUTING_STATION",
             "TRACE.LINK_ORDER_PCB",
             "TRACE.DATA_*",
             "TRACE.FINISHED_GOOD_PS",

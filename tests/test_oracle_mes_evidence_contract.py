@@ -41,9 +41,18 @@ class OracleMesEvidenceContractTests(unittest.TestCase):
         routing.return_value = {
             "routing_verified": True,
             "operations": [{"operation_no": 10}],
+            "scope_complete": True,
         }
-        genealogy.return_value = {"verified": True}
-        production.return_value = {"actual_evidence_found": True}
+        genealogy.return_value = {
+            "verified": True,
+            "truncated": False,
+            "source_status": {"TRACE.MES_INTERNAL_UID": {"status": "rows", "truncated": False}},
+        }
+        production.return_value = {
+            "actual_evidence_found": True,
+            "sources": [{"source": "TRACE.DATA_ICT", "status": "rows"}],
+            "source_errors": [],
+        }
 
         result = so_report("1028893", "20003377")
 
@@ -52,9 +61,12 @@ class OracleMesEvidenceContractTests(unittest.TestCase):
         self.assertTrue(contract["evidence_matrix"]["actual_production"])
         self.assertTrue(contract["evidence_matrix"]["genealogy"])
         self.assertEqual(contract["confidence"], "strong")
+        self.assertTrue(result["page_exhausted"])
+        self.assertTrue(result["scope_complete"])
+        self.assertTrue(all(result["source_completeness"].values()))
         self.assertEqual(
             contract["provenance"][0]["source"],
-            "TRACE.V_PRODUCTION_PLAN",
+            "TRACE.MV_PP_ORDER + TRACE.SHOP_ORDER_HISTORY",
         )
 
 

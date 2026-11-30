@@ -97,20 +97,100 @@ class SapMaterialReadinessOrderDiscoveryTests(unittest.TestCase):
 
 
 class SapLinkHealthTests(unittest.TestCase):
+    def test_z_custom_ppds_history_is_explicitly_allowlisted(self):
+        self.assertEqual(_query_identifier("ZTB_PPDS_HISTORY"), "ZTB_PPDS_HISTORY")
+        self.assertEqual(_metadata_identifier("ZTB_PPDS_HISTORY"), "ZTB_PPDS_HISTORY")
+        self.assertIn("ZTB_PPDS_HISTORY", SAP_OBJECTS)
+        self.assertIn("ZTB_PPDS_HISTORY", SAP_METADATA_OBJECTS)
+
     def test_namespaced_identifiers_are_explicitly_allowlisted(self):
         self.assertEqual(_query_identifier('/SCWM/AQUA'), '/SCWM/AQUA')
         self.assertEqual(_metadata_identifier('/SCWM/TMAPSTLOC'), '/SCWM/TMAPSTLOC')
         self.assertEqual(_metadata_identifier('/SAPAPO/MATMAP'), '/SAPAPO/MATMAP')
-        self.assertEqual(SAP_NAMESPACED_OBJECTS, frozenset({'/SCWM/AQUA', '/SCWM/TMAPSTLOC', '/SAPAPO/MATKEY', '/SAPAPO/MATMAP'}))
+        self.assertEqual(_query_identifier('/SAPAPO/AHT_TRCO'), '/SAPAPO/AHT_TRCO')
+        self.assertEqual(_metadata_identifier('/SAPAPO/AHT_TRCO'), '/SAPAPO/AHT_TRCO')
+        self.assertEqual(SAP_NAMESPACED_OBJECTS, frozenset({'/SCWM/AQUA', '/SCWM/TMAPSTLOC', '/SAPAPO/MATKEY', '/SAPAPO/MATMAP', '/SAPAPO/AHT_TRCO'}))
         with self.assertRaises(ValueError):
             _query_identifier('/SCWM/UNAPPROVED')
         with self.assertRaises(ValueError):
             _metadata_identifier('/EVIL/TABLE')
 
+    def test_business_query_identifier_requires_explicit_allowlist(self):
+        self.assertEqual(_query_identifier("AFKO"), "AFKO")
+        with self.assertRaisesRegex(ValueError, "approved business-query allowlist"):
+            _query_identifier("UNAPPROVED_TABLE")
+        with self.assertRaisesRegex(ValueError, "approved business-query allowlist"):
+            _query_identifier("KNA1")
+
     def test_sap_source_validator_accepts_quoted_namespace_with_s4(self):
         from mes_mcp.tools.sap import _validate_sap_source
         sql = 'SELECT MANDT, MATID FROM SAPSR3."/SAPAPO/MATMAP"@S4 WHERE MANDT = :mandt AND EXT_MATNR = :matnr'
         _validate_sap_source(sql, {"mandt": "500", "matnr": "20003565"}, {"/SAPAPO/MATMAP"})
+        tracking_sql = 'SELECT * FROM SAPSR3."/SAPAPO/AHT_TRCO"@S4 WHERE MANDT = :mandt AND ORDERID = :order_id'
+        _validate_sap_source(tracking_sql, {"mandt": "500", "order_id": "123"}, {"/SAPAPO/AHT_TRCO"})
+
+    def test_change_document_queries_require_narrow_bound_scope(self):
+        from mes_mcp.tools.sap import _validate_sap_source
+
+        # Scope-guard regression only; DDIC fields were verified separately through live DD03L.
+        cdhdr_sql = (
+            "SELECT MANDANT, OBJECTCLAS, OBJECTID, CHANGENR, UDATE, UTIME "
+            "FROM SAPSR3.CDHDR@S4 WHERE MANDANT=:mandant "
+            "AND OBJECTCLAS=:object_class AND OBJECTID=:object_id "
+            "AND UDATE >= :date_from AND UDATE <= :date_to "
+            "ORDER BY UDATE, UTIME, CHANGENR"
+        )
+        cdhdr_binds = {
+            "mandant": "500",
+            "object_class": "EINKBELEG",
+            "object_id": "4500095037",
+            "date_from": "20261001",
+            "date_to": "20261127",
+        }
+        self.assertEqual(
+            _validate_sap_source(cdhdr_sql, cdhdr_binds, set(SAP_OBJECTS)),
+            cdhdr_sql,
+        )
+        with self.assertRaisesRegex(ValueError, "bound UDATE range"):
+            _validate_sap_source(
+                cdhdr_sql.replace("AND UDATE >= :date_from AND UDATE <= :date_to", ""),
+                cdhdr_binds,
+                set(SAP_OBJECTS),
+            )
+
+        cdpos_sql = (
+            "SELECT MANDANT, OBJECTCLAS, OBJECTID, CHANGENR, TABNAME, TABKEY, FNAME, "
+            "CHNGIND, VALUE_OLD, VALUE_NEW FROM SAPSR3.CDPOS@S4 "
+            "WHERE MANDANT=:mandant AND OBJECTCLAS=:object_class AND OBJECTID=:object_id "
+            "AND CHANGENR IN (:change1,:change2) AND TABNAME=:table_name "
+            "AND FNAME IN (:field1,:field2) ORDER BY CHANGENR, TABKEY, FNAME"
+        )
+        cdpos_binds = {
+            "mandant": "500",
+            "object_class": "EINKBELEG",
+            "object_id": "4500095037",
+            "change1": "0000000001",
+            "change2": "0000000002",
+            "table_name": "EKPO",
+            "field1": "MENGE",
+            "field2": "BANFN",
+        }
+        self.assertEqual(
+            _validate_sap_source(cdpos_sql, cdpos_binds, set(SAP_OBJECTS)),
+            cdpos_sql,
+        )
+        with self.assertRaisesRegex(ValueError, "bound TABNAME filter"):
+            _validate_sap_source(
+                cdpos_sql.replace("AND TABNAME=:table_name", ""),
+                cdpos_binds,
+                set(SAP_OBJECTS),
+            )
+        with self.assertRaisesRegex(ValueError, "bound FNAME filter"):
+            _validate_sap_source(
+                cdpos_sql.replace("AND FNAME IN (:field1,:field2)", ""),
+                cdpos_binds,
+                set(SAP_OBJECTS),
+            )
 
     def test_query_sap_link_supports_only_quoted_allowlisted_namespace(self):
         sql = 'SELECT RAWTOHEX(MATID) AS MATID_HEX FROM SAPSR3."/SCWM/AQUA"@S4 WHERE MANDT = :mandt'
@@ -307,14 +387,19 @@ class SapMcpAllowlistTests(unittest.TestCase):
         hit = next(item for item in result["results"] if item["source"] == "SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md")
         self.assertIn("reference", hit["text"].lower())
 
-    def test_policy_allows_unlisted_business_objects_but_excludes_system_objects(self):
-        self.assertEqual(_identifier("USR02"), "USR02")
-        self.assertEqual(_identifier("ZCUSTOM_TABLE"), "ZCUSTOM_TABLE")
-        for name in ("SYS", "SYSTEM", "SYS_USER_TABLE", "SYSTEM_CONFIG"):
+    def test_policy_requires_explicit_business_object_allowlist(self):
+        self.assertEqual(_identifier("MARA"), "MARA")
+        for name in (
+            "USR02",
+            "ZCUSTOM_TABLE",
+            "SYS",
+            "SYSTEM",
+            "SYS_USER_TABLE",
+            "SYSTEM_CONFIG",
+            "ZIFS_CUSTOM",
+        ):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 _identifier(name)
-        with self.assertRaisesRegex(ValueError, "IFS"):
-            _identifier("ZIFS_CUSTOM")
 
     def test_rejects_injection(self):
         with self.assertRaises(ValueError):
@@ -337,6 +422,9 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("ACDOCA", SAP_OBJECTS)
         self.assertIn("PLAF", SAP_OBJECTS)
         self.assertIn("QPCT", SAP_OBJECTS)
+        # Narrow change-document access for exact PO/PR history; live query activation is separate.
+        self.assertIn("CDHDR", SAP_OBJECTS)
+        self.assertIn("CDPOS", SAP_OBJECTS)
         # Expanded QM/status discovery candidates; live DDIC existence remains unverified.
         for name in ("QBFA", "QAPL", "QAUF", "QMEL", "QMMA", "QPLM", "QPRU"):
             self.assertIn(name, SAP_OBJECTS)
@@ -1206,6 +1294,10 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
                 "SELECT OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, COLUMN_ID FROM ALL_TAB_COLUMNS@S4 WHERE OWNER=:owner AND TABLE_NAME=:table_name ORDER BY COLUMN_ID",
                 {"owner": "SAPSR3", "table_name": "RESB"},
             ),
+            (
+                "SELECT OWNER, TABLE_NAME, COLUMN_NAME, DATA_TYPE, DATA_LENGTH, COLUMN_ID FROM ALL_TAB_COLUMNS@DWH_PROD WHERE OWNER = 'TRACE' AND TABLE_NAME = :table_name ORDER BY COLUMN_ID",
+                {"table_name": "STATION"},
+            ),
         )
         for sql, binds in cases:
             with self.subTest(sql=sql), patch("mes_mcp.tools.sap.read_only_query", return_value={
@@ -1236,6 +1328,91 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
                 )
         self.assertEqual(response.data["status"], "REJECTED")
         query.assert_not_called()
+
+    async def test_unified_query_rejects_unscoped_dwh_metadata(self):
+        from fastmcp import Client
+
+        from mes_mcp.app import create_server
+
+        cases = (
+            (
+                "SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS@DWH_PROD WHERE OWNER = 'TRACE' ORDER BY TABLE_NAME",
+                {},
+            ),
+            (
+                "SELECT OWNER, TABLE_NAME FROM ALL_TAB_COLUMNS@DWH_PROD WHERE OWNER = 'SAPSR3' AND TABLE_NAME = :table_name",
+                {"table_name": "RESB"},
+            ),
+        )
+        for sql, binds in cases:
+            with self.subTest(sql=sql), patch("mes_mcp.tools.sap.read_only_query") as query:
+                async with Client(create_server(self._settings())) as client:
+                    response = await client.call_tool(
+                        "oracle_mes_read_only_query",
+                        {"sql": sql, "binds": binds, "limit": 10, "timeout_ms": 5000},
+                    )
+            self.assertFalse(response.is_error)
+            self.assertEqual(response.data["status"], "REJECTED")
+            query.assert_not_called()
+
+    async def test_all_views_metadata_requires_bound_view_name_for_local_s4_and_dwh(self):
+        from fastmcp import Client
+
+        from mes_mcp.app import create_server
+
+        cases = (
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS WHERE OWNER=:owner AND VIEW_NAME=:view_name ORDER BY VIEW_NAME",
+                {"owner": "TRACE", "view_name": "V_PRODUCTION_SCHEDULE_MI"},
+                True,
+            ),
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS WHERE OWNER=:owner AND TABLE_NAME=:table_name ORDER BY TABLE_NAME",
+                {"owner": "TRACE", "table_name": "V_PRODUCTION_SCHEDULE_MI"},
+                False,
+            ),
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS@S4 WHERE OWNER=:owner AND VIEW_NAME=:view_name ORDER BY VIEW_NAME",
+                {"owner": "TRACE", "view_name": "V_PRODUCTION_SCHEDULE_MI"},
+                True,
+            ),
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS@S4 WHERE OWNER=:owner AND TABLE_NAME=:table_name ORDER BY TABLE_NAME",
+                {"owner": "TRACE", "table_name": "V_PRODUCTION_SCHEDULE_MI"},
+                False,
+            ),
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS@DWH_PROD WHERE OWNER='TRACE' AND VIEW_NAME=:view_name ORDER BY VIEW_NAME",
+                {"view_name": "V_PRODUCTION_SCHEDULE_MI"},
+                True,
+            ),
+            (
+                "SELECT OWNER, VIEW_NAME FROM ALL_VIEWS@DWH_PROD WHERE OWNER='TRACE' AND TABLE_NAME=:table_name ORDER BY TABLE_NAME",
+                {"table_name": "V_PRODUCTION_SCHEDULE_MI"},
+                False,
+            ),
+        )
+        for sql, binds, should_pass in cases:
+            with self.subTest(sql=sql), patch(
+                "mes_mcp.tools.sap.read_only_query",
+                return_value={
+                    "rows": [{"OWNER": "TRACE", "VIEW_NAME": "V_PRODUCTION_SCHEDULE_MI"}],
+                    "count": 1,
+                    "result_status": "VERIFIED",
+                },
+            ) as query:
+                async with Client(create_server(self._settings())) as client:
+                    response = await client.call_tool(
+                        "oracle_mes_read_only_query",
+                        {"sql": sql, "binds": binds, "limit": 5, "timeout_ms": 5000},
+                    )
+                self.assertFalse(response.is_error)
+                if should_pass:
+                    self.assertEqual(response.data.get("result_status"), "VERIFIED")
+                    query.assert_called_once()
+                else:
+                    self.assertEqual(response.data.get("status"), "REJECTED")
+                    query.assert_not_called()
 
     async def test_unsafe_sql_and_unapproved_source_never_reach_connector(self):
         from fastmcp import Client

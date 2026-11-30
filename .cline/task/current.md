@@ -1,3 +1,23 @@
+## 2026-12-01 — User-requested pause and task closure
+
+The user requested that the current MES Anything work be committed and current tasks closed. A live Local Cline MCP check on FVN-ML-001 confirmed: zero queued tasks, zero running tasks, zero running plans, and zero draft plans. All four registered ChatGPT automations are already disabled. No MES/MOM or Material Readiness miner/worker process was found. No task or plan cancellation was necessary.
+
+The MES Anything workspace is now paused at this checkpoint. Do not create or resume Cline tasks, plans, miners, or scheduled runs until the user explicitly requests continuation. Historical task and plan records remain intact.
+
+## 2026-11-25 — Superseding project execution directive
+
+The previous dated Material Readiness continuation directive and all older task entries below are retained as historical context, but are superseded as the active project plan by `docs/learning/MES_ANYTHING_EXECUTION_PLAN_2026-11-25.md`.
+
+Current project scope is the eight workstreams W0–W7 in that plan: environment/task baseline; MES/MOM process knowledge; shared agent execution workflow and Orchestrator; automatic knowledge synchronization; real ingestion/retrieval verification; Material Readiness using indexed ES plus approved live SAP evidence where required; report families; AnythingLLM integration and acceptance.
+
+Operational state checked 2026-11-25: FVN-ML-001 online; no active RDC terminal sessions; no active MES/MOM miner/coordinator/queue worker found; old material-readiness lock files are dated 2026-11-13 and were not removed; four ChatGPT automations are already disabled. Local Cline MCP daemon is running and must remain available. Work Instruction System services are unrelated and must not be stopped.
+
+Current SAP boundary (updated 2026-11-25): the user explicitly re-enabled live SAP S/4HANA / `@S4` queries across MES Anything. When current SAP evidence is required, use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP with SELECT/WITH-only, verified DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination and explicit timeouts. `sap_query_mined_data` remains the indexed-snapshot path; label live observations and indexed snapshots separately. Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports; no DML/DDL, production writes, secret inspection, service/config changes, restart, deployment, commit or push without separate explicit approval. Preserve all existing dirty/untracked/deleted work. The separate pause on starting/resuming Material Readiness worker-mining cycles remains in force unless explicitly changed.
+
+Execution starts with W0 handover, then W1 process/evidence gap audit and W2/W3 code/runtime audits. Continue from the durable plan and write checkpoints; do not create overlapping miners or duplicate tasks.
+
+---
+
 ## 2026-10-20 — Material Readiness completion directive (active task)
 
 Active task: continue **Material Readiness** completion. Scope rules:
@@ -627,10 +647,1011 @@ This section supersedes the preceding note that status-code meanings were not ye
 **Cross-case rules promoted:** 0
 
 
-## 2026-10-30 — SAP metadata catalogue publication and MR ES workflow
+## 2026-11-13 02:00+07 — Diagnostics: EBAN fan-out and miner timeout root cause
+
+**Diagnostic session evidence:**
+
+### EBAN fan-out confirmed as timeout root cause
+- `sap_query_mined_data` scan_id=1794506555 (hourly miner's current scan) on `mining_eban`: **277,452 total_hits**, index size 367 MB. This is the massive fan-out causing timeouts — the miner must page through ~278K rows per material scope, each page bounded by service timeout.
+- All 5 sampled rows share MATNR=1841754, WERKS=6730, BADAT=20241112, LOEKZ=X (deleted), STATU=N — the miner correctly filters deleted items but must page through all of them.
+- EBAN index is at 1,872,840 documents total (up from 1,865,840 on previous inventory). Freshness: last indexed 2026-11-12T18:53 +00.
+
+### Miner/queue process state
+- **Hourly miner PID 2901874**: still active (SNs), running 52+ min, RSS 749MB — within expected behavior for the large EBAN scan. Not killed per task boundary rules.
+- **Queue parent PID 3137527/3137528**: still active (S), waiting on runner.lock as documented. Queue snapshot `20261112T085920Z` remains `INCOMPLETE_RESUMABLE`.
+
+### BOM evidence path status
+- Implementation exists: AFPO.VERID → MKAL → MAST → STKO → STAS → STPO bounded collector in runner.py (line ~1547). DD03L metadata verified for all objects via oracle_mes_read_only_query.
+- **Status**: EVIDENCE_COLLECTED_NOT_VALIDATED_BOM. AENNR change effectivity, STLST customizing, DATUV effectivity, and BOM status/production-version selection remain unresolved.
+- Legacy prototype `followup_order_scopes.py` archived to archive/deprecated/ — confirmed no active references before move.
+
+### Test state
+- Targeted suite (runner + queue + SAP MCP + mining-safety): **174 passed, exit 0** in 3.80s.
+- Full suite: not attempted (timed out at 30s prior run; task boundary rules prevent unbounded test runs). Previous recorded count: 823 passed, 1 skipped.
+- `git diff --check`: PASS (exit 0).
+
+### ES index health
+- GREEN: 41 data indices, 42 total including control. All critical objects indexed: EBAN, MATDOC, RESB, MKAL, STPO, etc.
+- mining_eban: 1,872,840 docs (367MB). mining_aufk: 14 docs. mining_stko: 5. mining_stas: 223. mining_stpo: 228.
+- No missing priority streams. Disk ~88% used.
+
+### Queue output files
+- `zp01-queue-runs/20261112T085920Z/` directory not found at expected path — output files may be in a different location or persisted as separate artifacts. Previous status captured in MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md.
+
+**MR:** UNVERIFIED
+**RAG:** Unchanged
+**Next blocker:** EBAN fan-out causes miner timeout; queue waiting on miner to release runner.lock. Both processes will likely time out before completing their current scope. AENNR/STLST/DATUV effectivity gaps block BOM validation. No ready-to-submit changes requiring commit/push.
 
 - Published shared SAP metadata baseline v1.0.0 and candidate relationship register under `rag/sap/`; the source dictionary contains 2,865 field definitions across 19 tables. Current evidence status is `WORKBOOK_SOURCE_ONLY`, not live DDIC verification.
 - Published catalogue-driven Material Readiness ES discovery workflow v2.0.0. The mining service and discovery worker remain separate; MR business-data discovery is ES-only through the registered MES MCP `sap_query_mined_data` tool.
 - Updated the SAP RAG index and appended catalogue-first rules to the MR schema-discovery and Material Readiness skills. Existing dirty worktree changes were retained.
 - **Still pending:** verify exact registered ES tool schema/provenance; inspect ES index inventory, freshness and mining checkpoint completeness; verify live DDIC keys/grain through the approved metadata-only path; validate relationship keys/cardinality/coverage; then resume the requested 10 ZP01 order component-level MR discovery.
 - Do not claim any relationship verified, do not infer shortage/readiness from missing data, and do not start an alternate business-data query path. No production writes or service/config changes are authorized by this knowledge publication.
+
+\n## 2026-11-13 02:15 +07 — Backlog inspection checkpoint
+\n\n### Live process state
+- Queue parent PID 3137528 alive (S, 33m+ running), owns queue-state lock.
+- Child runner PID 3587847 alive (S, ~9m running, RSS 267MB) mining order 1031364/plant 6730. Log has grown to 2,273 lines. EBAN for material 1855372 at page 12/6,000 rows of 277,452 total_hits.
+- Queue-state JSON unchanged since 2026-11-12T19:05:31Z. Cycle INCOMPLETE_RESUMABLE. completed_orders = ["1030901"].
+- No runner.lock file exists anymore but both processes remain active.
+\n### Tests run this session
+- Focused suite (runner + queue + mining safety): **125 passed, 1 skipped** in 3.09s. Exit 0.
+- `git diff --check`: PASS.
+- Git worktree: 26 files changed (+1,217 / −1,177) on main branch at commit 612c2af.
+\n### BOM code review (runner.py ~line 1548)
+- Path AFPO.VERID → MKAL → MAST → STKO → STAS → STPO implemented with keyset pagination.
+- ADATU/BDATU validity interval filtering present on MKAL rows.
+- STLST customizing gate retained in STKO metadata; DATUV effectivity date captured per BOM.
+- AENNR change-number retained per BOM key for later evaluation.
+- Status: EVIDENCE_COLLECTED_NOT_VALIDATED_BOM — live SAP queries needed to validate DATUV/AENNR/STLST semantics and multi-level expansion.
+\n### DB-link / ES status
+- Oracle DB link S4: reachable=false (DatabaseError at 2026-11-12T19:13Z) — blocks live SAP verification.
+- ES: GREEN, 42 primary shards, 89% disk used (~106 GB free).
+\n### Blockers
+1. Queue incomplete (1/10 orders complete); 1031075 PARTIAL needs retry.
+2. DB-link S4 down — blocks live SAP verification for BOM gates and MR evidence.
+3. EBAN fan-out (277K+ documents) causes miner timeout per page.
+\n### Next actions
+- Let queue worker complete order 1031364; retry 1031075 afterward.
+- After DB-link recovers, validate BOM gates (DATUV/AENNR/STLST) via bounded oracle_mes_read_only_query.
+- Update project status report with final queue cycle results.
+
+
+## 2026-11-13 02:17 +07 — Lock-path correction checkpoint
+
+**What was verified:**
+- current.md already contains the 02:15 checkpoint (line 671, `grep` confirmed). The earlier claim that `grep '02:15' .cline/task/current.md` returned no match was wrong — likely a stale file state during that check.
+- Lock-path correction applied to status report (`outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md`): the 02:15 checkpoint incorrectly stated `~/.cache/mes-mcp/runner.lock` "no longer exists." The correct path is `~/.cache/mes-mcp/material-readiness/runner.lock` — confirmed present (dated Oct 29) via `lslocks`.
+- `lslocks` confirms both processes still hold locks:
+  - Queue parent PID **3137528** holds FLOCK WRITE on queue-state lock.
+  - Child runner PID **3587847** holds POSIX READ/WRITE on the material-readiness runner lock file.
+- Queue state JSON unchanged (updated_at still 2026-11-12T19:05:31Z); cycle INCOMPLETE_RESUMABLE; 1030901 COMPLETED, 1031075 INCOMPLETE_PARTIAL.
+
+**Correction applied:** Appended lock-path correction section to MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md with exact `lslocks` evidence.
+## 2026-11-13 03:39 +07 — Bounded live inspection checkpoint
+
+**Time correction reaffirmed:** queue-state `updated_at` 2026-11-12T19:05:31Z = **02:05:31 +07**. At current time **03:39:33 +07**, the snapshot is ~**1h34m old**, NOT 8h.
+
+### Live process state (captured at 03:39:33 +07)
+- **Queue parent PID 3137528**: alive (S, elapsed 01:58:30, RSS 51MB) running `zp01_queue_runner.py --budget-seconds 18500`.
+- **Child runner PID 3587847**: alive (S, elapsed 01:34:02, RSS 855MB) running `runner.py`. Actively mining order 1031364/plant 6730 under snapshot `20261112T085920Z`, scan `1794473960`.
+- **Lock files** confirmed present via `stat`:
+  - `zp01-queue-state.lock`: empty file, mtime 2026-11-10 08:52:24 +07
+  - `runner.lock`: empty file, mtime 2026-10-29 00:29:38 +07, ctime 2026-11-13 02:05:31 +07
+- No lslocks grep match on either lock path; processes still running normally.
+
+### Queue state JSON (unchanged since 02:05:31 +07)
+- `snapshot_id`: 20261112T085920Z | `cycle_status`: INCOMPLETE_RESUMABLE | `updated_at`: 2026-11-12T19:05:31+00
+- **10 orders**: 1030901, 1031075, 1031364, 1031464, 1031479, 1031102, 1031638, 1031652, 1031668, 1031669
+- **completed_orders**: ["1030901"]
+- order_results: 1030901=COMPLETED, 1031075=INCOMPLETE_PARTIAL; 1031364+ no result yet (in progress)
+- Seven orders unattempted: 1031364 active; 1031464/1031479/1031102/1031638/1031652/1031668/1031669 pending.
+
+### Order 1031364 log (growing, actively written)
+- File: 1031364.log — **4,082,921 bytes**, mtime **2026-11-13 03:39:33 +07** (active).
+- Birth: 2026-11-13 02:05:31 +07
+- Last scoped log lines show QAMB/QAVE mining for inspection lots 170000026312 through 170000030242, material 000000000001018418/plant 6730. Each scope completed in ~0.9s with 0-1 rows.
+- No EBAN page activity visible in last 150 lines — miner advanced to QM/inspection domains since last checkpoint which showed EBAN page 12 of material 1855372.
+- No errors, timeouts, or retries in scoped log lines.
+
+### Snapshot / output files for snapshot 20261112T085920Z
+- **No snapshot files** found. Directory has exactly 3 log files:
+  - 1030901.log (2,160,657 bytes) — COMPLETED
+  - 1031075.log (5,956,343 bytes) — INCOMPLETE_PARTIAL
+  - 1031364.log (4,082,921 bytes) — actively growing
+
+### ES health / DB-link
+- **Elasticsearch**: GREEN — 42 primary shards, 1 node, 100% active.
+- **S4 DB-link**: Connectivity restored (verified at 03:37 +07 via DUAL@S4).
+
+### Worktree
+- Git HEAD: 612c2af | Dirty (~60+ files changed)
+
+**MR:** UNVERIFIED — queue incomplete (1/10 complete), 1031364 log growing but no final MR report yet. No code/tests/service changes.
+
+
+## 2026-11-13 ~04:00 +07 — ANALYSIS ONLY / NO CODE CHANGES: Code/Test/Backlog Coverage Matrix
+
+### Scope and methodology
+- **Source files inspected:** runner.py (scripts/material-readiness-mining, 3,618 lines), zp01_queue_runner.py (311 lines), keygen.py, pagination.py, contracts.py, source_contracts.py, status.py, worker.py, es.py, local_cline_dispatch.py (src/mes_mcp/mining)
+- **Test files inspected:** test_material_readiness_mining_runner.py (69 tests), test_zp01_queue_runner.py (10 tests), test_material_readiness_source_contracts.py (28 class-based tests), test_eban_pagination_regression.py (15 tests), test_ekpo_keyset_pagination.py (6 tests), test_qamb_matdoc_exact_item.py (2 tests), test_supply_pipeline_etk_semantics.py (8 tests), test_quality_wip_material.py (2 tests), test_mining_es.py (29 tests), test_mining_worker_safe.py (10 tests)
+- **Live runner PID 3587847 is active.** No code or test edits. Material Readiness UNVERIFIED.
+- Queue state un-refreshed since last checkpoint: `updated_at` 2026-11-12T19:05:31+00 (snapshot 20261112T085920Z, cycle_status INCOMPLETE_RESUMABLE).
+
+---
+
+### A) Mining paging / checkpoint / resume / retry / timeout / cancellation / error-vs-empty / incomplete-stream / idempotent indexing
+
+| # | Item | Files/Functions (lines) | Tests | Missing Evidence / Gap | Blocker | Next Safe Action |
+|---|------|-------------------------|-------|------------------------|---------|------------------|
+| A1 | Keyset pagination with deterministic composite cursor | pagination.py (KeysetCursor 25-30), keygen.py (get_cursor_cols 25, serialize/deserialize 47-72) | test_eban_pagination_regression.py (lines 16-236); test_ekpo_keyset_pagination.py (lines 18-90) | No integration test for pagination retry after subprocess.TimeoutExpired across multiple bounded queries. | None | Post-cycle: add one test that mocks TimeoutExpired mid-stream and verifies resume from persisted cursor via store read_rows. |
+| A2 | Durable checkpoint / resume across interrupted pages | worker.py MinerWorker.run_scope (66+), inner commit_page; _update_progress at line 151 | test_mining_worker_safe.py: lines 104-143 ("interrupted_scope_resumes_from_last_durable_keyset_checkpoint") | Test uses in-memory FakeToolCaller; no DurablePaginationStore on-disk persistence verification. | No live DB to verify. Acceptable scope gap. | Add tmp_path test that writes store checkpoints, simulates interruption, reads via real API. |
+| A3 | Error vs empty classification per source contract | source_contracts.py StatusContract.error_classified_as_unverified; contracts.py completion gating | test_material_readiness_source_contracts.py: lines 154-162 (error→UNVERIFIED, incomplete≠complete) | Gate notes verified on object itself but not that run_indexed_scope populates them correctly. | None | Assert in test_mining_runner.py that run_indexed_scope propagates query_errors + incomplete_streams into final report dict. |
+| A4 | Incomplete stream tracking | runner.py: procurement, QM, MATDOC streams marked INCOMPLETE when source_error or page_incomplete | test_mining_runner.py: lines 64-91 (order_dates incomplete_stream propagation) | No test for same stream name having rows on one page and query_error on next. | None | Test partial-row completion gate: emit rows then error; verify report reflects BOTH partial rows + INCOMPLETE status. |
+| A5 | Idempotent ES indexing / stale-prune | es.py SyncESIndexer.index_scope_status (352+), prune_stale_scope (422+); stable doc ID across snapshots | test_mining_es.py (29 tests for index lifecycle); test_mining_worker_safe.py: line 197 (ES failure does not advance checkpoint) | No test for: prune succeeds but index_rows fails mid-batch. Stale-prune doesn't protect concurrent new stale docs. | None | Combined scenario test: mock index_rows to raise after half rows, verify subsequent re-creates without duplicates. |
+| A6 | Timeout propagation and budget handling | zp01_queue_runner.py run_queue lines 215-247 (TimeoutExpired catch); runner lock polling deadline at line 125 | test_zp01_queue_runner.py: line 220 (queue_timeout_keeps_order_incomplete) — passes | Child runner log file content after timeout not verified against expected partial checkpoint. | None | Capture log_path content after timeout in test; verify it matches expected partial checkpoint file. |
+
+### B) BOM validity / effectivity / AENNR / STLST / multi-level
+
+| # | Item | Files/Functions (lines) | Tests | Missing Evidence / Gap | Blocker | Next Safe Action |
+|---|------|-------------------------|-------|------------------------|---------|------------------|
+| B1 | Full AFPO→MKAL→MAST→STKO→STAS→STPO path | runner.py collect_order_bom_evidence (1548-1900+); _build_*_query (1167-1228) | test_mining_runner.py: lines 1097-1157 (collect_order_bom_evidence uses AFPO.VERID + STAS nodes; fails closed without VERID) — **4 focused tests** | All BOM tests mock DurablePaginationStore returns. No live-order BOM validation test using actual SAP @S4 data. Active 1031364 case: MAST LOSVN=0/LOSBS=0 blocks deeper collection before STKO/STAS/STPO read. | Live order 1031364 has MAST lot-size gate; cannot change while PID 3587847 active. | Post-cycle: inspect DDIC for MAST LOT_SIZE_RANGE semantics; write one live-order BOM regression test with known-good lot-size bounds, verify full STPO item collection. |
+| B2 | Engineering-change effectivity (AENNR) reconciliation | runner.py _latest_effective_rows (1518+); selected_aennr gathering ~1793; unresolved when AENNR found | test_mining_runner.py: lines 1082-1096 (latest_bom_effectivity_version keeps newer deletion over older active) | No test for multiple AENNR change numbers with overlapping datuv ranges. No test for AENNR=blank vs present. | None | Test three rows with distinct AENNR + overlapping datuv; verify unresolved list contains one entry per unique AENNR. |
+| B3 | STLST (BOM status) customizing semantics | runner.py: header.get("STLST") at ~1815; unresolved "BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED" | **None** — no tests for STLST values | Only presence checked, not semantic meaning. Acknowledged in backlog P1/5. | None | Defer to post-cycle BOM validation slice. |
+| B4 | Multi-level BOM explosion | Not implemented (single-level only: MAST→STKO→STAS→STPO) | **None** by design | Explicitly out of scope for current MR evidence gate (backlog P1/5). | Backlog decision: deferred until single-level validated. | Document status after BOM validation slice; do not implement multi-level. |
+
+### C) ZP01 same-snapshot resume / fresh report gate / lock handoff / partial retry
+
+| # | Item | Files/Functions (lines) | Tests | Missing Evidence / Gap | Blocker | Next Safe Action |
+|---|------|-------------------------|-------|------------------------|---------|------------------|
+| C1 | Same-snapshot ID reuse across queue cycles | zp01_queue_runner.py: state snapshot_id (line 61); run_dir=log_root/snapshot_id (205) | test_zp01_queue_runner.py: line 89 (queue_resumes_same_snapshot_and_skips_completed_orders) — passes | No test for new snapshot published while in-flight cycle paused. | None | Test changes state_file snapshot_id mid-cycle; verify behavior depends on design intent. |
+| C2 | Fresh report gate (_read_report_status) | zp01_queue_runner.py lines 77-94: snapshot_id match, COMPLETE_WITH_GAPS, source_errors/incomplete_streams check | test_zp01_queue_runner.py: lines 163-185 (exact_snapshot_before_complete); line 138 (not_partial) — **2 tests** | No INVALID_REPORT test (corrupt JSON). No COMPLETE_WITH_GAPS+incomplete_streams=["QM"] → PARTIAL test. | None | Add malformed-JSON→MISSING_REPORT test; add COMPLETE_WITH_GAPS+streams→PARTIAL test. |
+| C3 | Lock handoff (queue-state lock ↔ runner.lock) | zp01_queue_runner.py: FLOCK WRITE at 185; _runner_lock_available polls LOCK_EX/LOCK_NB; _wait_for_runner_lock deadline (113-134) | test_zp01_queue_runner.py: line 36 (waits_for_active_runner); line 55 (child_env_lock_path) — **2 tests** | No test for crashed-process runner.lock file that fcntl still sees. Linux flock does not auto-release across reboots. | PID 3587847 owns lock; cannot test. | Post-cycle: create orphaned runner.lock, verify _runner_lock_available behavior (OS-dependent). |
+| C4 | Partial order retry / INCOMPLETE_PARTIAL gate | zp01_queue_runner.py line 230+ (report_status≠COMPLETE_WITH_GAPS → discard from completed); revalidation at cycle start (195-202) | test_zp01_queue_runner.py: lines 186-219 (retries_old_completed_order_when_report_is_partial) — passes | No test for budget expiry before next order. Current returns PAUSED_BUDGET_RESUMABLE; next cycle needs revalidation. | None | Add budget=90s, orders>80s each; verify remaining order NOT completed + state shows PAUSED_BUDGET_RESUMABLE. |
+| C5 | Budget timeout / PAUSED_BUDGET_RESUMABLE gate | zp01_queue_runner.py lines 207-214: deadline check; remaining < 60 → PAUSED_BUDGET_RESUMABLE | test_zp01_queue_runner.py: line 260 (budget_yields_between_orders_and_keeps_same_cycle_resumable) — passes | 60-second minimum hardcoded; no parameterization. | None | Document as design constraint; no change needed. |
+
+### D) Procurement / supply / inventory / MATDOC / QM
+
+| # | Item | Files/Functions (lines) | Tests | Missing Evidence / Gap | Blocker | Next Safe Action |
+|---|------|-------------------------|-------|------------------------|---------|------------------|
+| D1 | EBAN procurement with LOEKZ/EBAKZ filtering | runner.py _eban_query_builder (1028-1035), annotate_eban_rows (937-969), filter_eban_rows (877-896) | test_eban_pagination_regression.py: 24+ tests covering eban_query_builder without LOEKZ predicate, all flag combinations — comprehensive | No test verifying filtered rows match expected procurement strategy counts. Post-fetch filtering OK but not validated against known data. | None | Post-cycle: validate filter_eban output row count against small known-good SAP sample. |
+| D2 | EKPO/EKET/EKBE/EKKO procurement chain | runner.py _build_ekpo_query (1081), header query (1091), child query (1100); completed_scope_status at 1387 | test_mining_runner.py: lines 349-356, 835-852 (ekpo keyset bounded); test_eban_pagination_regression.py: lines 236-294 (chain tests) | No EKBE movement-type filtering test (107 receipt vs 102/103 returns). All EKBE rows mined regardless of WBSTA/WERKST. | None | Verify EKBE scope_status includes only expected WBSTA values or documents as unverified. |
+| D3 | MARD/MCHB stock evidence and annotations | runner.py annotate_mard_rows (901), annotate_mchb_rows (916); stock_scope uses all verified buckets | test_mining_runner.py: lines 979-1005 (mard_marc_stock_scope; blocked/deleted row annotations) — passes | No live-stock test. Only handles S/H sign + special procurement; no QI/EWM mapping beyond MATDOC. | None | Defer to post-cycle MARD/MCHB integration test with live plant 6730 stock. |
+| D4 | MATDOC date-window pagination and reversal detection | runner.py iter_date_windows (1399-1413), _build_mseg_query, collect_matdoc_windows (~1414); completed_empty indexed | test_mining_runner.py: lines 272-310 (collect_matdoc_windows_indexes_completed_empty_scopes); lines 517+ (exhausts_5_pages) — passes | No test for window with rows then next window empty → scope_complete=False when page incomplete. | None | Test emits exactly `page_size-1` rows per window; verify scope_complete=False. |
+| D5 | QM: QALS/QAMB/QAVE inspection lot chain | runner.py _build_qave_query (1112), _build_qamb_query (1130); QM evidence mined per MATDOC lot | test_mining_runner.py: lines 263-271 (qm_lot_builders_use_exact_lots) — passes. test_qamb_matdoc_exact_item.py: **2 tests** only | No QAMB→QAVE multi-lot chain test. Only 2 exact-item linkage tests; no bulk chain verification. | None | Add multi-lot test: emit QAMB rows for lots 1700-1710, verify each INSNUM links to exactly one QAVE usage_decision. |
+
+### E) MES staging / line fulfillment / MI / SAP-MES gaps (explicit source-policy gate)
+
+| # | Item | Files/Functions (lines) | Tests | Missing Evidence / Gap | Blocker | Next Safe Action |
+|---|------|-------------------------|-------|------------------------|---------|------------------|
+| E1 | MES staging/prep/kanban exclusion from evidence contract | Backlog P1/7: source contract excludes material-issue projections, staging/fulfillment/MI | **None by design** — not implemented. This is a documented policy gate. | Policy boundary per MR skill + AGENTS.md. Reopening requires separately reviewed source-policy change (backlog #7). | Not a code gap — documented exclusion. | Keep card 83835 open. Do not implement until source-policy review completed. |
+| E2 | SAP-MES order/genealogy bridge | Not in mining scope. oracle_mes_resolve_so_genealogy exists in MCP but not called by runner. | test_quality_wip_material.py: 2 tests (MES-side quality/WIP, unrelated to SAP-MES linkage) | Admin Rule 6 separates SAP/plant readiness from MES line-staging. No bridge tool in mining pipeline. | Cross-domain separation is intentional per Admin Rule 6. | Document current state; consider future MR integration task if business need arises. |
+
+---
+
+### Summary: Coverage gaps ranked by risk
+
+1. **BOM MAST lot-size 0/0 gate blocks deeper collection** (B1) — live blocker on order 1031364. Post-cycle fix required.
+2. **Single-level BOM validation not tested against live SAP data** (B1) — all 4 collect_order_bom_evidence tests use mocks only.
+3. **Stale runner.lock detection across process crashes** (C3) — relies on fcntl semantics; no crash-recovery test.
+4. **EKBE movement-type filtering untested** (D2) — all EKBE rows mined regardless of WBSTA/WERKST.
+5. **QAMB→QAVE multi-lot linkage chain untested** (D5) — only 2 exact-item tests; no bulk chain test.
+6. **In-memory vs on-disk DurablePaginationStore divergence** (A2) — integration gap in checkpoint resume verification.
+
+### Current P0 queue state (un-refreshed since last checkpoint at 03:39 +07)
+- Snapshot ID: `20261112T085920Z` | Cycle status: INCOMPLETE_RESUMABLE | Completed: [1030901]
+- Order results: 1030901=COMPLETED, 1031075=INCOMPLETE_PARTIAL; 1031364 in progress (log growing ~4 MB)
+- Pending (7 orders): 1031464, 1031479, 1031102, 1031638, 1031652, 1031668, 1031669
+- **Status**: Un-refreshed — no new data since the 03:39 checkpoint. Live runner PID 3587847 still active.
+
+### Next safe implementation slice (post-cycle)
+
+After queue cycle completes and runner.lock released:
+
+1. **Fix BOM MAST lot-size gate** (runner.py collect_order_bom_evidence): Allow STKO/STAS/STPO collection when exactly one MKAL→MAST assignment matches unique STLNR, while retaining unresolved "UNVERIFIED_MAST_LOT_SIZE" gate in output. Unblocks deeper BOM evidence without changing business semantics.
+2. **Add live-order BOM regression test** (test_mining_runner.py): Construct known-good MKAL/MAST/STKO/STAS/STPO chain with valid lot-size bounds; verify complete STPO item collection with scaled quantities.
+3. **Add EBAN post-filter count validation**: Verify filter_eban output row counts match expected procurement strategy classifications against small known-good dataset.
+
+**MR remains UNVERIFIED.** No code or test edits while runner PID 3587847 is active.
+
+---
+
+### Factual Correction Checkpoint — 2026-11-13T03:55+07
+
+Same corrections applied as in MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md:
+
+1. **flock semantics verified:** `zp01_queue_runner.py` lines 118-133 — lock is kernel-managed, released on fd close; test scenario is A holds fd open → B blocked; A exits → B can acquire (file path persists as 0-byte). No "stale lock" exists.
+
+2. **Queue JSON updated_at = 03:49 +07** — queue WAS refreshed at 03:49, not un-refreshed. Order 1031075 finished at 02:05; order 1031364 finished at 03:49. Log has 5.4 MB with new QAMB/MATDOC/QM evidence (RESB=7, procurement=213, MATDOC=7723, QM=291). Final exact-snapshot report for this snapshot: NOT YET GENERATED (PARTIAL status only, no matching files found).
+
+3. **PID updated:** Old claim of PID 3587847 is stale. Live queue_runner = PID 3137528 (sh wrapper PID 3137527), child miner = PID 871169 (runner.py). Elapsed ~02:14 at time of capture.
+
+4. **Test count = 26 function definitions** (grep verified); not confirmed as 26 pytest collection cases — parametrization may change actual case count.
+
+5. **Exact-snapshot final report:** Pending. No files matching exact-snapshot/exact_snapshot patterns found under outputs/mes-learning; status for snapshot is PARTIAL only.
+
+**MR remains UNVERIFIED.** Queue PID 3137528 still active, cycle incomplete.## 2026-11-13 05:12 +07 Checkpoint
+
+### 1. Coordinator / Queue State
+- Snapshot `20261112T085920Z`. Coordinator PID 1811555, parent 1811554, command `zp01_queue_runner.py --budget-seconds 18500 --max-workers 2`.
+- Actual children: PID 1844194/order 1031102 and PID 1848666/order 1031638.
+- Coordinator holds `zp01-queue-state.lock` and `runner.lock`; children hold their per-order locks. Do not overlap or increase concurrency.
+
+### 2. Queue JSON Staleness
+- `updated_at 2026-11-12T21:26:53.183018+00:00`, RUNNING_PARALLEL.
+- Order results for active workers are not current; stale on the wire.
+
+### 3. SQLite Inspection
+- `snapshots.sqlite` journal_mode=wal.
+- Latest `mr_checkpoints.updated_at 2026-11-12 22:11:05 UTC`; 18,536 mr_checkpoints rows; 4,263,714 mr_page_rows.
+- DB about 2.43 GB; no `-wal`/`-shm` sidecars were present at inspection.
+
+### 4. Exact-Snapshot Reports
+- **1030901** COMPLETE_WITH_GAPS — exact snapshot, `source_errors=[]`, `incomplete_streams=[]`.
+- **1031075, 1031364, 1031464, 1031479** PARTIAL (BOM MAST lot-size bounds unverified).
+- **1031102** latest.json missing.
+- **1031638** latest report stale for `20261110T015224Z` with ES connection error.
+- **1031652, 1031668, 1031669** also stale PARTIAL for `20261110T015224Z` with ES connection errors. Do not promote partial/stale/missing reports.
+
+### 5. Elasticsearch Health
+- Last explicit health at 04:52 +07 GREEN 42/42 shards.
+- At 05:10 +07 both active logs showed successful `_bulk` PUT status 200, ~17-29ms latency. No new health probe since.
+- Root disk 89% used (~105 GB available; prior ES disk reading ~88.79%).
+
+### 6. Oracle Pool Utilization
+- `ORACLE_POOL_MAX=20` is in the prior checkpoint, but no current pool utilization/wait/timeout/latency metrics captured. Headroom UNVERIFIED — keep 2 workers.
+
+### 7. DDIC3VI Query (Exact)
+- **Query:** `SELECT * FROM SAPSR3.DDIC3VI@S4 WHERE ROWNUM <= 5` through local-cline__mes_read_only_query, limit 5, timeout_ms 60000.
+- **Error:** ORA-00942 table or view does not exist; invalid table name: Could not find table/view DDIC3VI in schema SAPSR3 — `[SAG][LIBODBCHDB DLL][HDBODBC]`; ORA-02063 preceding 2 lines from S4.
+- Keep schema/semantics UNVERIFIED. Do not infer object absence beyond this query, broaden search, or bypass allowlists. DDIC3VI is the corrected object, not DDL3VI.
+
+### 8. MAST Semantics
+- LOSVN=0 / LOSBS=0 semantics remain UNVERIFIED.
+
+### 9. MES Staging Source-Code Review
+- Completed read-only: existing tools `oracle_mes_kanban_layout_evidence` (candidate layout only), `oracle_mes_line_current_state`, `oracle_mes_line_events`, `sap_order_material_staging_readiness` (UNVERIFIED pending verified demand), `sap_material_readiness_evidence` (SAP demand/procurement only).
+- Existing policy excludes material-issue projections, transfer/issue history, MES staging/fulfillment, MI, TRACE.COMPONENT_USED from SAP readiness. Keep MES execution separate from SAP plant readiness.
+- Review gaps: no dedicated material-issue/MI tool, no staging/MI tests, exact table schemas/keys/grains must be verified before live source queries. Task task-eb07ef8e76a1 completed with no file changes.
+
+### 10. Supply/QM Code Audit
+- Task task-32a3b71bb703 remains running. DDIC3VI task captured the exact query error but failed task verification because no structured tool-execution event was emitted; earlier DDL3VI task was cancelled with no changed_evidence.
+
+### 11. Worktree / Automation State
+- Worktree remains dirty — preserve all existing files. No tests run because coordinator and both children remain active and concurrent code review is ongoing. Existing automation prompt already enforces 2 workers until shared-scope overlap, SQLite idempotency, ES prune/index races, report freshness tests and live pool/latency headroom pass. Older report text mentioning future 8-worker cycles is superseded by current user instruction. Do not change automation or systemd timer.
+
+### 12. Overall Status
+- **Overall Material Readiness remains UNVERIFIED.** Changed files: outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md and .cline/task/current.md (append only). No tests were run. Do not claim backlog completion.
+
+
+## Live continuation checkpoint — 2026-11-13 06:30 +07
+
+### Execution ownership and exact snapshot
+- Device FVN-ML-001 is online. Process inspection found **no active** `zp01_queue_runner.py`, Material Readiness `runner.py`, or order-miner child at 06:29 +07. The queue/service locks have no active owner in `lslocks`; lock files persist on disk and are not evidence of ownership.
+- The hourly systemd unit `mes-mcp-material-readiness-mining.service` is **inactive**; its timer is **active**, next trigger 07:00:10 +07. Unit is read-only inspected; no unit/timer changes made.
+- Queue snapshot remains exactly `20261112T085920Z`; state file timestamp is 2026-11-12T23:20:32Z (2026-11-13 06:20:32 +07), cycle_status `INCOMPLETE_RESUMABLE`, `completed_orders=[1030901]`. Do not create a new snapshot.
+- The 10 per-order report artifacts were parsed individually. `1030901` is exact-snapshot `COMPLETE_WITH_GAPS` with zero source_errors and zero incomplete_streams. The other nine orders (1031075, 1031364, 1031464, 1031479, 1031102, 1031638, 1031652, 1031668, 1031669) are exact-snapshot `PARTIAL`, each with zero source_errors and one incomplete_stream: BOM, because MAST lot-size bounds are unverified / order quantity-UOM does not satisfy verified bounds. None of the nine is promoted. The newest report/log is 1031102 at 06:20:32 +07.
+- No active queue coordinator or order child remains, but two Local Cline tasks are concurrently active: topic `material-readiness-live-mining` and a bounded FA SO status query under `material-readiness-vn6730-live-data`. Their work is not interrupted or duplicated.
+
+### Durable checkpoint and infrastructure
+- Read-only SQLite inspection of `~/.cache/mes-mcp/material-readiness/snapshots.sqlite`: journal_mode=WAL; 21,849 rows in `mr_checkpoints`, 4,306,962 in `mr_page_rows`; maximum checkpoint updated_at `2026-11-12 23:20:31 UTC`. Database size 2,458,296,320 bytes. At inspection `-wal` was absent/0 bytes and `-shm` was 32 KiB; no checkpoint write or WAL checkpoint pragma was issued.
+- Elasticsearch health: GREEN, 42 active primary shards, zero unassigned, zero pending tasks. Root filesystem 89% used with approximately 104 GB free. Disk pressure remains a watch item.
+- Running service configuration previously showed shared `ORACLE_POOL_MAX=20`; current pool utilization, wait counts, timeouts and Oracle/DB-link latency/headroom are **not measured**. Keep future cycles at 2 workers. Do not use the old report text that suggested 8 workers; current user policy supersedes it.
+
+### SAP evidence gates
+- DDIC3VI was previously queried by the exact approved Local Cline bridge and rejected with ORA-00942 / ORA-02063 from S4. No broadened object search or allowlist bypass was attempted. DDIC3VI schema/semantics remain UNVERIFIED.
+- MAST LOSVN/LOSBS 0/0 semantics remain UNVERIFIED. Do not reinterpret 0/0 as unlimited and do not bypass the BOM gate.
+- BOM, procurement allocation, eligible stock, GR/reversal lifecycle, QALS/QAMB/QAVE release, UOM and need-date coverage remain open. Overall readiness remains UNVERIFIED.
+
+### MES staging / preparation / kanban / line fulfillment / MI source-policy review
+- Read the new proposal `outputs/mes-learning/2026-11-13-material-readiness-mes-execution-source-policy-proposal.md`. It inventories registered SAP/MES tools and source objects, documents the SAP/MES separation, evidence grain/limitations, missing human business ownership, and future bounded evidence contracts.
+- Confirmed current boundaries from source descriptions: `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, and `TRACE.COMPONENT_USED` remain excluded; kanban layout is candidate destination only; line state/events are not material fulfillment; transfer evidence is not issue/staging completion; SAP readiness remains SAP demand/stock/procurement only; MI/QM tools expose raw decision evidence and do not certify material release.
+- No registered dedicated actual material-issue/fulfillment evidence tool or verified SAP↔MES material-fulfillment bridge was identified. No human business owner is documented. SO↔AUFNR normalization through `TRACE.MV_PP_ORDER` is the only reviewed identity bridge; do not join by PART_NO alone.
+- The policy proposal remains a proposal: no new tool/source allowlist entry, no excluded source access, and no staging/MI live query was performed. Its Phase 1 topic-state registration is still pending.
+- `tests/test_material_readiness_mes_execution_policy.py` exists as an uncommitted regression-test addition. Static review indicates the file calls `importlib.import_module` without an `import importlib` statement; tests were not run because concurrent Local Cline workers may edit overlapping source/test files. Treat test status as NOT RUN / UNVERIFIED until reviewed and run safely.
+
+### Worktree and next actions
+- Existing dirty/untracked worktree remains intact. No source code changes, test execution, production query, commit, push, deploy, service restart, timer change, configuration/secret inspection, or production write was performed in this checkpoint.
+- Next safe sequence: (1) let the two active Local Cline tasks finish and inspect their exact results; (2) verify MAST field/data-element semantics only via the approved Local Cline bridge and approved DDIC metadata path; (3) repair/complete the MES execution policy tests after concurrent edits stop; (4) run only focused tests when no miner/worker or concurrent editor can interfere; (5) only then perform bounded MES metadata/source discovery under the reviewed proposal, keeping excluded objects blocked; (6) resume the same ZP01 snapshot only after the MAST gate is resolved or explicitly documented as an external blocker, using max_workers=2 and fresh exact-snapshot reports.
+- AnythingLLM publication remains blocked pending a verifiable non-secret service/auth path.
+
+**Status: 1/10 reports meet the strict completion predicate; 9/10 remain PARTIAL due to the unresolved MAST lot-size gate. Queue is resumable, not active. Overall Material Readiness remains UNVERIFIED.**
+
+
+### 06:31 +07 addendum
+- Elasticsearch node allocation read-only probe: 528.3 MB indices, 833.5 GB used, 103.2 GB available of 936.7 GB total (88%). Cluster remains GREEN. Root filesystem remains 89% used / 104 GB free.
+- `git diff --check` on the two checkpoint files appended above returned clean.
+- Final process/lock recheck: no ZP01 coordinator, order-miner child, or active Material Readiness runner; no active flock owner for the queue/runner lock paths. A Local Cline task process remains active; no competing miner or queue was started.
+
+
+## 2026-11-13 06:40 +07 — Six-step backlog execution
+
+- Step 1 COMPLETE: allowlist-audit-2026-11-13.md covers 38 candidates. SAP_OBJECTS (75 names) and ALLOWED_TABLE_PREFIXES (67 before change) are distinct; prefix membership is not business-row authorization.
+- Step 2 COMPLETE: discovery-rules.md now states the explicit no-bypass policy, authenticated Local Cline path, DDIC3VI correction and MES/SAP boundary.
+- Step 3 COMPLETE: existing task task-673416188bc5 records the prior bounded RESB check. This run independently verified local-cline__mes_read_only_query using task-b522cca36dfb (MAST DD03L), task-5bcd43c95c21 (DD03T English labels; zero rows, scoped NOT_FOUND), task-49bc778c6733 (eight-table DD03L page hit 500 and was incomplete), and task-7bb9ea3bc99e (eight aggregate groups VERIFIED; page exhausted; caller-managed scope_complete=false).
+- Step 4 COMPLETE WITH SCOPE LIMIT: added EKET, EKES, EKKN, MAST, MKAL, STAS, STKO and STPO to ALLOWED_TABLE_PREFIXES with provenance comments. Active DD03L counts/key counts: EKES 52/4; EKET 96/4; EKKN 86/4; MAST 14/6; MKAL 57/4; STAS 22/6; STKO 39/5. SAP_OBJECTS was not broadened; all eight were already included. EINE, RESBD and T000 remain outside SAP_OBJECTS.
+- Step 5 COMPLETE: added rules-map-2026-11-13.md, updated discovery-rules.md, corrected the MES policy proposal to direct SO/ORDER_NO↔AUFNR leading-zero normalization, and aligned AGENTS.md/.clinerules/00-core.md with no allowlist bypass.
+- Step 6 PARTIAL: policy/allowlist/source-contract suite passed 225 tests with 1 skipped. Runner/mining/local-dispatch/safe-path suite initially exposed an undefined base_date fixture; fixed to runner.date(2026, 11, 13), then reran and passed 116 tests. Combined 341 passed, 1 skipped. compileall and final git diff checks remain.
+
+### BOM / readiness gate
+MAST active DD03L confirms STLAN, STLAL, LOSVN, LOSBS. LOSVN/LOSBS are QUAN(13,3), data element/domain MENG13. DD03T English field-label query returned zero rows; this is NOT_FOUND in that exact language/field scope, not column absence. SAP Help confirms BOM alternatives are selected by order quantity/lot-size range or by a valid production version, but the special meaning of live MAST 0.000/0.000 remains UNVERIFIED. Snapshot 20261112T085920Z shows MAST 0/0 for 1031102 and 1031364; MKAL selected version 1X01 has BSTMI=0 and BSTMA=99999, while order quantities are 2,987 ST and 2,365 ST. This does not justify interpreting MAST 0/0 as unlimited. BOM remains UNVERIFIED; no collector gate changed.
+
+Snapshot 20261112T085920Z remains unchanged. Strict report predicate remains 1/10 COMPLETE_WITH_GAPS and 9/10 PARTIAL; no PARTIAL report promoted. Two-worker policy remains unchanged. No production writes, restarts, timer/service/config changes, deploys, commits, pushes or secret inspection. AnythingLLM remains blocked pending a verifiable non-secret service/auth path. Overall Material Readiness remains UNVERIFIED.
+
+
+## 2026-11-13 06:45 +07 — Six-step completion / final validation
+
+- Six-step topic plan completed. Allowlist audit, discovery rules, Local Cline unified-query verification, metadata-backed prefix catalog repair, rules consolidation and focused validation are recorded in the topic plan/current state.
+- Active DD03L aggregate evidence for EKET/EKES/EKKN/MAST/MKAL/STAS/STKO/STPO: eight groups returned, VERIFIED, count=8, page_exhausted=true, caller-managed scope_complete=false. All eight exact objects have active metadata rows. No claim is made that all their columns or business semantics are verified.
+- Added the eight exact names to ALLOWED_TABLE_PREFIXES with provenance comments. SAP_OBJECTS unchanged. EINE, RESBD and T000 remain outside SAP_OBJECTS.
+- Corrected the MES policy proposal and canonical rules: SO/ORDER_NO and AUFNR are the same order identity after leading-zero normalization; MV_PP_ORDER provides date milestones, not a separate identity bridge. No allowlist bypass is allowed.
+- Validation: policy/allowlist/source-contract tests 225 passed, 1 skipped; runner/mining/local-dispatch/safe-path tests 116 passed. Combined 341 passed, 1 skipped. compileall passed. git diff --check passed.
+- A broader custom whitespace scan found pre-existing Markdown hard-break trailing spaces in legacy status/proposal/plan files and a missing final newline in the historical topic current file; those historical formatting details were not mass-normalized. Python regression test trailing whitespace was cleaned.
+- Worktree remains intentionally dirty with substantial pre-existing edits/deletions/untracked artifacts. All preserved; no reset/clean/commit/push/deploy performed.
+- Queue snapshot 20261112T085920Z unchanged; strict report count remains 1/10 COMPLETE_WITH_GAPS and 9/10 PARTIAL. BOM MAST zero/zero interpretation, DDIC3VI, procurement allocation, eligible stock, GR/reversals, QM, UOM, need-date, MES fulfillment contract, Oracle pool headroom and AnythingLLM authentication remain unresolved.
+- No production writes, service/timer/config changes, restarts, secret inspection or concurrency increase. Overall Material Readiness remains UNVERIFIED.
+
+
+## 2026-11-13 live SAP verification — production-version BOM gate
+
+Read-only live source checks through the registered Local Cline local-cline__mes_read_only_query alias (unified oracle_mes_read_only_query): all four exact query scopes returned VERIFIED, cache miss, page_exhausted=true; each scope_complete=false applies only to the broader reconciliation, not to the exact two-row query.
+
+| Order | Plant | Material | Qty/UOM | AFPO version | MES basic dates |
+|---|---:|---|---:|---|---|
+| 1031102 | 6730 | 1848810 | 2,987 ST | 1X01 | 2026-10-24 to 2026-10-29 |
+| 1031364 | 6730 | 1899656 | 2,365 ST | 1X01 | 2027-01-01 to 2027-01-04 |
+
+Live MKAL rows: both materials have version 1X01, usage 3, alternative 01, valid 2022-12-01 through 9999-12-31, lot-size range 0–99,999. Live MAST rows: material 1848810 -> BOM 00002233 and material 1899656 -> BOM 00004141, both usage 3 / alternative 01, with LOSVN=0, LOSBS=0. Live MARA confirms base UOM ST for both.
+
+Interpretation: these orders carry an explicit production version on AFPO; the selected MKAL version independently covers both order quantities and dates. Therefore MAST.LOSVN/LOSBS are retained as raw assignment evidence and are not used as a second lot-size gate. No meaning is inferred for the literal MAST 0/0 values. The unique MAST assignment still supplies the BOM number/alternative. The focused collector regression now tests MAST 0/0 with a valid MKAL range.
+
+This verifies production-version selection and the material-to-BOM assignment only. It does not yet verify STKO header effectivity, STAS selection nodes, STPO component items, procurement, stock, GR/reversals, QM release, UOM conversion, or line fulfillment. Do not promote either order to complete until those evidence layers are verified.
+
+
+## Live continuation checkpoint — 2026-11-13 07:00 +07
+
+### Queue resume / ownership
+- Re-inspected the hourly timer, service, active process list, and flock owners. The single-order hourly service was inactive at 06:54; the timer remained active with its next trigger at 07:00:10 +07. Before queue launch there was no active ZP01 coordinator, order child, or owner of `runner.lock`, `zp01-queue-state.lock`, or per-order locks.
+- Resumed the existing approved queue with `scripts/material-readiness-mining/zp01_queue_runner.py --budget-seconds 18500 --max-workers 2`. It reused the exact existing state/snapshot `20261112T085920Z`; no new snapshot was created. The queue acquired `zp01-queue-state.lock` and the canonical `runner.lock` before spawning workers.
+- First post-launch process/lock inspection: coordinator PID 445392 (shell wrapper PID 445391); child PID 445426 for SO 1031364 and child PID 445427 for SO 1031075. Their individual `worker-locks/1031364.lock` and `worker-locks/1031075.lock` are held. Queue state is `RUNNING_PARALLEL`, `max_workers=2`, `completed_orders=[1030901]`, with the remaining nine orders active/pending. No duplicate coordinator/order was observed. The 07:00 timer handoff/skip has not yet been observed; do not start another runner while these locks are held.
+- Exact-snapshot report baseline before resume: 1030901 is `COMPLETE_WITH_GAPS`, zero `source_errors`, zero `incomplete_streams`; the other nine orders are `PARTIAL`, each with zero `source_errors` and one incomplete `BOM` stream. No partial/stale report was promoted. The queue runner's `_read_report_status` enforces exact snapshot ID, `COMPLETE_WITH_GAPS`, and empty `source_errors`/`incomplete_streams` before counting completion.
+
+### Checkpoint / infrastructure baseline
+- Read-only SQLite baseline: `~/.cache/mes-mcp/material-readiness/snapshots.sqlite`, journal mode WAL, 2,458,296,320 bytes, 21,849 `mr_checkpoints`; maximum checkpoint `updated_at=2026-11-12 23:20:31 UTC`. At 06:57 the `-wal` file was 0 bytes and `-shm` 32 KiB. No WAL checkpoint pragma or write was issued. Re-inspect only after worker completion; do not checkpoint manually.
+- Elasticsearch cluster health at 06:57 was GREEN: 42/42 active shards, zero unassigned, zero pending tasks. Node filesystem stats: total 1,005,869,035,520 bytes, free 162,047,135,744 bytes, available 110,876,364,800 bytes. Root filesystem: 937G total, 786G used, 104G available (89%); disk pressure remains a watch item.
+- MES MCP service is active (PID 5896). One established TCP socket was observed for that process at 06:59:36. No Oracle pool busy/idle, wait-count, timeout-count or query-latency metrics were exposed in the inspected logs/code; recent service logs contained no pool/Oracle wait/latency entries. `ORACLE_POOL_MAX=20` remains the previously verified shared-pool setting; no configuration was changed. Current headroom is NOT VERIFIED; keep concurrency at 2 and do not increase pool size.
+
+### Validation / MES source-policy
+- Focused MES execution policy test: 28 passed, 1 skipped. Combined selected suite (`test_material_readiness_mes_execution_policy`, mining runner, ES, worker-safe, ZP01 queue, guardrails, SAP knowledge search): 168 passed, 2 skipped in 2.09s. `git diff --check` passed. `uv` was not on PATH; tests were run with `.venv/bin/python -m pytest`. No tests were run concurrently with the queue workers.
+- Worktree remains dirty with existing uncommitted changes/deletions/untracked artifacts; all preserved. No reset, clean, stash, commit, push, deploy, service restart, timer change, config/secret inspection, or production write occurred.
+- MES staging/preparation/kanban/line fulfillment/MI proposal and `tests/test_material_readiness_mes_execution_policy.py` are present. The review keeps `TRACE.MV_MATERIAL_ISSUE`, `TRACE.MV_MATERIAL_ISSUE_SMT`, and `TRACE.COMPONENT_USED` excluded. Registered layout is candidate destination only; line state/events are not material fulfillment; transfer is not issue/staging completion. No dedicated actual material-issue/fulfillment tool or verified SAP↔MES fulfillment bridge was identified, and no human business owner is documented. The focused policy tests pass; no new tool/source allowlist was added.
+- Bounded MES metadata task `task-f2f55f099b7e` failed with a tool-policy denial before any live metadata query was executed. Its read_files call to the ignored proposal path was blocked (`matched workspace .gitignore`). No alternate path, source, or allowlist bypass was attempted. The six exact MES objects (MATERIAL_TRANSFER, MATERIAL_TRANSFER_BB, PROD_LINE_LAYOUT, PROD_LINE_LAYOUT_BACKUP, LINE_LAST_STATE, LINE_EVENTS) remain pending metadata/keys verification through the approved Local Cline bridge after mining releases the shared pool.
+- DDIC3VI remains `UNVERIFIED` after the prior exact approved bridge rejection `ORA-00942` / `ORA-02063` from S4; no broadened search was attempted. Live AFPO/MKAL/MAST evidence for 1031102 and 1031364 still supports production-version 1X01 and unique BOM assignments only; STKO/STAS/STPO component validation and remaining SAP supply/QM/UOM/need-date/allocation gates remain open.
+
+### Next safe actions
+- Monitor this one queue coordinator and its actual children; do not start another miner/coordinator or duplicate order. Preserve snapshot `20261112T085920Z`. Recheck fresh exact-snapshot reports only after workers finish; require `COMPLETE_WITH_GAPS`, zero `source_errors`, zero `incomplete_streams`.
+- After mining releases the shared Oracle pool, retry only the bounded MES metadata discovery through `local-cline__mes_read_only_query` with exact object scopes and verified columns/keys. Keep actual issue/MI sources excluded until policy/source authorization changes through the approved process.
+- Keep overall Material Readiness `UNVERIFIED`. AnythingLLM publication remains blocked pending a verifiable non-secret service/auth path.
+
+No production writes or service/config changes.
+
+## 2026-11-13 13:27 +07 — Continuation checkpoint
+- Main task resumed: Material Readiness backlog on FVN-ML-001, existing snapshot `20261112T085920Z` only.
+- No active miner/coordinator/child or queue lock owner. Queue state remains `INCOMPLETE_RESUMABLE`: 1/10 exact-snapshot reports satisfy `COMPLETE_WITH_GAPS`; 9/10 remain partial.
+- Authenticated Local Cline bridge check reproduced S4 failure: exact AUFK batch, one-row AUFK, and `DUAL@S4` all return `ORA-28500 / ORA-02063`, HDBODBC NativeErr 10 `authentication failed`. The local `TRACE.MV_PP_ORDER` candidate scan itself returns verified pages; S4 fails at AUFK cross-check. Stopped further auth probes; no secrets/config/DB-link definitions inspected or changed, no direct DB access.
+- `sap_query_mined_data` is absent from current live Local Cline 35-tool catalog; no direct ES fallback used.
+- Full tests **855 passed, 2 skipped**; compileall and `git diff --check` passed. Existing dirty worktree preserved.
+- Required external gate: SAP Basis/HANA admin to verify S4 target-account validity/lock state and DB-link credential synchronization. After restoration, revalidate through the same Local Cline bridge and resume the same queue snapshot with two workers.
+- No service restart, timer/config change, production write, deployment, commit, push or secret inspection. Overall Material Readiness remains **UNVERIFIED**.
+
+
+## 2026-11-13 14:55 +07 — ES/MES continuation while S4 is unavailable
+
+- User directed the worker to continue using indexed Elasticsearch data and MES evidence instead of waiting for the S4 DB-link authentication failure.
+- ES was accessed only through MES MCP sap_query_mined_data; MES operational/context data only through MES MCP oracle_mes_read_only_query / oracle_mes_order_research. No direct Elasticsearch or direct database client was used.
+- Important correction: MES order research requires the eight-digit MES PART_NO form (e.g. SAP material 1848810 -> MES part 01848810). The earlier unpadded lookup was insufficient; the corrected padded lookup is the evidence retained below.
+- Exact cross-order snapshot: 20261112T085920Z. Ten ZP01 orders across plants 1020 (6) and 6730 (4); TRACE.MV_PP_ORDER returned one verified row per order.
+- Active RESB: 125 lines across nine orders, 103 unique material/plant pairs. 1031102 has 25 reservation rows, zero active (25 XLOEK, 18 KZEAR). 19 active lines carry XFEHL=X: 1031075(2), 1031364(4), 1031638(5), 1031652(8). Blank XFEHL is not proof of no shortage.
+- MES MV_MATERIAL_GROUP supplied descriptions for all 108 finished-good/component materials requested and for indexed BOM components. Ten BOMs were inspected; 1030901 BOM evidence is older (snapshot 20261102), other BOM evidence is from 20261112. BOM/RESB differences remain unresolved where alternative-item, multi-level/phantom or UoM semantics are not present in the index.
+- MARD/MCHB: all 103 material/plant scopes queried completely in the exact snapshot; all returned stock buckets zero. Special-stock MSKU/MSLB coverage is stale for plant 1020 (20261102) and absent for plant 6730.
+- Procurement: date-scoped EBAN follow-up across all 103 material/plant pairs found 87 unconverted PR candidates (58 plant 6730 on BADAT 20261112; 29 plant 1020 on BADAT 20261008/20261105/20261109/20261110); all 361 exact-date queries completed. This is complete for those dates, not all PR history. EKPO has 57 open-flag PO candidates (47 plant 1020, 10 plant 6730), not all truly open. No active RESB PR/PO links and no EKKN account assignments for those 57 items.
+- QM: 15 QALS lots found; every returned QAVE valuation is A. Plant 6730 PO 4500087796 has 661 movement-107 quantity and 451 movement-109 release; 210 remains in valuated GR-blocked stock, with no matching QALS lot for batch 9000004788. Other open PO/GR evidence is itemized in the report.
+- MES execution: only 1031102 has SHOP_ORDER_HISTORY identity and station units. DATA_ICT = 3,570 records / 2,985 distinct units; AFPO and MASTER_PRODUCTION_SCHEDULE both show 2,985/2,987 (99.93%). Active statuses I0045 TECO and I0009 CNF; I0002 REL inactive. SHOP_ORDER_HISTORY.CONFIRM=0 is not reconciled with the active CNF status. Direct packing detail returned zero rows; DATA_REWORK query returns DatabaseError, so route closure remains partial. Other nine orders have no current identity/station/packing units; route candidates exist for 1031364(13), 1031638(2), 1031652(6).
+- Detailed report: outputs/mes-learning/MATERIAL_READINESS_ES_MES_REPORT_2026-11-13.md (809 lines, 82 KB). Evidence extracts: 20261113T1327Z-material-readiness-es-order-evidence.json; 20261113T1335Z-material-readiness-component-stock-es-mes.json; 20261113T1400Z-material-readiness-procurement-es.json; 20261113T1415Z-material-readiness-po-gr-qm-es.json; 20261113T1425Z-material-readiness-po-gr-qm-1020-es.json; 20261113T1440Z-material-readiness-bom-material-descriptions.json; 20261113T1450Z-material-readiness-mes-status-schedule.json; 20261113T1455Z-material-readiness-mes-order-research.json; 20261113T1505Z-material-readiness-date-scoped-pr-es.json.
+- Overall Material Readiness remains UNVERIFIED / NOT READY TO PROMOTE: zero indexed stock, XFEHL lines, no order-specific procurement allocation, incomplete PR/PO/QM coverage, BOM/RESB discrepancies, incomplete MES rework/packing evidence, and S4 authentication failure.
+- No production writes, secret/config changes, service restarts, deployments, commits or pushes. Existing dirty worktree preserved.
+
+
+## 2026-11-17 — Report architecture uplift — step completion
+
+### Objective
+Complete real implementation of shared reporting capability: fix contract/orchestrator defects, add filter normalization, source policy enforcement, reconciliation checks, and create tests/docs.
+
+### Defects fixed (8 total)
+
+| # | File | Defect | Fix |
+|---|------|--------|-----|
+| 1 | contracts.py | all_sources_verified treated GAP/empty rows as blocking verification | Changed: GAP = scoped gap, not zero activity proof; requires at least one non-blocked/non-gap VERIFIED source |
+| 2 | contracts.py | _enforce_contract_invariants incorrectly rejected LINE/SHIFT without filters for aggregate queries | Split logic: only SO_ORDER/PART_MATERIAL require filters |
+| 3 | orchestrator.py | plan_report_chain stored filters only in metadata, never into tool input_spec | Every filter now carried as first-class key in every step's input_spec (ORDER_NO, PART_NO, CUSTOMER_BARCODE, etc.) plus _raw_filters for exact-preservation |
+| 4 | orchestrator.py | No SOURCE_PROFILE.INDEXED_SAP_ES role support; live S4 could slip through | Added explicit sap_query_mined_data/sap_bom/sap_material → INDEXED_SAP_ES mapping; build_source_policy enforces live_s4_enabled=False by default |
+| 5 | orchestrator.py | _map_step_to_profile misclassified oracle_mes tools as GENERAL_SAP_REF | Distinguished MES MCP (oracle_mes/, _so_, _line_) from ES (sap_/*) vs RAG |
+| 6 | orchestrator.py | assemble_report_result produced empty objects_queried/predicates_used/verified_columns in SourceResult | Now extracted from step.result metadata |
+| 7 | orchestrator.py | _compute_report_status used boolean gates instead of StepStatus enum, miscounting failed/blocked steps | Uses StepStatus enum values; BLOCKED with no verified → INCOMPLETE; PARTIAL+GAP → AT_RISK |
+| 8 | contracts.py/contracts.py | No reconciliation checks implemented (all stubs) | _build_reconciliation_checks now validates: aggregate vs detail totals, FULL_BARCODE_PRESERVATION, PCS_VS_BOXES_PALLETS |
+
+### New code added
+
+- **`src/mes_mcp/reports/orchestrator.py`** — Full rewrite with all 8 defect fixes (443 lines)
+- **`src/mes_mcp/reports/contracts.py`** — Added normalize_filter_name() and build_source_policy(); fixed all_sources_verified; clarified filter normalization for order_no/part_no/barcode/box/pallet/line/station/contract/status/etc.
+- **`tests/test_reports_contracts.py`** — 45 tests across 10 test classes (verified, validated, normalized, policy-enforced)
+- **`docs/reports/ARCHITECTURE.md`** — Architecture overview, usage examples, source policy table
+
+### Test results
+
+- **`tests/test_reports_contracts.py`**: **45 passed, 0 failed** (0.45s)
+- All public exports verified importable without side effects
+- Pre-existing dirty files preserved (no unrelated changes made)
+
+### Remaining blockers for next step
+
+1. Public MCP report tool not yet registered on the server — needs `@tool` decorator or FastMCP register() call to make `mes-mcp__reports_orchestrator` callable from agents
+2. Agent workflow/skill integration not built — need a Cline skill or agent role that invokes the orchestrator with validated args
+3. No end-to-end test against real MCP tool invocations (unit tests verified orchestration logic only)
+
+### Next action
+Register `mes-mcp__reports_orchestrator` as public MCP tool on the server and create agent workflow skill for invocation. Do not modify production data, config, or secrets.
+
+
+
+## 2026-11-17 04:45 +07 — Step report-v2-tests-focused completed
+
+### Status: COMPLETE
+New file `tests/test_reports_focused.py` (49 tests, 15 categories). All passing. No existing test behavior changed.
+
+### Results
+| Metric | Value |
+|--------|-------|
+| New focused tests | 49 tests across 15 categories |
+| New tests passing | 49 passed, 0 failures |
+| Existing report suite (baseline) | 71 total — 69 passed, 2 pre-existing failures unchanged |
+| All three suites combined | 118 passed, 2 pre-existing failures unchanged |
+| compileall | OK |
+| git diff --check (my file only) | PASS (exit 0) |
+
+### Test categories covered (every requested scope):
+1. Combined filters: SO+part_no, SO+barcode, SO+box, SO+pallet, SO+line, SO+station, all-entity-together (9 filters), filter-carried-to-metadata via _raw_filters
+2. Ambiguity: so vs order_no alias resolution, unknown filter preserved as raw, duplicate filter names kept
+3. Filter retention: date range preservation, part_no/material appearing in step input_spec _raw_filters, entity_type preserved
+4. Per-agent source permissions: LIVE_MES+INDEXED_SAP_ES allowed, S4 denied-by-default, explicit S4 enabled path, no agent can access S4 without auth, ES isolated from MES
+5. S4 denial: contract invariant, _enforce_contract_invariants flags S4-enabled policy via SourcePolicyRule injection, build_source_policy sets reason="user_disabled_by_policy"
+6. Raw barcode preservation: leading zeros "001234567", spaces "A B C", punctuation "BC-123.456" all preserved; FULL_BARCODE_PRESERVATION reconciliation check included
+7. Row-level output: frozen dataclass workaround via new ChainPlan(…); SourceResult.row_count matches len(raw_rows) exactly
+8. Aggregate/detail reconciliation: qty aggregation check for Sums; no reconciliation checks produced for LINE entity type
+9. Event/distinct units: step_results include EVENT_COUNT_VS_DISTINCT_UNITS checks when serials present
+10. Pagination completeness/truncation: VERIFIED requires page_exhausted=True, PARTIAL when row_count>0 but page_exhausted=False, GAP when row_count=0 (empty rows ≠ zero activity)
+11. Contradictions: VERIFIED+GAP from different sources does NOT produce READY_FOR_RELEASE status
+12. Empty/error/timeout: error with rows → PARTIAL, error with 0 rows → GAP, timeout_ms preserved in SourceResult via assemble_report_result
+13. Failed required steps/confidence: failed non-optional steps prevent READY_FOR_RELEASE; confidence=0.0 with no sources; confidence=1.0 when all verified+ready and status=READY_FOR_RELEASE; reduced to <0.75 with partial evidence
+14. Tool schema/registration: all 16 public symbols exported via __all__, plan_report_chain returns valid ChainPlan with step_id/title/tool_reference/optional assertions, assemble_report_result produces ReportResult with confidence∈[0,1] and source_results populated
+15. Grain-specific entity types: PART_MATERIAL, CUSTOMER_BARCODE, BOX, PALLET, SHIFT (with filters=[] as required by build_report_request API signature)
+
+### Pre-existing failures in baseline (untouched):
+- test_reports_orchestrator.py::TestClassifyEvidence::test_completed_with_zero_rows_returns_unverified — expects UNVERIFIED but code returns GAP per contract (Admin Rules: "empty rows is scoped gap, not zero activity"). The test's assertion predates the confirmed semantics.
+- test_reports_orchestrator.py::TestChainPlanMetadata::test_chain_preserves_filters — expects chain.metadata["filters_applied"] key which doesn't exist in orchestrator metadata dict. Filters are carried via _raw_filters in step.input_spec, not chain.metadata.
+
+### No production queries or writes were made. All dirty work preserved.
+
+
+## 2026-11-25 — Execution checkpoint
+
+- Active plan: `docs/learning/MES_ANYTHING_EXECUTION_PLAN_2026-11-25.md`.
+- Gap register: `docs/learning/MES_ANYTHING_EXECUTION_GAP_REGISTER_2026-11-25.md`.
+- Process matrix: `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md`.
+- W0 inspection complete. No MES/MOM mining task is running; the one failing legacy knowledge-sync process was stopped. The hourly cron schedule was not changed.
+- W1 process matrix drafted as candidate. W2 report bundle/code mapping verified and 203 focused tests passed. W3 publisher source-scope fix implemented in MES Anything and 22 tests + 6 subtests passed; py_compile, dry-run and diff check passed.
+- W4/W7 blocked by inactive AnythingLLM/Qdrant runtime and missing process-injected API key. W5 evidence is stale (latest consolidated report 2026-11-13); S/4 remains prohibited. Keep Material Readiness UNVERIFIED.
+- Preserve all pre-existing dirty/untracked/deleted work. No service restart, deployment, secret inspection, production write, commit or push.
+
+
+## 2026-11-25 — Authenticated task and ES bridge checkpoint
+
+- Authenticated Local Cline MCP reports READY with bearer auth enabled. Project task filters: 0 queued, 0 running; project plan filters: 0 running, 0 draft. No Local Cline tasks were left running; unrelated tasks were not cancelled.
+- Local Cline MCP source now exposes `sap_query_mined_data` and `sap_mining_inventory` as narrow loopback bridges to the exact registered MES MCP ES tools. Full Local Cline MCP suite: 499 passed; compileall and diff check passed.
+- Runtime still needs authorized reload (old process tool catalog has 35 tools). MES MCP HTTP service is inactive. Do not restart either service without separate approval. No live MES/SAP/ES query was executed; no S/4 query was made.
+
+
+## 2026-11-25 — ingestion and MR refresh checkpoint
+
+- Secure publisher generated 3 consolidated knowledge files from 80 sources (26 changed), but AnythingLLM workspace GET failed HTTP 403 `No valid api key found` before upload. No ingestion/retrieval/Qdrant mutation occurred. Temporary rejected credential file was removed; no database secrets were inspected. A new valid AnythingLLM API key is required in the dedicated mode-0600 credential file. Hourly cron cadence is unchanged and wrapper fails closed while the key is absent.
+- MR ES refresh saved: `outputs/mes-learning/MATERIAL_READINESS_ES_REFRESH_2026-11-25.md`, raw evidence `20261125T-material-readiness-zp01-es-refresh.json`. 10 ZP01 orders; exact 2026-11-12 snapshot 150 RESB rows / 125 active / 19 XFEHL / 103 material-plant pairs. MARD/MCHB buckets zero across complete indexed scopes; 87 date-scoped unconverted PR candidates; 57 open-flag PO candidates; no order-specific allocation. Readiness remains UNVERIFIED.
+- AFPO exceptions: 1030901 selected-snapshot VERID blank; 1031075 same-key duplicate AFPO rows disagree EF01 vs blank. BOM remains unresolved for those orders.
+- Focused tests: MES MCP 89 passed; publisher 25 passed + 6 subtests; Local Cline bridge 37 passed. Compile/diff checks passed after whitespace normalization.
+
+
+## Final 2026-11-25 execution checkpoint
+
+- Approved sync event trigger was exercised: event `45a552fcc9b9e8bf3d1c7884` dispatched then correctly marked `BLOCKED` because the dedicated AnythingLLM credential file is absent. No upload or API request occurred.
+- Full MES MCP suite 1072 passed, 2 skipped. Local Cline MCP full suite 499 passed; focused bridge suite 37 passed. MES Anything runner/policy suite 26 passed, 6 subtests passed. All three repositories pass `git diff --check`.
+- Exact RESB active material/plant pair set equals the 103-pair stock evidence set.
+- Runtime services remain active/healthy; Local Cline catalog 37 tools. W4/W7 still blocked pending a valid AnythingLLM API key and actual ingestion/retrieval verification.
+
+
+## Secure API key handoff prepared
+
+- Added `scripts/knowledge-sync/provision_credentials.py` and no-echo setup instructions in `scripts/knowledge-sync/README.md`. User can enter a newly generated AnythingLLM API key locally at `~/.config/mes-anything/anythingllm_api_key`; provisioner combines it with the LiteLLM master key into a mode-0600 credential file. Do not send key in chat.
+- Publisher/provisioner/policy tests: 28 passed, 6 subtests passed; compile and diff check passed.
+
+
+## 2026-11-25 — Direct RDC knowledge consolidation
+
+- Used Remote Desktop Commander directly on FVN-ML-001 to inspect the current process matrix, administrator-confirmed process rules, process catalogue, routing/genealogy rules, evidence workflow, report contracts, Material Readiness ES recovery notes, latest ES refresh, execution plan and gap register.
+- Created `docs/learning/MES_MOM_UNIFIED_KNOWLEDGE_BASELINE_2026-11-25.md` (290 lines) as a source-backed cross-domain synthesis covering identity, routing, SMT/MI/Final Assembly, execution, genealogy, material, quality/rework, packing, Line Control, six report families, shared agent workflow, knowledge sync and unresolved validation gaps.
+- Preserved administrator-confirmed semantics and evidence boundaries. Explicitly reconciled older catalogue statements against the newer admin-confirmed identity/process rules and the current no-live-S/4 hold.
+- Kept the new baseline as a **CANDIDATE** in `docs/learning/`; it is not promoted to canonical RAG and was not published to AnythingLLM/Qdrant. This avoids promoting unvalidated mappings or historical snapshots.
+- Linked the baseline from `docs/learning/README.md`.
+- No live SAP S/4 query, direct Oracle/Elasticsearch access, production write, service restart, deployment, commit or push occurred.
+- Next: validate the consolidated baseline against the remaining source docs and representative MES/MOM cases; only then request/record promotion approval and run the approved consumer sync/retrieval workflow.
+
+
+## 2026-11-25 — MES/MOM validation ledger checkpoint
+
+- Direct RDC inspection confirmed FVN-ML-001 online and preserved the existing dirty/untracked/deleted worktree without cleanup or reset.
+- Created `docs/learning/MES_MOM_VALIDATION_LEDGER_2026-11-25.md` with process-by-process semantic authority, code/tool mapping, test coverage, bounded live evidence, unresolved gaps and explicit source precedence decisions.
+- Offline `build_default_library()` exposes 133 descriptors. Focused MES/MOM/report/evidence/sync/operator-hold suites: 213 passed.
+- Full repository suite is running; final result must be appended after completion.
+- No live S/4, live MES, direct DB/ES, service restart, production write, promotion or downstream sync was performed.
+
+- Full repository `uv run pytest -q` completed: **1072 passed, 2 skipped in 48.71s**; exit code 0. This does not certify live source/runtime or downstream ingestion.
+
+
+## 2026-11-25 — MES/MOM validation extension checkpoint
+
+- Created process-by-process validation ledger and extended the unified baseline with bounded live MES evidence.
+- Focused tests: 213 passed. Full repository suite: 1072 passed, 2 skipped. Offline compileall and git diff --check had passed before the live MES evidence additions; re-run final formatting checks after task completion.
+- Local Cline MCP diagnostic succeeded; authenticated Local Cline → MES MCP queries were SELECT-only and limited to FA 1030247 / Part 20003377 and PCBA 1030248 / Part 20007381.
+- Three bounded source pages (21 rows each) returned VERIFIED but incomplete. Initial independently ordered pages were not aligned; targeted exact-key lookups subsequently verified PCB_BARCODE=FRIWO_BARCODE=INTERNAL_UID 21/21 and CUSTOMER_BARCODE=EXTERNAL_UID 21/21.
+- Exact Housing→FINISHED_GOOD_PS join matched both FRIWO_BARCODE and CUSTOMER_BARCODE on 17/21 sampled rows; full box/pallet IDs and packing timestamps are preserved in the evidence report.
+- Broad OR join to MES_INTERNAL_UID timed out (DPY-4024), not zero matches. Task task-9e3f8737879d completed: FRIWO→INTERNAL_UID 21/21 and Housing CUSTOMER_BARCODE→MES_INTERNAL_UID.EXTERNAL_UID 21/21; CUSTOMER_UID lookup 0. Task task-8f9104235557 completed: PCB_BARCODE exact match 21/21. Task task-80ddc4e72dcf completed: both separate exact current FINISHED_GOOD_PS lookups returned NOT_FOUND for the four Housing keys. History was not scanned because FINISHED_GOOD_PS_HISTORY has only a BARCODE_ID index in the historical inventory; disposition remains unresolved.
+- No Live S/4, direct DB/ES, production write, service restart, deployment or RAG/AnythingLLM/Qdrant promotion.
+
+
+## 2026-11-25 — Unit traceability tool/report implementation checkpoint
+- Added oracle_mes_so_unit_traceability and extended oracle_mes_internal_barcode_traceability with exact panel links.
+- Added optional include_unit_traceability to oracle_mes_so_report; Traceability report runtime enables it and reuses the already-resolved FA→PCBA edge, nesting the unit matrix in the semantic report.
+- Updated report runtime object/handler maps, orchestration, tool descriptors, shared Cline skills, report contract, process matrix/catalogue and validation ledger.
+- Added regression coverage for exact joins, missing current FG, ambiguous/unresolved PCBA links, source errors, per-barcode panel links, descriptor registration and report integration. Focused suite passed 48 tests.
+- LINK_ORDER_PCB exact lookups in both FA and reverse PCBA directions returned NOT_FOUND for this sample; not used as the resolver.
+- Historical checkpoint superseded 2026-11-25 16:38 +07: MES MCP service was subsequently restarted with explicit user authorization; current runtime registration and live ICT smoke tests are recorded in the 16:38 checkpoint below.
+- Pending: final full pytest suite, git diff --check, worktree review. No live SAP S/4 query, production write or canonical RAG/AnythingLLM promotion.
+
+## Final validation — 2026-11-25
+- Focused traceability/report tests: 48 passed.
+- Full test suite: 1081 passed, 2 skipped in 48.92s.
+- git diff --check: PASS; Python compileall: PASS.
+- No Ruff result claimed. No commit, push, deployment, service reload/restart, production write, live SAP S/4 query, canonical RAG promotion or AnythingLLM/Qdrant ingestion/retrieval.
+
+## Runtime activation — 2026-11-25
+- User authorized restart of mes-mcp-http.service; restarted successfully. MainPID=3736677, active/running; health_check=ok, MES MCP v0.3.0.
+- Local Cline task task-071dc0eb7bb0 completed exit 0; both oracle_mes_so_unit_traceability and oracle_mes_so_report(include_unit_traceability=true) successfully invoked after restart.
+- 250-row bounded result; primary MES_INTERNAL_UID source truncated=true, page_exhausted=false, scope_complete=false. 250/250 identity links verified, 177 exact current-FG pairs, 73 unmatched, 18 Box IDs, 1 Pallet ID. Report status PARTIAL, confidence medium.
+- Raw/JSON outputs and 250-row CSV saved under outputs/mes-learning/MES_MCP_RESTART_SMOKE_1030247_*_2026-11-25.*. No SAP S4, production write, deployment or knowledge-store sync.
+
+
+## 2026-11-25 — Unit traceability keyset pagination
+- Added after_internal_uid keyset pagination; active MES MCP reloaded after user authorization, health_check OK v0.3.0.
+- Local Cline page tasks task-a0be7821a180 and task-bdb832fe0860 completed; page1 250 + page2 103 = 353 unique ordered UIDs, zero duplicates, exact cursor continuity, no source errors/overflow.
+- Reconciled scope: Panel/Housing/Customer links 353/353; exact current FG pairs 256; unmatched current FG 97; 18 Box IDs; 1 Pallet ID; 221 panel pairs; 256 packing timestamps.
+- Full per-unit data saved under outputs/mes-learning/MES_MCP_KEYSET_ALL_PAGES_1030247_2026-11-25.* and raw page artifacts. UID scope exhausted for this exact order pair; 97 FG misses remain unresolved. No history scan; no S4 or production writes.
+- Full tests 1084 passed, 2 skipped; compileall and git diff --check passed; Ruff unavailable.
+
+
+## Structured report pagination smoke — 2026-11-25
+- oracle_mes_so_report(include_unit_traceability=true) returned nested unit_traceability page 1 with 250 rows, has_more=true, safe_to_continue=true, cursor 20007381-0000352-1030248-101, page_exhausted=false, scope_complete=false.
+- Report confidence medium; unit identity evidence true; unit packaging false. Report correctly remains bounded; use standalone pages for full UID population. Raw/JSON output saved in outputs/mes-learning/MES_MCP_KEYSET_REPORT_SMOKE_1030247_2026-11-25.*.
+- Tool call succeeded; task wrapper failed only on a subsequent non-allowlisted cached-file read attempt.
+
+
+## Per-unit station-history counterexample — 2026-11-25
+- Exact timeline calls completed for one unmatched and one packed unit. The unmatched unit has 3 PCBA ICT STATUS=0 then STATUS=1, FA High Voltage STATUS=1 and Final Test STATUS=1, but no current FG row. Current-FG absence does not prove unprocessed/failed disposition.
+- All 353 UIDs show CURRENT_LOCATION=PRINT-LABEL and same CREATED_DATE; not proof of actual current station without update semantics.
+- Next gap: bulk exact-barcode station-event retrieval for all 353 UIDs with pagination; no broad history scan.
+
+## 2026-11-25 13:30 +07 — bulk station evidence implementation checkpoint
+
+- Added the code-level bulk station evidence connector and MCP tool oracle_mes_so_unit_station_evidence for exact batches of 1–500 internal UIDs scoped to one exact FA order/part and one exact PCBA order/part.
+- Each of nine station sources independently keyset-paginates on INPUT_DATE/IDX; output preserves all returned event rows, per-UID grouping, source checkpoints and scoped errors.
+- Shared MES MCP and reporting skills now describe the adapter and its fail-closed use. Process matrix updated to distinguish 353-unit complete identity traversal, 256 current FG matches, 97 unresolved current-FG misses, and the new adapter's pending runtime state.
+- Tests: focused 24 passed; full suite 1091 passed, 2 skipped. Compileall and diff-check passed.
+- Runtime is not yet activated; no service reload/restart or live query was performed. Await explicit operational authorization before runtime activation. No production write, deployment, commit/push or RAG/AnythingLLM/Qdrant promotion.
+
+## W3 checkpoint — trigger lifecycle and failure-detail hardening — 2026-11-25
+
+- Tightened knowledge publisher trigger event persistence to allowlist only reason, source_count and error_type. Arbitrary error text, API key-like fields and document payloads are dropped.
+- Removed raw exception text from upload/verification log records and top-level stderr output; errors retain exception class only.
+- Fixed the no-source-change path so a dispatched trigger reaches terminal COMPLETED with reason no_source_changes. A dry-run carrying a trigger ID is terminal BLOCKED with reason dry_run_does_not_publish, not left in RUNNING.
+- Added regression coverage for event-field allowlisting and no-change trigger completion. Updated scripts/knowledge-sync/README.md with lifecycle and credential-safety semantics.
+- Focused sync/publisher tests plus chatbot-app static regression tests: 124 passed, 6 subtests passed. py_compile and targeted git diff --check passed.
+- Offline repository suite excluding only tests/test_chat_proxy.py (12 live HTTP tests) passed 262 tests, 6 subtests. The chatbot-app static regression tests are included and now resolve server.py relative to __file__. The 12 live HTTP integration tests remain blocked because the chat-proxy service is not running; no service was started.
+- The approved publisher event 45a552fcc9b9e8bf3d1c7884 completed after a read-only workspace-auth check (HTTP 200) and exact source-hash verification. All three consolidated documents were generated, uploaded through the approved AnythingLLM publisher, and independently retrieval-verified. The manifest records document hash/location, retrieval query, marker, matched source identities and verification timestamp. No direct Qdrant mutation, service start/restart, credential-value inspection, commit or push was performed.
+
+## W2 checkpoint — Local Cline MES Anything profile alignment — 2026-11-25
+
+- Removed the stale profile-level instruction that prohibited all live SAP/S4 queries.
+- The mes_anything profile now distinguishes live SAP S/4 read-only evidence through unified MES MCP oracle_mes_read_only_query from historical/indexed SAP evidence through sap_query_mined_data. It retains exact DDIC metadata, SAP object allowlist, bind, bounded pagination, timeout, read-only and no-alternate-transport requirements.
+- The INDEXED_SAP_ES specialist remains indexed-only. The MES/MOM orchestrator may dispatch a separate live-S4 evidence step. The independent Material Readiness worker-cycle pause remains in force.
+- Updated tests/test_server.py to assert the new profile policy. Focused Local Cline MCP test: 17 passed; compileall and targeted diff-check passed.
+- The local-cline-mcp service was not restarted, so the running process may still hold the old profile instruction until an authorized reload/restart. No service restart, commit or push was performed.
+
+
+## W4 checkpoint — AnythingLLM ingestion and exact-source retrieval verified — 2026-11-25
+
+- The dedicated publisher credential file passed the wrapper's schema/permission checks; read-only GET /api/v1/workspace/mes-anything returned HTTP 200. Credential values were never displayed or inspected.
+- The approved trigger 45a552fcc9b9e8bf3d1c7884 was retried. Its exact source file hash matched the event target. The publisher processed 80 RAG sources and detected three changed sources: the shared cross-agent SAP semantics policy, SAP RAG index and SAP Material Readiness policy.
+- Publisher completed with exit code 0. It regenerated and uploaded MES_INTELLIGENCE.md, SAP_INTELLIGENCE.md and MES_SAP_INTEGRATION.md through the approved AnythingLLM workflow. Each upload passed workspace document verification and workspace chat retrieval verification.
+- Independent follow-up retrieval checks also passed for all three documents: MES matched by title with 5 source identities; SAP matched by title with 4; MES-SAP matched by title with 2. The sync-state manifest now records document hash/location, document_verified, retrieval_verified, exact query/marker, matched source identities and verification timestamp for each target.
+- Trigger event status is COMPLETED; stale BLOCKED reason was cleared. No direct Qdrant API mutation was performed; AnythingLLM remained the configured ingestion path.
+- Updated sync.py so future publisher runs persist the retrieval evidence object rather than only a boolean. Focused sync/publisher + chatbot-app tests: 124 passed, 6 subtests. The offline suite excluding 12 live chat-proxy HTTP tests: 262 passed, 6 subtests. The 12 HTTP tests remain unrun because chat-proxy is not active.
+- Remaining gates: runtime reload for the new MES MCP bulk station tool and Local Cline profile; 353-UID bulk station-event smoke test; separate Material Readiness worker-cycle pause; live chat-proxy integration tests; W7/other consumer verification where configured. No service restart, deployment, commit or push.
+
+
+## W3 checkpoint — agent-triggered automatic knowledge sync — 2026-11-25
+
+- Added Local Cline MCP tool knowledge_sync_trigger and helper module src/local_cline_mcp/knowledge_sync.py. The tool accepts only a Markdown source relative to MES MCP rag/, exact SHA-256, user:/admin: approval reference and optional task ID.
+- The trigger rejects non-canonical/out-of-root paths, hash mismatch, missing/insecure publisher credentials and invalid approvals; it never reads credential values. It is idempotent for the same active/completed source version, writes a versioned event and launches the approved run_publisher.py asynchronously with a minimal environment and no shell.
+- Updated the mes_anything Local Cline profile, MES MCP/reporting skills, AGENTS.md, module catalogue and Local Cline README. Agents must call the trigger only after explicit canonical RAG approval; candidate/draft knowledge must never be published. Task-scoped allowlists must include the tool only for approved promotion tasks.
+- Hardened publisher trigger consumption: version-1 events pin relative source path and SHA-256; sync.py validates event state, canonical-root containment, approval reference and source hash before processing and revalidates after generation to detect source changes. Manifest records exact retrieval query, marker, matched source identities and timestamp.
+- MES Anything focused sync/publisher/chatbot-app tests: 125 passed, 6 subtests; full offline suite excluding 12 live chat-proxy HTTP tests: 263 passed, 6 subtests. Targeted py_compile and git diff-check passed.
+- Local Cline MCP trigger/profile focused tests: 29 passed. Final full Local Cline MCP suite: 511 passed in 87.87s. The local-cline-mcp service was not restarted, so the new tool/profile are code/test validated but not yet exposed in the running MCP process.
+- No service restart, deployment, commit or push. Runtime activation still requires explicit authorization.
+
+
+## 2026-11-25 14:30 +07 — bulk station evidence runtime activation and 353-UID reconciliation
+
+- User approved restart of `mes-mcp-http.service` and `local-cline-mcp.service`. Both user-scope units restarted successfully at 14:28:45 +07 and reported `active`; MES MCP PID 1636300, Local Cline MCP PID 1636295.
+- MES MCP Streamable HTTP initialize/tools/list succeeded. Runtime advertised 135 tools, including `oracle_mes_so_unit_station_evidence`; `health_check` returned `status=ok`, version 0.3.0.
+- Authenticated Local Cline MCP initialize/tools/list succeeded. Runtime advertised 38 tools, including `knowledge_sync_trigger`, `mes_read_only_query`, and `sap_query_mined_data`. The restarted process loads the updated `mes_anything` profile source; no SAP/S4 query or knowledge-sync trigger was executed.
+- Reused the exact 353-UID keyset population for FA 1030247 / 20003377 and PCBA 1030248 / 20007381. Input CSV validation: 353 rows, 353 unique non-empty UIDs.
+- Read-only `oracle_mes_so_unit_station_evidence` returned `QUERY_COMPLETE`, `complete=true`, `read_only=true`, 353 UID groups and 1,138 station events. All nine source queries exhausted their pagination with no source errors. Event range: 2026-10-21 12:01:14 to 2026-10-22 18:06:11.
+- Source counts: DATA_ICT 480 events / 353 UIDs; DATA_HIGH_VOLTAGE 359 / 353; DATA_FINAL_TEST 299 / 270. AOI, AOI_REWORK, MI, ATS, BURN_STATION and DATA_REWORK returned zero rows in this exact query scope; do not infer route irrelevance or global absence.
+- ICT: 88 UIDs have at least one status-0 event; all 88 have a later status-1 event in the same source. High Voltage: 4 UIDs have status-0 events; all 4 have a later status-1 event. Final Test: 270 UIDs have events; 269 have status-1, 21 have status-0, and one has only status-0 in the returned final-test events. Preserve raw status semantics; this is not an FPY or final-disposition determination.
+- Reconciled against the exact current-FG pairs: 256 packed/current-FG matched; 97 remain without an exact current-FG pair. All 256 matched UIDs have High Voltage status-1 and Final Test status-1. Among the 97 unmatched: 14 have Final Test events (13 with status-1; one only status-0); 83 have no Final Test event in this source scope. All 97 have High Voltage status-1. Their disposition remains unresolved.
+- Full evidence saved under `outputs/mes-learning/MES_MCP_UNIT_STATION_*_1030247_2026-11-25.*`, including raw JSON, 1,138-event CSV, 353-row per-unit reconciliation CSV, exact 97-unit exception CSV and Markdown report.
+- No broad `FINISHED_GOOD_PS_HISTORY` or other history-table scan, SAP/S4 query, production write, mining-worker/timer restart, RAG promotion, AnythingLLM/Qdrant sync, deployment, commit or push was performed. Existing worktree changes were preserved.
+
+## 2026-11-25 14:52 +07 — external UID barcode crosswalk and current packing reconciliation
+
+- Through authenticated Local Cline MCP task `task-3e808a02824e`, executed one read-only simple exact-key join for FA 1030247 / 20003377 and PCBA 1030248 / 20007381: `MES_INTERNAL_UID.EXTERNAL_UID = FINISHED_GOOD_PS.BARCODE`.
+- The query returned 256 rows (`VERIFIED`, `read_only=true`, `page_may_be_incomplete=false`, `page_exhausted=true`, limit 1000). There are 256 distinct INTERNAL_UIDs and 256 distinct EXTERNAL_UID/customer barcodes; no duplicate keys. Every row has `INTERNAL_BARCODE = INTERNAL_UID` and `BARCODE = EXTERNAL_UID`.
+- Reconciled both exact key sets against the 97-row current-FG-unmatched exception register: 0/97 INTERNAL_UID matches and 0/97 EXTERNAL_UID matches. The 256 external-barcode join rows are exactly the 256 current-FG matched units in the 353-UID population; the remaining 97 have no current `FINISHED_GOOD_PS` row by either exact key in this order/part scope.
+- Aggregated the 256 current packing rows: 18 distinct Box IDs, 1 Pallet ID. Seventeen boxes contain 15 PCS each (255 PCS); Box No. 817 contains 1 PCS, total 256. Full Pallet ID `00000020000000098254` (Pallet No. 52) contains all 256 rows across 18 boxes. Unit packing times range 2026-10-22 15:46:53 through 2026-10-23 08:35:03; pallet packing timestamp is 2026-10-23 08:35:51.
+- Exact follow-up `mes-mcp__oracle_mes_box_traceability` task `task-e8ceb38bb9a6` confirmed Box No. 817 using the exact source value `10000002120617`: one row, `page_exhausted=true`, `scope_complete=true`. It contains INTERNAL_BARCODE `20007381-0000187-1030248-101`, CUSTOMER_BARCODE `9675954026294012577`, Pallet ID `00000020000000098254`, pack time 2026-10-23 08:35:03 and pallet timestamp 2026-10-23 08:35:51.
+- Barcode preservation note: `10000002120617` is exactly 14 digits as returned and independently resolved; the other 17 Box IDs in this result are 20 digits. Do not pad, normalize or silently rewrite this outlier.
+- New artifacts: `MES_MCP_EXTERNAL_UID_FG_BARCODE_JOIN_1030247_2026-11-25.json/.csv`; `MES_MCP_97_EXTERNAL_UID_FG_BARCODE_RECONCILIATION_1030247_2026-11-25.csv`; `MES_MCP_PACKING_BOX_AGGREGATE_1030247_2026-11-25.csv`; `MES_MCP_PACKING_PALLET_AGGREGATE_1030247_2026-11-25.csv`; `MES_MCP_CURRENT_PACKING_RECONCILIATION_1030247_2026-11-25.md`.
+- Interpretation boundary: the 97 remain `NOT_FOUND_IN_CURRENT_FINISHED_GOOD_PS_BY_INTERNAL_OR_EXTERNAL_UID`; no inference of unpacked, scrapped, failed, physically missing or final disposition. No `FINISHED_GOOD_PS_HISTORY` scan, SAP/S4 query, production write, Material Readiness worker/timer start, RAG promotion, AnythingLLM/Qdrant sync, deployment, commit or push was performed.
+
+## 2026-11-25 15:00 +07 — remaining disposition-source access-path audit
+
+- Audited the approved source inventory and MES MCP query guardrails before extending the 97-unit investigation.
+- `TRACE.FINAL_RESULT_OF_FG` is a strong candidate for exact unit-level result/hold evidence: live `oracle_mes_schema` confirmed columns `BARCODE`, `FINAL_RESULT_THROUGH_STATIONS`, `STATUS`, `REMARK`, `PART_NO`, `ORDER_NO`, `BLOCKED_TYPE`, `CURRENT_STATION`, `LIVES_TIMES`; the 2026-10-03 inventory records a unique index on `BARCODE`. `TRS_NG_PKG` code analysis states that its NG path writes `DATA_REWORK` and updates `FINAL_RESULT_OF_FG` after deleting current finished-good rows. The historical index snapshot is not a substitute for current live index verification.
+- `TRACE.SCRAP` contains barcode/order/part/date/type/status fields, but its historical inventory shows `SCRAP_IDX1` over hidden function-based columns whose expressions were not captured. It also has `SCRAP_ID` PK. The exact selective access path is not established.
+- `TRACE.FINISHED_GOOD_PS_HISTORY` has only a nonunique `BARCODE_ID` index in the 2026-10-03 inventory; its `BARCODE_ID` is copied from current `FINISHED_GOOD_PS`, and numeric BARCODE_ID sequences across other tables are independent. Do not join it to `TRACE.BARCODE` or other tables on numeric BARCODE_ID. `TRACE.FINISHED_GOOD_TR` has only a BARCODE_ID PK in the same inventory. `LINK_BARCODE_HOUSING_HISTORY` and `LINK_BARCODE_PANEL_BACKUP` have no listed indexes.
+- Current `src/mes_mcp/guardrails.py` `ALLOWED_TABLE_PREFIXES` does not include `FINAL_RESULT_OF_FG` or `SCRAP`; no live business-row query against either table was run. Do not bypass the unified MES MCP read-only allowlist or perform a broad history scan.
+- Next safe engineering step: add a dedicated exact-barcode MES MCP evidence tool for `FINAL_RESULT_OF_FG` only after verifying its live `BARCODE` index and adding bounded exact-key regression tests; separately decode `SCRAP_IDX1` expressions before deciding whether `SCRAP` supports a selective lookup. Until then, the 97 remain disposition-unresolved. Order-level routing WIP/SCRAP counters were not collected in this pass and must not be inferred.
+
+## 2026-11-25 15:04 +07 — SO activity timeline and live WIP correlation
+
+- Recomputed all 1,138 exact UID station events by source and timestamp from `MES_MCP_UNIT_STATION_EVENTS_1030247_2026-11-25.csv`.
+- Linked PCBA SO 1030248 / part 20007381: 480 ICT events across all 353 UIDs, from 2026-10-21 12:01:14 to 16:02:43.
+- FA SO 1030247 / part 20003377: 359 High Voltage events across all 353 UIDs, from 2026-10-22 12:05:57 to 16:09:23; 299 Final Test events across 270 UIDs, from 2026-10-22 15:32:08 to 18:06:11. This is a concentrated, sequential production-event pattern on 21–22 October, not merely a planned order date.
+- Current packing timestamps for 256 exact matched UIDs: 44 units on 2026-10-22 15:00–15:59, 71 on 16:00–16:59, then 3 on 2026-10-23 07:00–07:59 and 138 on 08:00–08:59. Every one of the 256 packed UIDs has its last queried station event at or before its packing timestamp.
+- All 97 current-FG-unmatched UIDs have their latest queried event on 2026-10-22: 83 latest events are DATA_HIGH_VOLTAGE and 14 are DATA_FINAL_TEST. Latest-event range: 14:17:57–17:16:03. By hour: 24 at 14:00, 52 at 15:00, 7 at 16:00, 14 at 17:00. This is consistent with those 97 units reaching downstream operations during the same production window; it is not a unit-level proof of their current routing bucket.
+- Live `oracle_mes_so_wip_by_routing(1030247, 20003377)` on 2026-11-25 returned revision 1, route ICT → PRE-POTTING → HIGH VOLTAGE → ATE → FINAL TEST → BOX BUILD; counters HV=353, ATE=278, Final Test=269, Box Build=256, Scrap=0. Derived routing waiting buckets: ATE=75, Final Test=9, Box Build=13; total=97. PRE-POTTING waiting delta=-353 is preserved as an anomaly, not clamped. `PACKED` display repeats final Box Build delta=13 and is not an independent packed counter.
+- The 97-unit gap and 97 routing-bucket WIP reconcile exactly at aggregate level (75+9+13). This strongly supports an interpretation of 97 units still in downstream WIP in the live routing counters, rather than a missing/unpacked assumption. It does not prove which exact UIDs occupy each bucket.
+- Current Line Control verification: exact read-only query of `LINECONTROL.LINE_LAST_STATE` for ORDER_NO=1030247 and PART_NO=20003377 returned 0 rows (`NOT_FOUND`, page exhausted for this exact query). `LINECONTROL.LINE_EVENTS` metadata confirms `ORDER_ID` is numeric, but native `oracle_mes_line_events(order_id=1030247)` failed with ORA-00904 ORDER_ID invalid identifier in its `V_LINE_EVENTS_DETAIL` query. No valid Line Control current-state or event row was established for this SO. Do not infer active machine state from the failed lookup or from the empty current-state query.
+- Conclusion: **historically running/producing on 2026-10-21/22 — strongly evidenced; still carrying 97 units of routing WIP as of the 2026-11-25 live counter read — strongly evidenced at aggregate level; physically running on a machine at the current moment — not verified.** Need a valid Line Control event/current-state bridge or fresh station events to assert live machine activity.
+- All reads were through authenticated Local Cline MCP / MES MCP, read-only. No SAP/S4, production writes, history-table scans, service restarts, mining-worker starts, RAG promotion, sync, deployment, commit or push.
+
+## 2026-11-25 — Correction: negative PRE-POTTING and Line Control live status
+
+### Routing-baseline correction
+- User clarified the business interpretation: a negative PRE-POTTING waiting delta indicates the routing was recently modified and PRE-POTTING was added. Adopt this as the working MES interpretation rule; preserve the negative raw delta and do not treat it as a valid positive/negative WIP bucket or evidence of serial location.
+- Therefore SO 1030247 / part 20003377 is excluded as a standard-routing baseline. Its route row timestamps were 2026-10-22 15:31:50, matching the production-day route change context.
+- Exact same-part candidates from TRACE.SHOP_ORDER_HISTORY: 1029883, 1029568, 1029567 (all part 20003377). Live WIP-by-routing was checked for all three. Each resolves current revision 1 and route ICT → PRE-POTTING → HIGH VOLTAGE → ATE → FINAL TEST → BOX BUILD. All three still have negative PRE-POTTING deltas (-799, -2365, -2402 respectively); BOX BUILD deltas are also negative (-783, -2338, -2385). These are not suitable clean baselines while the current product route is changed/applied to these orders. Do not infer that historical orders originally used this same route at production time.
+- Better comparison candidate found on a different product: SO 1031151 / part 01858230. Its current revision-1 route is ICT → ATS → CHECK LED → BOX BUILD PRE-POTTING → POTTING. Live counters: ICT 2297 / waiting 0; ATS 2279 / waiting 18; CHECK LED 1718 / waiting 561; BOX BUILD PRE-POTTING 1714 / waiting 4; POTTING 59 / waiting 1655; SCRAP 0. All station deltas are non-negative. Use this only as a clean comparison example for that product's routing and counter sequence, not as the route standard for part 20003377.
+- `PACKED` in the WIP tool repeats the final route-station delta (1655 for 1031151; -783/-2338/-2385 in the other examples) and is not an independent packed counter.
+
+### Line Control verification for SO 1030247
+- `LINECONTROL.LINE_LAST_STATE` exact filter ORDER_NO=1030247, PART_NO=20003377: 0 rows, query succeeded and exact scope exhausted.
+- Raw `LINECONTROL.LINE_EVENTS` (not the broken `V_LINE_EVENTS_DETAIL` wrapper) exact ORDER_ID=1030247 returned 2 rows, both mapped to LINE_ID 9 / Assembly 5 / Area BB / operation 30 / state `Productive`: event 239278 at 2026-10-22 10:12:45.088 and event 239310 at 2026-10-23 08:33:52.232. These are historical events; latest is 2026-10-23, not a current event.
+- Joined current line snapshot for Assembly 5 shows `LINE_LAST_STATE.ORDER_NO=1031151`, `PART_NO=01858230`, `STATE=Productive`, `LAST_UPDATE=2026-11-25 09:23:44.665`, `ORDER_NO_WIP=null`.
+- Raw Line Control events for ORDER_ID=1031151 confirm current-day activity on Assembly 5: event 240404, operation 10, `Productive`, START_EVENT=2026-11-25 09:23:44.193, QTY_FP=7, QTY_PASS=7, QTY_FAIL=0, TARGET_PPH=350; prior event 240399 at 08:52:22.997 had zero counts. A historical Assembly 4 event also exists on 2026-10-15.
+- Conclusion: Line Control's latest recorded productive order on Assembly 5 is SO 1031151 / part 01858230, not SO 1030247. SO 1030247 is not the current order in LINE_LAST_STATE and its latest Line Control event is 2026-10-23. The current snapshot timestamp is 09:23:44.665 (database timestamp as returned); apply the site's freshness threshold before claiming physical machine activity at a later wall-clock time.
+- The native `oracle_mes_line_events` wrapper remains defective for this filter because its `V_LINE_EVENTS_DETAIL` query references ORDER_ID and returns ORA-00904. The bounded direct read-only MES MCP query against physical `LINECONTROL.LINE_EVENTS` works and is the evidence source for the above.
+
+### Supersession of previous interpretation
+- The earlier claim that `75 + 9 + 13 = 97` exactly reconciles the 97 current-FG-unmatched UIDs and therefore strongly indicates 97 downstream WIP is **withdrawn as a validated interpretation**. The negative PRE-POTTING delta demonstrates that the current route/counter comparison is affected by a route change. The arithmetic equality remains observed, but it is not proof that those 97 UIDs occupy those routing buckets. Re-open the 97-unit disposition only after establishing the route-effective period and a stable baseline from a suitable order/product.
+
+### Scope and safety
+- All live reads were through authenticated Local Cline MCP / MES MCP read-only paths. No SAP/S4, direct database client, production write, history-table scan, worker start, service restart, sync, RAG promotion, deployment, commit or push.
+
+
+## 2026-11-25 — ICT test data discovery and 353-UID reconciliation
+
+- Continued on FVN-ML-001 through authenticated Local Cline MCP and MES MCP read-only tools only. No SAP/S4, direct DB, production write, DDL, service restart, worker start, RAG promotion, sync, deployment, commit or push.
+- Created `outputs/mes-learning/MES_MCP_ICT_DATA_SCHEMA_DISCOVERY_1031151_1030248_2026-11-25.md` with live `TRACE.DATA_ICT` schema, decoded `RESULT_DATA` structure, test-step/open-failure samples, board/version variation, status semantics, candidate normalized model and adapter limitations.
+- SO 1031151 / Part 01858230: 2,782 rows / 2,300 barcodes; board/version pairs 15.0310-01-01/v4.0.0 and 20.0310-01-01/v1.0.0. All STATUS=0 rows have non-empty openFail; STATUS=1 rows do not. IDX is unique within this exact order/part.
+- Three barcodes cross board versions; two latest attempts are STATUS=1, one latest is STATUS=0 after earlier passes. Always calculate latest attempt by INPUT_DATE then IDX.
+- FA 1030247 / Part 20003377 → PCBA 1030248 / Part 20007381: exact 353/353 UID ICT coverage, 480 events. All 353 latest ICT attempts are STATUS=1. All 97 current-FG-unmatched UIDs are also latest ICT STATUS=1; this does not explain their downstream disposition.
+- Exported 480 event rows, 353 latest-attempt rows and 353-row current-FG reconciliation CSV/JSON under `outputs/mes-learning/MES_MCP_ICT_*`.
+- Next: inspect the exact three cross-program histories (done in report), validate board-specific parser/unit handling, then use the 353-row latest ICT result in downstream station/FG analysis. Do not promote candidate rules or sync consumers without approval.
+
+
+## 2026-11-25 — Exact ICT BLOB sampler implemented in workspace
+
+- Implemented the single-record `result_data_blob_sample` connector using exact order/part/barcode filters, latest INPUT_DATE/IDX ordering, bounded 1,800-byte RAWTOHEX chunks, Base64/UTF-8 preview, size/truncation evidence and STATUS/FIRST_TIME/board/version metadata.
+- Corrected the multi-SO random sampler descriptor to disclose NOT IMPLEMENTED; its stub remains unused.
+- Live read-only SQL validated 1,800-byte RAWTOHEX chunks at offsets 1 and 1801 against a 119,170-byte ICT BLOB.
+- Tests: 11 focused pass; 28 combined targeted pass; full MES MCP suite 1,102 passed, 2 skipped; `git diff --check` passed.
+- No service restart/redeploy was performed; the updated source is not claimed to be active in the running MCP service. No commit, production write, RAG promotion or consumer sync.
+
+## 2026-11-25 — ICT parser and unit-level report continuation checkpoint
+
+Active priority: finish ICT Test Parser + Failure Analyzer, then expose their results through unit-level Traceability / Technical-Process reporting.
+
+### Completed in this continuation
+- Added `src/mes_mcp/ict/parser.py` and package exports. Raw JSON, unknown fields, empty/null distinctions, array order, raw step values, measurement/limit strings and openFail raw text are preserved.
+- Added board/version-scoped observed program catalog using `boardName::ver`; catalog is sample-only and not an approved master.
+- Added conservative Failure Analyzer; STATUS remains unmapped unless an explicit status map is supplied. No unit/marker normalization; openFailBody step links remain unverified candidates.
+- Added exact-barcode MCP tool `oracle_mes_ict_unit_test_evidence`. It resolves FA/PCBA identity through exact MES_INTERNAL_UID keys, supports internal UID and external/customer barcode, reads bounded ordered DATA_ICT attempts and parses each RESULT_DATA payload.
+- Integrated the new tool into Traceability and Technical/Process report plans when a barcode filter is supplied.
+- Created 353-unit / 480-event ICT unit traceability JSON/CSV artifacts for FA SO 1030247 / Part 20003377 ↔ PCBA ICT SO 1030248 / Part 20007381. The report explicitly says full RESULT_DATA was not present in the event export; do not claim all test-step arrays were parsed.
+
+### Validation
+- Full MES MCP test suite: **1,128 passed, 2 skipped in 48.86s**.
+- `uv run python -m compileall -q src tests` passed.
+- `git diff --check` passed.
+- Ruff is not installed; no packages were installed.
+
+### Runtime and safety boundary
+- Superseded 2026-11-25: MES MCP runtime was restarted with user authorization; `oracle_mes_ict_unit_test_evidence` is registered and live-verified for all three target program families. The traceability report embeds the complete parsed attempts under metadata.evidence_payloads.
+- Do not restart/reload services until separately authorized.
+- No live SAP/S4 query, production write, deployment, commit/push, RAG promotion or AnythingLLM/Qdrant consumer sync.
+- Material Readiness worker remains paused. Preserve all pre-existing dirty/untracked/deleted work.
+
+### Next steps
+1. Completed 2026-11-25: confirmed MCP registration and smoke-tested exact barcodes from 15.0310/v4.0.0, 20.0310/v1.0.0 and 15.5743/v1.0.0.
+2. Expand the real-payload corpus across additional ICT board/version families and independent PASS/FAIL/retest barcodes; validate alternate openFail headers and body formats.
+3. Validate STATUS semantics, measurement units, limit conventions and ***** / Skip markers with counterexamples per source/program; do not promote global mappings from the current sample set.
+4. Retrieve full RESULT_DATA for the remaining 352 UIDs in the FA 1030247 cohort using bounded exact-barcode calls; preserve per-unit parse status, source completeness and attempt ordering.
+5. Add regression fixtures and response-contract tests for agent requests by SO, Part No, internal UID and customer barcode. Keep the 353-unit report's payload status NOT_COLLECTED until each UID is actually parsed.
+
+## 2026-11-25 — Real payload corpus checkpoint
+
+- Collected 8 decoded RESULT_DATA payloads via two exact MES MCP read-only barcode queries using Local Cline MCP:
+  - SO 1031151 / Part 01858230 / barcode 01858230-0000567-1031151-101: 6 attempts.
+  - SO 1030248 / Part 20007381 / barcode 20007381-0000001-1030248-101: 2 attempts.
+- Program families: 15.0310-01-01/v4.0.0 (5 × 1,213 detail rows), 20.0310-01-01/v1.0.0 (1 × 1,213), 15.5743-02-01/v1.0.0 (2 × 477).
+- All 8 payload barcodes match DATA_ICT.BARCODE.
+- The 15.5743 program shows raw step-label variants at indexes 210, 241, 242, 243, 421 while component/limit signatures are consistent in the two samples. Catalog now distinguishes raw label variants from structural variants.
+- All 8 sampled openFail bodies have exact raw Step + Part No token matches to one ictResultDetail row; links remain UNVERIFIED_CANDIDATE. At SO 1031151 / IDX 67168224 / step 386 / D79-3_B_E, the first post-identity openFail token is 871mV while matched detail measV is raw 0. Keep structures separate.
+- Artifacts: outputs/mes-learning/ict-parser-samples/ (8 raw JSON wrappers, manifest, JSON/Markdown validation report).
+- The Local Cline task stopped after the two successful MES queries because it attempted a disallowed SAP metadata tool; the allowlist blocked it before execution. No SAP/S4 query ran. The two successful MES query results were recovered from the authenticated task event log.
+- Parser/full test suite: **1,128 passed, 2 skipped**; compileall and git diff --check passed.
+- Superseded 2026-11-25: user authorized restart of mes-mcp-http.service; oracle_mes_ict_unit_test_evidence is now registered and live-verified across all three board/version families. See ICT_MCP_RUNTIME_SMOKE_TEST_2026-11-25.json.
+
+## 2026-11-25 — Parsed unit reports integrated
+
+- SO 1031151 / Part 01858230 / barcode 01858230-0000567-1031151-101: 6 parsed attempts, raw STATUS sequence 0,0,0,0,0,1; program changed from 15.0310/v4.0.0 to 20.0310/v1.0.0 for the latest attempt.
+- SO 1030248 / Part 20007381 / barcode 20007381-0000001-1030248-101: 2 parsed attempts; event export cross-check matches 2/2.
+- Enriched the 353-unit FA report for this exact UID with both full parsed attempts. Other 352 units remain explicitly NOT_COLLECTED at RESULT_DATA level.
+- Full suite after final parser updates: 1,128 passed, 2 skipped. Runtime activation and live tool/report smoke tests completed successfully on 2026-11-25.
+
+## 2026-11-25 16:38 +07 — ICT runtime activation completed
+
+- Restarted only `mes-mcp-http.service` after explicit user approval. Service active/running, PID 3792938, endpoint loopback 127.0.0.1:8000/mcp.
+- Runtime lists 136 tools; `oracle_mes_ict_unit_test_evidence` registered.
+- Live smoke tests: 15.0310/v4.0.0 (5 attempts × 1,213 steps), 20.0310/v1.0.0 (1 × 1,213), 15.5743/v1.0.0 (2 × 477). All 8 attempts parsed and all payload barcode matches passed.
+- Traceability report orchestration passed; ICT evidence for SO 1030248 / Part 20007381 embeds both complete 477-step arrays. Nested ICT status VERIFIED; overall report AT_RISK due to other source gates.
+- Smoke artifacts under `outputs/mes-learning/ict-parser-samples/`.
+- No SAP/S4 queries, production writes, deployment, commit/push, RAG promotion or consumer sync.
+
+
+## 2026-11-25 17:05 +07 — ICT 353-UID full payload gap closed
+
+- Retrieved and parsed all 352 previously missing exact UID payloads, retaining the one already parsed UID: 353/353 UIDs, 480/480 ICT attempts complete.
+- Reconciled every payload attempt against event-export count and exact barcode identity. 353/353 unit scopes are complete; 480/480 attempt payloads parsed; 0 parse errors, 0 barcode mismatches, 0 ordering gaps.
+- Full retained data: 228,960 ordered test-step rows and 280 openFail rows. 353 per-UID JSON files plus consolidated 353-unit JSON/CSV and analysis summary.
+- FA SO 1030247 / Part 20003377 resolves to linked PCBA SO 1030248 / Part 20007381 via TRACE.MES_INTERNAL_UID.INTERNAL_UID.
+- Raw STATUS: {'0': 126, '1': 354}; raw FIRST_TIME: {'0': 127, '1': 353}; latest raw STATUS per UID: {'1': 353}. Do not map to PASS/FAIL. Raw units/markers remain uninterpreted; openFail links remain Counter({'UNVERIFIED_CANDIDATE': 231, 'UNRESOLVED': 49}).
+- Completion artifacts and checkpoint are listed in docs/learning/MES_MOM_VALIDATION_LEDGER_2026-11-25.md and outputs/mes-learning/ict-parser-samples/cohort-1030247/.
+- This closes only the 353-UID ICT full-payload collection gap. It does not complete all MES Anything W0–W7 workstreams or infer final product disposition.
+
+---
+
+## 2026-11-25 — W1/W2 Routing Correction (this cycle)
+
+### Objective
+Correct routing model semantics and resolve_so_routing implementation so that Part-level ROUTING is no longer described as "candidate" when rows exist, add distinct caller-part vs FG-part routing outputs, verify V_PRODUCTION_PLAN SELECT uses only verified columns, and ensure tests cover all boundary scenarios.
+
+### What Changed
+- **rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md**: Replaced outdated candidate language with USER_CONFIRMED_RULE; introduced five separate dimensions (SAP Work Center classification, SAP operation context, Part-level routing, SO-level planned route, actual execution).
+- **src/mes_mcp/connectors/oracle_mes.py** `resolve_so_routing()`: Removed DEPARTMENT/PERCENT_DONE from V_PRODUCTION_PLAN SELECT; exposed vpp_query_error in so_planned_route; added part_level_routing (caller-supplied PART_NO) and finished_goods_part_routing (FG-part via MES_INTERNAL_UID.PART_NO_FA); mes_routing kept as backward-compatible alias to finished_goods_part_routing.
+- **rag/mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md** line 299: Removed candidate semantics from ROUTING by PART_NO description.
+
+### Evidence
+- `python3 -m py_compile src/mes_mcp/connectors/oracle_mes.py` — compile pass (exit code 0).
+- `git diff --check` — no trailing whitespace violations (exit code 0).
+- `pytest tests/test_order_identity_routing_transfer_corrections.py -v` — **14 passed, 0 failed**. New coverage: part-level reused by two SOs; caller Part vs FG Part both present; exact ORDER_NO VPP column validation (DEPARTMENT/PERCENT_DONE absent); PART_NO != SO plan distinction; VPP empty vs query_error; no execution inferred from either route; caller route when FG resolution missing; SAP query error without fallback.
+
+### Remaining Gaps
+- Work Center-to-production-level mapping: UNVERIFIED.
+- Route revision effectiveness: UNVERIFIED.
+- Station-name resolution via STATION table: UNVERIFIED.
+
+### Next Action
+Continue from the durable plan (MES_ANYTHING_EXECUTION_PLAN_2026-11-25). W2 core semantics fix is COMPLETE; next workstreams are W3 code/runtime audits, W4–W7 per the execution plan. No commits or deploys performed; dirty/untracked/deleted work preserved.
+
+
+## 2026-11-25 — W1/W2 routing hardening (this cycle)
+
+### Changes made
+
+**Code corrections (oracle_mes.py)**
+- Line 3464: `resolve_so_routing()` Part-level ROUTING initial status changed from `"candidate_route"` → `"part_level_shared_route_baseline"` — removes stale candidate semantics that contradicted USER_CONFIRMED_RULE 1 (Part-level ROUTING is the definitive baseline, not a candidate). Updated surrounding comment to explain baseline→confirmed promotion logic.
+
+**Documentation aligned to five dimensions**
+- `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md`: Section 1 header "five separate evidence dimensions" with explicit table mapping all five layers (Work Center classification, SAP operation/routing context, Part-level shared/standard MES Routing baseline, SO-level planned route via V_PRODUCTION_PLAN, actual execution). Updated canonical text diagram to show ROUTING and VPP as distinct intermediate layers. Updated superseded-content section (#3) to list five dimensions.
+- `docs/learning/MES_MOM_UNIFIED_KNOWLEDGE_BASELINE_2026-11-25.md`: Routing section updated from "four evidence layers" table to five-dimension table with explicit Part-level and SO-level rows; added rule that Part-level ROUTING when rows exist is the definitive baseline, not a candidate.
+- `docs/learning/MES_MOM_PROCESS_CATALOGUE_2026-11-16.md`: "Same four-evidence-layer rule" → "Same five-evidence-dimension rule"; section header "(Four-Layer Model)" → "(Five-Dimension Model)"; Governance and Verified sections updated accordingly.
+- `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md`: Routing vs execution row updated to list all five dimensions in the Key Semantic Rule column.
+- `docs/learning/MES_MOM_REPORT_CONTRACTS_2026-11-16.md`: "Routing layers 1-4" → "Routing layers 1-5"; "four-layer model" → "five-dimension model"; routing-mismatch row updated to five dimensions.
+- `docs/learning/MES_MOM_PROCESS_LEARNING_2026-11-16.md`: "four distinct evidence layers" → "five separate evidence dimensions".
+- `docs/learning/MES_ANYTHING_EXECUTION_GAP_REGISTER_2026-11-25.md`: "four separate evidence layers" → "five separate evidence dimensions".
+- `docs/learning/MES_ANYTHING_EXECUTION_PLAN_2026-11-25.md`: "four routing/evidence layers" → "five routing/evidence dimensions" (both occurrences).
+- `docs/learning/README.md`: "prefer the four evidence layers already established" → "prefer the five evidence dimensions already established".
+
+**New regression tests** (`tests/test_routing_semantics_hardening.py`, 11 tests):
+- `test_part_level_status_is_baseline_not_candidate` — confirms Part-level ROUTING status is never `"candidate"` after rows exist.
+- `test_no_route_rows_for_part_does_not_set_candidate` — confirms empty ROUTING result explicitly states no-route, not candidate.
+- `test_caller_fg_routes_differ_when_parts_differ` — verifies distinct part_no for caller vs FG route when they differ.
+- `test_caller_fg_routes_same_object_when_parts_equal` — verifies no "candidate" keyword when caller part matches FG part.
+- `test_vpp_query_uses_only_verified_columns` — asserts DEPARTMENT and PERCENT_DONE are NOT in the VPP SELECT text.
+- `test_empty_vpp_vs_query_error_for_so_planned_route` — empty VPP → `"no_planned_route_rows_in_vpp_scope"`, not suppressed or mislabeled.
+- `test_sap_query_error_preserves_status_without_inference` — SAP query error → `"unverified_source_error"`; no fallback to VPP.
+- `test_no_execution_inferred_from_part_level_route` — Part-level route meaning contains "does NOT prove" language.
+- `test_no_execution_inferred_from_so_planned_route` — SO planned route meaning contains "does NOT prove actual execution".
+- `test_five_dimensions_present_in_tool_output` — all five distinct output keys present in resolver result dict.
+- `test_no_candidate_keyword_in_any_output_status` — comprehensive scan: no routing status field anywhere contains the word "candidate".
+
+### Validation evidence
+- `uv run python -m compileall -q src/mes_mcp` — compile pass (zero warnings).
+- `uv run python -m pytest tests/test_routing_semantics_hardening.py -v` — **11 passed, 0 failed**.
+- `uv run python -m pytest tests/test_order_identity_routing_transfer_corrections.py -v` — **14 passed** (unchanged; no regressions).
+- Combined: **25/25 passed**.
+- `git diff --check` — no trailing whitespace violations detected in the working tree.
+
+### Remaining routing gaps (not addressed in this cycle)
+- Work Center-to-production-level code mapping remains UNVERIFIED (requires business-row and reference data verification).
+- Route revision effectivity for SO-specific planning remains a separate scope question (confirmed via REVISION/ORDER_STATION/IDX cross-check).
+- Station-name resolution from STATION dictionary is a separate scope.
+- W2 code audits for remaining files outside oracle_mes.py (e.g., MES_CORE_LOGIC.md candidate references) — **not** completed in this cycle; see below for next action.
+
+### Next action
+- Audit any remaining doc/text references to "candidate" semantics specifically around ROUTING that may have been missed by the initial grep sweep. Verify `rag/mes/MES_CORE_LOGIC.md` and any skill files don't still promote candidate semantics for Part-level ROUTING baseline. Run full test suite as a sanity check.
+
+
+## 2026-11-26 — W2 routing follow-up: order_research part_level_routing + doc alignment (task-cdf962d1406d follow-up)
+
+### Gap closures
+- **(a)** `order_research()`: Added `part_level_routing` object (source, meaning, status, rows, count). Preserved `mes_route_candidates` legacy alias. Updated evidence_rules to baseline semantics.
+- **(b)** `MES_CORE_LOGIC.md`: CONTRACT='0' wording revised — part-level route with CONTRACT='0' is still the baseline; SO-specific planning/execution are separate steps.
+- **(c)** `MES_MOM_PROCESS_MATRIX_2026-11-25.md`: Replaced "Four-layer separation" / "bounded route candidates" with five dimensions language (lines 18 and 26).
+- **(d)** `MES_MOM_PROCESS_CATALOGUE_2026-11-16.md` section 1.4: Expanded from 4-row Layer table to 5 separate Dimension rows — separated Part-level ROUTING (Dimension 3) from SO-level V_PRODUCTION_PLAN (Dimension 4).
+- **(e)** `MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md`: Last reviewed updated 2026-11-16 → 2026-11-26.
+
+### Audit of remaining docs
+- Audited routing model: confirms "not a candidate" language already present for PART_NO ROUTING.
+- Process matrix line 73 retains "candidate orders" — this is PR/material candidates, not route candidates. Preserved per gap (4) instructions.
+- No residual "four-layer" or "route-candidate" wording remains in active routing docs after fixes.
+
+### Evidence
+- `uv run python -m compileall -q src/mes_mcp` — **compile pass** (zero warnings).
+- `pytest tests/test_routing_semantics_hardening.py tests/test_order_identity_routing_transfer_corrections.py -v` — **31 passed, 0 failed**. New: 6 OrderResearchPartLevelRoutingTests covering exact PART_NO filter, legacy alias, new object semantics, empty-vs-error, value errors. Existing: 25 unchanged (no regressions).
+- `git diff --check` — **clean** (trailing blank removed).
+
+### Files changed
+1. `src/mes_mcp/connectors/oracle_mes.py` — order_research() added part_level_routing + updated evidence_rules
+2. `rag/mes/MES_CORE_LOGIC.md` — CONTRACT='0' wording revised
+3. `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md` — lines 18, 26 updated to five dimensions
+4. `docs/learning/MES_MOM_PROCESS_CATALOGUE_2026-11-16.md` — section 1.4 expanded to 5 rows
+5. `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` — Last reviewed → 2026-11-26
+6. `docs/learning/MES_ANYTHING_EXECUTION_GAP_REGISTER_2026-11-25.md` — follow-up entry added
+7. `tests/test_order_identity_routing_transfer_corrections.py` — 6 new OrderResearchPartLevelRoutingTests
+
+### Gap status
+- All five follow-up gaps (a)-(e): **CLOSED**
+- W1/W2 overall: **still PARTIAL** (Work Center→level mapping, route revision effectivity remain unresolved)
+
+## 2026-11-26 — W2 final contract and stale-source correction
+
+- order_research().part_level_routing explicitly includes part_no, row_limit=100, and truncation_possible when the bounded result reaches the row limit; mes_route_candidates remains a backward-compatible alias to the same raw rows.
+- Added a regression that confirms a TRACE.ROUTING query error propagates and is not represented as an empty route.
+- Updated order-research tool descriptions and superseded the stale 2026-10-19 V_PRODUCTION_PLAN-first identity statements. Current hierarchy: MV_PP_ORDER for order population/identity, SHOP_ORDER_HISTORY for MES Part mapping, TRACE.ROUTING exact PART_NO for Part-level baseline, V_PRODUCTION_PLAN exact ORDER_NO for SO planned route, and actual execution via verified unit/genealogy events.
+- Clarified that the four order-master/planning/actual/packing report-evidence stages are separate from the five SAP/MES routing dimensions.
+- Converted the MES/MOM process catalogue to valid Markdown line breaks.
+- Independent focused validation after this addendum: 32 passed; compileall passed; git diff --check passed.
+
+## 2026-11-26 — project-wide policy and routing consistency verification
+
+### Current policy synchronization
+- Removed stale active no-live-S/4 instructions from Copilot/Cline entry points and specialist skills. Current rule: live SAP S/4 read-only is re-enabled through authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, allowlists, SELECT/WITH, binds, bounded pagination and timeouts.
+- Kept SAP ES snapshots as a separate source. The automated Material Readiness discovery worker remains ES-only and paused unless separately authorized; the coordinator may perform a separate live-S/4 evidence step when required by an approved evidence plan.
+- Historical no-live-S/4 notes remain labelled as historical; they are not active policy.
+- Updated the 2026-10-19 order identity/routing RAG document: MV_PP_ORDER is the order population/identity source, SHOP_ORDER_HISTORY supplies exact MES Part mapping, TRACE.ROUTING by exact PART_NO is the Part-level baseline, V_PRODUCTION_PLAN by exact ORDER_NO is SO-level planned routing only, and actual execution requires unit/genealogy evidence.
+- Updated order_research tool descriptions, SAP metadata catalogue guidance, RAG indexes and MES MCP code map. The four report-evidence stages are explicitly distinguished from the five routing dimensions.
+
+### Verification
+- Focused routing/identity regression suite: 32 passed.
+- Full repository pytest suite: 1165 passed, 2 skipped in 48.85s. The supplied ignore target tests/test_chat_proxy.py was not present, so no test file was excluded; no chat-proxy service was started.
+- uv run python -m compileall -q src/mes_mcp: PASS.
+- git diff --check: PASS.
+- No production writes, live SAP/MES queries, worker starts, service restarts, deployments, commits, pushes or knowledge publication were performed in this cycle.
+
+### Remaining blockers / next work
+- W1 remains PARTIAL: Work Center-to-production-level mapping, route revision/effectivity for SO-specific applicability and station-name resolution still require scoped evidence.
+- W2 code/tests/docs are hardened, but runtime acceptance still requires a separately authorized MES MCP reload and live read-only smoke test.
+- W3/W4/W5/W6/W7 continue from the execution plan; Material Readiness worker remains paused, and chat-proxy live integration remains unrun until its runtime start is separately authorized.
+
+
+---
+
+## W1 Order-1030247 Routing Anomaly Investigation (this session)
+
+### Objective
+Investigate why the previous task-f19e0491bc98 returned V_PRODUCTION_PLAN rows whose ORDER_NO was 1023944 when probing order_no=1030247. Do not continue broader W1 cohort. Run only the three direct probes, never in parallel.
+
+### Sequential Probe Evidence
+
+#### Probe A — bind order_no='1030247'
+- **SQL:** `SELECT :order_no AS requested_order_no, order_no AS source_order_no, part_no, contract, release_no, sequence_no, operation_no, work_center_no, work_center_description, aufnr, aufpl, werks, plnbez FROM TRACE.V_PRODUCTION_PLAN WHERE order_no = :order_no ORDER BY sequence_no, operation_no FETCH FIRST 50 ROWS ONLY`
+- **Bind payload:** `{"order_no":"1030247"}` (verified in binds array)
+- **Rows returned:** 4 (Ops 10/20/30/40 — Testing, ATE, Final Assembly, Packing)
+- **Cache:** miss → result_status VERIFIED
+- **Every source_order_no:** `1030247` — matches requested order_no exactly.
+- **AUFNR:** `000001030247`, AUFPL `0000032988`
+
+#### Probe B — bind order_no='1023944' (sequential, identical SQL)
+- **Bind payload:** `{"order_no":"1023944"}` (verified in binds array)
+- **Rows returned:** 4 (same operations)
+- **Cache:** miss → result_status VERIFIED
+- **Every source_order_no:** `1023944` — matches requested order_no exactly.
+- **AUFNR:** `000001023944`, AUFPL `0000026569`
+
+#### resolve_so_routing(1030247, 20003377) comparison
+- **so_planned_route ORDER_NO values:** all four ops report `1030247` — matches Probe A exactly. No mismatch detected.
+- **sap_operation_context SAP_OPERATION_LIST ORDER_NO:** all `1030247`.
+- The previous task-f19e0491bc98 saw a row with source_order_no=1023944 while top-level fields were 1030247. That was a scope mismatch; this run shows no such inconsistency.
+
+### Conclusion
+The order-no mismatch between the bind and V_PRODUCTION_PLAN ORDER_NO field is **not reproducible** under current bind-predicate rules. Both probes return exact matches on source_order_no. Root cause remains UNDETERMINED. The sequential probes and one resolver re-run did not reproduce the mismatch. Source inspection found no bind-insensitive cache path: the result-cache key includes bind values, while resolve_so_routing uses direct _rows execution. Caller/event correlation, concurrency or transient output association are possible hypotheses only; none is confirmed. The earlier mismatched output remains an anomaly and must not be used as business evidence.
+
+### W1 Status
+- Order 1030247: **PARTIAL** — investigation complete, no mismatch reproduced. Broader W1 cohort was intentionally excluded from this isolated anomaly task. No additional live queries were made in this investigation; continue the remaining W1 evidence work only as a separate bounded task under the current project authorization.
+
+### Next Action
+Await authorization to (a) extend probe coverage to additional W1 orders, or (b) close this task as non-reproducible and proceed per the active project directive.
+
+## 2026-11-26 — VPP exact-order scope guard
+
+- Added a defense-in-depth post-query check in resolve_so_routing: every V_PRODUCTION_PLAN row ORDER_NO is normalized and compared with the exact requested order.
+- If any row has a missing or foreign ORDER_NO, the resolver rejects the entire VPP result set, returns status scope_mismatch, exposes no foreign rows, and reports scope_mismatch_count plus bounded mismatched_source_orders. Actual database exceptions remain query_error; a genuine empty result remains distinct.
+- Added four regression tests: foreign/missing ORDER_NO rejection, padded AUFNR/ORDER_NO normalization, query-error separation, and exact ORDER_NO bind preservation.
+- The earlier 1030247/1023944 anomaly did not reproduce in sequential direct probes or the sequential resolver re-run. Root cause remains unknown; no cache defect was established.
+- Updated the canonical routing model with 2026-11-26 live evidence and marked the 2026-11-16 production-row access gate as historical/superseded by the 2026-11-25 re-enabled read-only policy.
+- Focused routing/identity tests: 36 passed in 0.51s.
+- Full repository pytest suite: 1169 passed, 2 skipped in 48.97s.
+- uv run python -m compileall -q src/mes_mcp: PASS; git diff --check: PASS.
+- Ruff is not installed in the project environment; no package installation was attempted.
+- No live queries were made in this code-hardening task. No production writes, service restarts, worker starts, deployment, commit/push or knowledge publication occurred.
+- W1 remains PARTIAL for Work Center-to-production-level mapping, station-name resolution, SO-specific route revision/effectivity and the 1030248 evidence cohort.

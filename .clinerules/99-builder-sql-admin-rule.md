@@ -29,3 +29,7 @@ This file is retained because existing Cline policy loaders and documentation ma
 ## Historical content
 
 Earlier versions allowed SQL Builder drafting and described MES MCP as preferred rather than exclusive. Those statements are superseded and must not be followed. Historical source notes may remain in Git history but should not be copied into active instructions.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

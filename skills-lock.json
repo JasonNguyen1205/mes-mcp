@@ -25,6 +25,12 @@
       "skillPath": "db/SKILL.md",
       "computedHash": "ef17fa536e247add3214a830194942f69413aceec4939e281839f45405a642f5"
     },
+    "mes-reporting": {
+      "source": "local",
+      "sourceType": "workspace",
+      "skillPath": ".cline/skills/mes-reporting/SKILL.md",
+      "computedHash": "ef17f3dd0a324bea2e621053055c2179bf1650e82880bb537a93eef302f0c8af"
+    },
     "dependency-upgrade": {
       "source": "secondsky/sap-skills",
       "sourceType": "github",

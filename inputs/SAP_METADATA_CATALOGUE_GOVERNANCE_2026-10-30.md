@@ -9,7 +9,7 @@
 
 ## 1. Purpose
 
-Establish one shared SAP metadata and relationship reference for Cline, MES MCP, and SAP knowledge development. The catalogue is the schema-learning reference used to plan and validate Material Readiness discovery. It does not replace the production data access boundary or the Elasticsearch-only discovery contract.
+Establish one shared SAP metadata and relationship reference for Cline, MES MCP, and SAP knowledge development. The catalogue is the schema-learning reference used to plan and validate SAP/MES evidence discovery, including Material Readiness. It does not replace the production data access boundary or the unified MES MCP read-only query contract.
 
 ## 2. Catalogue layers and evidence labels
 
@@ -20,7 +20,7 @@ Every table, field, key, and relationship must carry a source and evidence statu
 | L0 — Workbook source | Directly transcribed from the supplied workbook | The workbook declares this field/property |
 | L1 — Normalized catalogue | Parsed, normalized, duplicate-checked representation of L0 | The shared catalogue contains this declaration |
 | L2 — Live DDIC verified | Read-only metadata verification through the approved MES MCP/Cline metadata workflow | The deployed SAP metadata source confirms the object/field/property at the verification time |
-| L3 — Relationship verified | Relationship tested against indexed ES evidence with key, grain, cardinality and coverage documented | The relationship is usable within the validated scope |
+| L3 — Relationship verified | Relationship tested against approved live SAP rows or indexed ES evidence with key, grain, cardinality, source and coverage documented | The relationship is usable within the validated scope and evidence class |
 | L4 — Business semantics approved | Reviewed and accepted through the Learning Cycle | The relationship/interpretation may be used as trusted shared business knowledge |
 
 Do not collapse these layers. A workbook key marker is not proof of a unique business key. A check table or reference table is not automatically proof of a physical foreign key or of the correct business join. A matching material number is not proof of order-specific allocation.
@@ -92,14 +92,14 @@ Use the established controlled lifecycle:
 
 `draft` → `evidence_validated` → `approved` → `promoted`
 
-`rejected` is available for disproven assumptions. Workbook extraction starts as `draft`/source baseline. Live metadata verification can advance metadata assertions; ES evidence is required for business relationship assertions. Approval is required before promotion into trusted RAG or semantic tool behavior.
+`rejected` is available for disproven assumptions. Workbook extraction starts as `draft`/source baseline. Live metadata verification can advance metadata assertions; approved live SAP rows or indexed ES evidence can validate business relationships when keys, grain, scope and completeness are recorded. Approval is required before promotion into trusted RAG or semantic tool behavior.
 
 ## 9. Safety and query boundaries
 
 - Production access remains read-only.
-- Live SAP metadata validation must use the explicitly approved metadata-only workflow; do not query live SAP business rows for Material Readiness discovery.
-- Material Readiness business-data discovery must use Elasticsearch-indexed data only through the registered `sap_query_mined_data` MES MCP tool.
-- Do not substitute direct Oracle clients, SQL*Plus, SAP clients, direct Elasticsearch clients, or unregistered wrappers.
+- Live SAP metadata and business-row validation may be performed when required, but only through the approved unified MES MCP `oracle_mes_read_only_query` path using SELECT/WITH-only, verified identifiers, allowlists, binds, narrow predicates, bounded pagination and timeouts.
+- Material Readiness may combine live SAP business evidence with already-indexed ES snapshots through `sap_query_mined_data`; label live and indexed evidence separately and use each only for its exact scope and observation time.
+- Do not substitute direct Oracle clients, SQL*Plus, SAP/HANA clients, tnsping, DB shells, direct Elasticsearch clients, or unregistered wrappers. See `SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
 - Do not refresh materialized views, alter live schemas, restart services, change secrets/configuration, deploy code, or write production data.
 - Preserve all existing dirty and untracked worktree files.
 

@@ -75,3 +75,8 @@
 
 ## Next Action
 Cross-reference Case A's 6 routing operations against station test evidence and MATERIAL_TRANSFER to build a complete lifecycle picture. Determine if the packing-without-routing anomaly in SO 1029956 is part of a pattern across other packed orders.
+
+
+## Supersession notice — 2026-11-16
+
+This is a historical discovery checkpoint. Its former interpretation of `V_PRODUCTION_PLAN` as the routing source and any `ROUTING_UNAVAILABLE` conclusion based only on an empty result must not be used as current production-level classification. Follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md`: SAP Work Center classifies the MES production level; SAP operation context, MES Routing and actual execution are separate. A missing row in `V_PRODUCTION_PLAN` is scoped evidence only. No local Work Center-to-level mapping is verified.

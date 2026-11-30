@@ -38,3 +38,17 @@ Normalize `AUFNR` by trimming leading zeroes for comparison and display, e.g. `L
 ## Required evidence and completion
 
 Never claim a query, tool call, test, rebuild or deployment succeeded based only on agent prose. Verify structured tool events and actual output. Distinguish verified results from proposed SQL and reference-only schema. On timeout, schema errors, missing tool-call evidence or incomplete pagination, report `UNVERIFIED`/`GAP` and stop rather than using an alternate access path.
+
+
+## Canonical MES/SAP production-level and routing model
+
+For any SAP Work Center, production-level, SAP operation/routing, MES Routing or station execution question, read `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md`. Do not follow older V_PRODUCTION_PLAN-first routing or V_PPRODUCTION_PLAN-first identity guidance in historical snapshots. Keep SAP Work Center classification, SAP operation context, MES station route and actual execution separate. Schema metadata does not authorize business-row access; obey the approved object allowlist and never use a fallback transport after a rejection.
+
+
+## SAP business-object access policy
+
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit a separate coordinator-led live SAP S/4 read-only evidence step when required by an approved evidence plan; use only authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

@@ -173,3 +173,7 @@ neutral / gap).
   give exact retry steps (see `tool-playbooks.md`).
 - **Report the gaps.** Every report ends with the missing facts that would most improve confidence
   and the questions to put to SAP — phrased so optional facts don't sound mandatory.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

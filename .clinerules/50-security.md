@@ -51,3 +51,7 @@ The Local Cline MCP SQL Builder module has been removed at the user's direction.
 For canonical project query policy, follow `mes-anything/AGENTS.md` and `mes-anything/docs/PROJECT_RULE_INVENTORY.md`. The only live MES/SAP production query path is authenticated Unified MES MCP `oracle_mes_read_only_query`, using bounded, schema-verified, read-only `SELECT`/`WITH` queries. Direct Oracle/SAP clients, SQL*Plus, DB shells, `sap_query` wrappers, and alternate transports are prohibited as bypasses. Metadata errors and timeouts are `UNVERIFIED/GAP`, not proof of object absence. Keep all MR exclusions, bind/pagination/timeout controls, and production-read-only requirements.
 
 This file is retained as a compatibility pointer for existing policy loaders; it no longer grants SQL Builder permission or defines a separate source of truth.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

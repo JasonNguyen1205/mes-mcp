@@ -11,12 +11,14 @@ from typing import Any, Iterator
 
 from ..query_timeout import is_sap_s4_db_link_query, is_dual_s4_query, validate_query_timeout_ms
 
-# Curated SAP object inventory for discovery and documentation. Business-query
-# authorization is policy-based: any syntactically valid SAPSR3 object name may
-# be queried through @S4 with bounded read-only SELECT, except Oracle system
-# objects and IFS-named objects. This inventory is not an exhaustive catalog.
+# Explicit SAP business-row query allowlist. Object syntax validation alone
+# never grants query access. SAP metadata-only candidates are kept in a separate
+# allowlist and do not inherit business-row authorization.
 SAP_OBJECTS = frozenset({
     "AUFK", "AFKO", "AFPO", "AFRU", "AFVC", "RESB", "EBAN", "EBKN", "EKKO", "EKPO", "EKET", "EKES", "EKKN",
+    # Narrow audit-history access authorized 2026-11-27 for exact PO/PR change reconciliation;
+    # runtime queries must remain filtered by client, object class, object ID and changed fields.
+    "CDHDR", "CDPOS",
     "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC", "MKPF", "MSEG", "T156T", "T006", "T006A", "TQ07", "T460A", "T460T",
     "MARA", "MAKT", "MARC", "MARD", "MARM", "MCHB", "MBEW", "MSKU", "MSLB", "MSKA", "MSPR", "MKOL",
     "MAST", "MKAL", "STKO", "STAS", "STPO",
@@ -27,13 +29,13 @@ SAP_OBJECTS = frozenset({
     "QBFA", "QAPL", "QAUF", "QMEL", "QMMA", "QPLM", "QPRU",
     "MDKP", "MDTB", "MDVM", "MDVL", "PBED", "PBIM", "T001W", "T438T",
     "ZFW_SO_REL_DATE", "ZFWVN_PO_SCHED", "ZFWVN_PO_CONF",
-    "ZFWVN_PP_WT_PSA3", "ZFWVN_PP_WT_PSA4",
+    "ZFWVN_PP_WT_PSA3", "ZFWVN_PP_WT_PSA4", "ZTB_PPDS_HISTORY",
 })
 
-# Provenance sets retain which candidates came from the supplied reference and
-# which are S/4 compatibility predecessors. These are now also enabled for
-# bounded business-row SELECTs per the user's explicit allowlist instruction;
-# live existence and columns still require query-scoped verification.
+# Provenance sets retain which candidates came from supplied references and
+# which are S/4 compatibility predecessors. A candidate is business-queryable
+# only when it is also present in SAP_OBJECTS (or SAP_NAMESPACED_OBJECTS below).
+# Metadata visibility and reference provenance never grant row-query access.
 SAP_REFERENCE_OBJECTS = frozenset({
     "AFRU", "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
     "QPCT", "QPAC", "QPAM", "TQ07", "QAMB", "T000", "T460A", "T460T",
@@ -44,7 +46,7 @@ SAP_COMPATIBILITY_OBJECTS = frozenset({"MKPF", "MSEG"})
 SAP_METADATA_ONLY_OBJECTS = frozenset({"KNA1"})
 # Metadata helpers have a separate, stricter allowlist; dictionary/catalog
 # sources remain metadata-only and require table/object-name binds.
-SAP_NAMESPACED_OBJECTS = frozenset({"/SCWM/AQUA", "/SCWM/TMAPSTLOC", "/SAPAPO/MATKEY", "/SAPAPO/MATMAP"})
+SAP_NAMESPACED_OBJECTS = frozenset({"/SCWM/AQUA", "/SCWM/TMAPSTLOC", "/SAPAPO/MATKEY", "/SAPAPO/MATMAP", "/SAPAPO/AHT_TRCO"})
 SAP_METADATA_OBJECTS = SAP_OBJECTS | SAP_REFERENCE_OBJECTS | SAP_COMPATIBILITY_OBJECTS | SAP_METADATA_ONLY_OBJECTS | SAP_NAMESPACED_OBJECTS
 
 # Short-lived, process-local metadata cache. Metadata is technical and changes
@@ -84,8 +86,10 @@ LOCAL_EVIDENCE_OBJECTS = frozenset({
 })
 
 def _query_identifier(value: str) -> str:
-    """Validate a syntactically valid SAP object name for any query path."""
+    """Validate an object against the explicit SAP business-row allowlist."""
     name = value.strip().upper().replace('"', "")
+    if not name:
+        raise ValueError("SAP object identifier is required")
     if name in SAP_NAMESPACED_OBJECTS:
         return name
     if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", name):
@@ -93,12 +97,14 @@ def _query_identifier(value: str) -> str:
     if name in {"SYS", "SYSTEM"} or name.startswith(("SYS_", "SYSTEM_")):
         raise ValueError("Oracle SYS/SYSTEM objects are excluded from SAP business queries")
     if "IFS" in name:
-        raise ValueError("IFS-named SAP objects are excluded by Admin Rule 99-ifs-exclusion")
+        raise ValueError("Excluded legacy-named SAP objects are not queryable")
+    if name not in SAP_OBJECTS:
+        raise ValueError(f"SAP object '{name}' is not in the approved business-query allowlist")
     return name
 
 
 def _identifier(value: str) -> str:
-    """Validate any permitted SAPSR3 business object, not only curated entries."""
+    """Validate a SAPSR3 business object against the explicit allowlist."""
     return _query_identifier(value)
 
 def _sap_material_key(value: str) -> str:
@@ -291,7 +297,7 @@ def query_sap_link(
     )
     if not source_refs:
         raise ValueError("SAP query must reference an approved remote object through @S4")
-    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_COL_COMMENTS", "ALL_OBJECTS"}
+    metadata_sources = {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_COL_COMMENTS", "ALL_OBJECTS"}
     sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
     for source_ref, link_name in source_refs:
         source_ref = source_ref.replace('"', "")

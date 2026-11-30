@@ -27,7 +27,7 @@ SupplierNo (LIFNR), SupplierName (NAME1), POType (BSART), PurchaseNo (EBELN), It
 - CONFIRMQUANTITY is projected as MENGE-DABMG; do not reinterpret as received quantity without validating custom source semantics.
 - Do not infer PO-to-production-order allocation from material number alone.
 
-## SAP MCP implementation
+## Unified MES MCP SAP tool implementation
 - ZFWVN_PO_SCHED and ZFWVN_PO_CONF are in the explicit metadata allowlist.
 - sap_object_columns(object_name, timeout_ms=1800000) supports a longer bounded metadata timeout.
 - sap_custom_po_source_metadata(timeout_ms=1800000) reads ALL_TAB_COLUMNS@S4 joined to ALL_COL_COMMENTS@S4 for both sources; accepted timeout range is 1,000–1,800,000 ms.

@@ -1,0 +1,11 @@
+[Unit]
+Description=Hourly read-only MES Anything data-change mining
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+AccuracySec=2min
+Unit=mes-anything-data-change-mining.service
+
+[Install]
+WantedBy=timers.target

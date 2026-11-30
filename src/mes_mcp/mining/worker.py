@@ -77,6 +77,7 @@ class MinerWorker:
         cursor_directions: Sequence[str] | None = None,
         index_scope_id: str | None = None,
         snapshot_id: str | None = None,
+        progress_context: Mapping[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Run one verified bounded scope and atomically persist each page/checkpoint.
 
@@ -115,7 +116,19 @@ class MinerWorker:
                 "snapshot_id": snapshot_id,
             }
 
+        scope_started_at = time.monotonic()
+        last_page_committed_at = scope_started_at
+        context = {str(key): value for key, value in (progress_context or {}).items() if value is not None}
+        logger.info(
+            "Mining scope started: object=%s scan=%d snapshot=%s scope=%s context=%s page_size=%d "
+            "cursor_columns=%s resume_pages=%d resume_rows=%d resume_cursor=%s",
+            name, scan_id, snapshot_id or "<none>", scope_id[:16], context, page_size,
+            list(columns), saved.pages_completed if saved else 0,
+            saved.rows_seen if saved else 0, saved.after_values if saved else None,
+        )
+
         def commit_page(rows: Sequence[Mapping[str, Any]], checkpoint: KeysetCheckpoint) -> None:
+            nonlocal last_page_committed_at
             # Index first: if indexing fails, do not advance the durable checkpoint.
             # ES IDs are deterministic for (object, scan_id, source identity), so a
             # retry after an indexing-success/store-failure is idempotent.
@@ -138,6 +151,17 @@ class MinerWorker:
                         f"Elasticsearch acknowledged {indexed} of {len(rows)} rows; checkpoint not advanced"
                     )
             store.commit_page(rows, checkpoint)
+            committed_at = time.monotonic()
+            logger.info(
+                "Mining page checkpointed: object=%s scan=%d snapshot=%s scope=%s context=%s "
+                "page=%d page_rows=%d total_rows=%d complete=%s cursor=%s "
+                "retry_count=0 page_elapsed=%.2fs scope_elapsed=%.2fs",
+                name, scan_id, snapshot_id or "<none>", scope_id[:16], context,
+                checkpoint.pages_completed, len(rows), checkpoint.rows_seen,
+                checkpoint.scope_complete, checkpoint.after_values,
+                committed_at - last_page_committed_at, committed_at - scope_started_at,
+            )
+            last_page_committed_at = committed_at
 
         result = run_keyset_research(
             page_fetcher,

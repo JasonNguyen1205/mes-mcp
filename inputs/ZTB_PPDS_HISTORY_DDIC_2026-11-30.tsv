@@ -1,0 +1,124 @@
+Field Name	Table position	Key field	Required Field	Data Element	Domain name	Check table	Admin. field	ABAP type	Internal Length	Reference table	Ref. field	NOT NULL forced	No. of Characters	Data Type	Short Description	Heading	Short Field Label	Medium Field Label	Long field label
+MANDT	1	X		MANDT	MANDT		0	C	6			X	3	CLNT	Client	Cl.	Client	Client	Client
+CREATE_DATE	2	X		DATS	DATS		0	D	16			X	8	DATS	Field of type DATS	Date in Format YYYYMMDD	Date	Date	Date in Format YYYYMMSS in 8 Characters
+CREATE_TIME	3	X		TIMS	TIME		0	T	12			X	6	TIMS	Field of type TIMS				
+ITEM	4	X		INT4	INT4		0	X	4			X	10	INT4	4 Byte Signed Integer	INT4	INT4	INT4	INT4
+ACTID	5			/SAPAPO/OM_ACTID	SYSUUID_22		0	C	44				22	CHAR	Activity Key (UID)	Activity Key (UID)	Acty key	Activity Key (UID)	Activity Key (UID)
+PEGID	6			/SAPAPO/OM_PEGID	SYSUUID_22		0	C	44				22	CHAR	Pegging Area ID	Pegging Area	Peg. Area	Pegging Area	Pegging Area
+SUBLOC	7			/SAPAPO/OM_SUBLOC	/SAPAPO/OM_SUBLOC		0	C	8				4	CHAR	Sublocation	Sublocation	Subloc.	Sublocation	Sublocation
+VERSION	8			/SAPAPO/OM_VERSION	/SAPAPO/OM_VERS		0	C	20				10	CHAR	Version	Ver	Version	Version	Version
+CATEGORY	9			/SAPAPO/OM_ATPCAT	/SAPAPO/OM_ATPCAT		0	C	4				2	CHAR	Category of Stock/Receipt/Requirement/Forecast	Cat	Category	Category	Category
+CATEGORY_TYPE	10			/SAPAPO/OM_ATPCATTYP	/SAPAPO/OM_ATPCATTYP		0	N	2				1	NUMC	Category Type	Tpe	Cat. Type	Category type	Category type
+CHARID	11			/SAPAPO/OM_ATPCHARID	SYSUUID_22		0	C	44				22	CHAR	ATP: GUID for encoding characteristics combinations	Characteristic GUID	Char. GUID	Character.GUID	Characteristic GUID
+POSITION_NO	12			/SAPAPO/OM_POSITION_NO	/SAPAPO/OM_POSITION_NO		0	C	12				6	CHAR	Item Number for Identification of an Input/Output Node	Item Number	Item Numbr	Item Number	Item Number
+LINE_NO	13			/SAPAPO/OM_LINE_NO	/SAPAPO/OM_LINE_NO		0	C	20				10	CHAR	Schedule Line Number for Identification of an I/O Node	Schedule Line No.	Schd.Ln.No	Sched. Line No.	Schedule Line Number
+IS_INPUT_NODE	14			/SAPAPO/OM_IS_INPUT_NODE	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Indicator for Input Nodes	Input	Input	Input Nodes	Input Nodes
+PARENT_POS	15			/SAPAPO/OM_POSITION_NO	/SAPAPO/OM_POSITION_NO		0	C	12				6	CHAR	Item Number for Identification of an Input/Output Node	Item Number	Item Numbr	Item Number	Item Number
+QUANTITY	16			/SAPAPO/OM_GESAMT_MENGE	/SAPAPO/OM_MENGV15		0	P	8	/SAPAPO/OM_UNIT	MEINS		15	QUAN	Total Quantity	Total Quantity	Total Qty	Total Quantity	Total Quantity
+REAL_QUANTITY	17			/SAPAPO/OM_REAL_MENGE	/SAPAPO/OM_MENGV15		0	P	8	/SAPAPO/OM_UNIT	MEINS		15	QUAN	Receipt or Requirements Quantity	Receipt/Req. Quantity	Rec/ReqQty	Rec./Reqmts Qty	Receipt/Req. Quantity
+ORIGINAL_QUANTITY	18			/SAPAPO/OM_ORIGINAL_MENGE	/SAPAPO/OM_MENGV15		0	P	8	/SAPAPO/OM_UNIT	MEINS		15	QUAN	Original Quantity	Original Quantity	Origin.Qty	Origin.Qty	Original Quantity
+CONF_QUANTITY	19			/SAPAPO/OM_CONF_MENGE	/SAPAPO/OM_MENGV15		0	P	8	/SAPAPO/OM_UNIT	MEINS		15	QUAN	Confirmed Quantity (ATP)	Confirmed Quantity	Conf. Qty.	Confirmed Qty	Confirmed Quantity (ATP)
+IS_MASTER	20			/SAPAPO/OM_IS_MASTER	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Main Input/Output Nodes	Main I/O	Main I/O	Main I/O nodes	Main I/O Nodes
+IGNORE_PEGGING	21			/SAPAPO/OM_IGNORE_PEGGING	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Ignore/do not ignore input/output nodes for pegging	Ignore Peg	Ignore Peg	Ignore Pegging	Ignore Pegging
+PENALTY_GROUP	22			/SAPAPO/OM_PENALTY_GROUP	/SAPAPO/OM_PENALTY_GROUP		0	X	4				10	INT4	Penalty Group	Penalty Group	Penalty	Penalty Group	Penalty Group
+EXT_FIXED	23			/SAPAPO/OM_EXT_FIXED	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	External Fixing Indicator (Not liveCache-Relevant)	External Fixing Indicator	Ext. Fixed	External Fixed	External Fixing Indicator
+BOMID	24			/SAPAPO/OM_BOMID	/SAPAPO/OM_BOMID		0	C	44				22	CHAR	Internal Number (UID) of Bill of Material Component in APO	Material	Material	Material	Material
+BOMID_TYPE	25			/SAPAPO/OM_BOMID_TYPE	/SAPAPO/OM_BOMID_TYPE		0	X	1				3	INT1	BOM Category				
+INC_FLAG	26			/SAPAPO/OM_INC_FLAG	/SAPAPO/OM_INC_FLAG		0	X	1				3	INT1	Interchangeability Indicator	Interchangeability Indicator	INC_FLAG	INC_FLAG	Interchangeability Indicator
+ADVCODE	27			/SAPAPO/OM_ADVCODE	/SAPAPO/OM_ADVCODE		0	C	4				2	CHAR	Note Code	Note Code	Nt.	Note	Note Code
+PRIO_REQ	28			/SAPAPO/OM_PRIO_REQ	/SAPAPO/OM_PRIO_REQ		0	X	1				3	INT1	Requirement Priority	Req. Priority	Prio	ReqPrio	Req. Priority
+CUOBJ	29			/SAPAPO/OM_CUOBJ	/SAPAPO/OM_CUOBJ		0	N	36				18	NUMC	Configuration (Internal Object Number)				
+CONTI_SCHEDULING	30			/SAPAPO/OM_CONTI_IO_SCHEDULING	/SAPAPO/OM_CONTI_IO_SCHEDULING		0	X	1				3	INT1	Scheduling Category for Continuous I/O Nodes	IO sched.	IO sched.	IO sched.	IO sched.
+OFFSET_VALUE	31			/SAPAPO/OM_IO_OFFSET	/SAPAPO/OM_IO_OFFSET		0	X	4				10	INT4	Offset Time or Percent of an I/O Node	I/O offset	I/O offset	I/O offset	I/O offset
+UNPLAN_OFFSET_VALUE	32			/SAPAPO/OM_IO_OFFSET	/SAPAPO/OM_IO_OFFSET		0	X	4				10	INT4	Offset Time or Percent of an I/O Node	I/O offset	I/O offset	I/O offset	I/O offset
+HAS_UNPLAN_OFFSET	33			/SAPAPO/OM_HAS_UNPLAN_OFFSET	/SAPAPO/OM_IBOOL		0	X	1				3	INT1	Does I/O node have planning-related offset?	Does I/O node have planning-related offset?	uOffset	UnplOffset	Plan-related offset?
+OFFSET_RELATION	34			/SAPAPO/OM_IO_OFFSET_RELATION	/SAPAPO/OM_IO_OFFSET_RELATION		0	X	1				3	INT1	Relationship type for offset between I/O node and activity	Rel. offset	Rel. off.	Rel. offset	Relationship type offset
+OFFSET_IN_PERCENT	35			/SAPAPO/OM_IO_OFFSET_IN_PERCEN	/SAPAPO/OM_IO_OFFSET_IN_PERCEN		0	C	2				1	CHAR	Offset of I/O Node Absolute / Percentage	Perc. offset	Perc.offs.	Perc. Offset	Percentage offset
+SCHEDULE_OFFSET	36			/SAPAPO/OM_SCHEDULE_OFFSET	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Calculate Gross Dur. of Offset with the Help of Time Stream	Calculate gross duration of offset with time stream	Sched.off.	Schedule offset	Schedule offset with time stream
+HAS_CHARACTS	37			/SAPAPO/OM_HAS_CHARACTS	/SAPAPO/OM_HAS_CHARACTS		0	X	1				3	INT1	Indicator for Existence of Characteristics	Indicator for Existence of Characteristics	Chars	Char. indicator	Char. indicator
+SHLF_MIN	38			/SAPAPO/OM_SL_MIN	/SAPAPO/OM_TIME_DIFF		0	X	4				10	INT4	Minimum Shelf Life Required	Minimum Shelf Life Required	Min Shlf	Min.Shelflife	Minimum Shelf Life
+SHLF_MAX	39			/SAPAPO/OM_SL_MAX	/SAPAPO/OM_TIME_DIFF		0	X	4				10	INT4	Maximum Shelf Life Required	Maximum Shelf Life Required	Max Shlf	Max Shelflife	Maximum Shelf Life
+USE_SHLF	40			/SAPAPO/OM_IBOOL	/SAPAPO/OM_IBOOL		0	X	1				3	INT1	Integer Boolean for liveCache COM Routines	Boolean Value	Boolean	Boolean Value	Boolean Value
+ATP_MERGE_FLAG	41			/SAPAPO/OM_BOOL	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Boolean Value for liveCache COM Routines	Boolean Value for liveCache COM Routines	Boolean	Boolean Value	Boolean Val. for liveCache
+IONODE_TYPE	42			/SAPAPO/OM_IONODE_TYPE	/SAPAPO/OM_IONODE_TYPE		0	X	1				3	INT1	I/O Node Type	I/O Node Type	I/O Type	I/O Node Type	I/O Node Type
+ORDERID	43			/SAPAPO/OM_ORDERUID	/SAPAPO/OM_ORDID		0	C	44				22	CHAR	Internal Number (UID) for an Order in APO		Order	Internal Order	Internal Order
+IO_TIME	44			/SAPAPO/OM_IO_TIME	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	Time of an I/O node	I/O time	I/O time	I/O time	I/O time
+IO_END_TIME	45			/SAPAPO/OM_IO_TIME	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	Time of an I/O node	I/O time	I/O time	I/O time	I/O time
+NETCHG_FLAG	46			/SAPAPO/OM_NETCHG_FLAG	/SAPAPO/OM_BOOL		0	C	2				1	CHAR	Indicator: CTM Netchange (only Applicable for Returns)	CTM NetChange flag	NetChg flg	CTM NetChange flag	CTM NetChange flag
+CHANGE_FLAG	47			/SAPAPO/OM_CHANGE_FLAG	/SAPAPO/OM_CHANGE_FLAG		0	C	2				1	CHAR	Change indicator (return value)				
+HAS_DESC_CHARACTS	48			/SAPAPO/OM_HAS_DESC_CHARACTS	/SAPAPO/OM_HAS_DESC_CHARACTS		0	X	1				3	INT1	Indicator for the Availability of Descriptive Charac.	Ind. for Descriptive Charac.	DescCharac	Descriptive Charac.	Ind. for Descriptive Charac.
+ATPCMPSTAT	49			/SAPAPO/OM_ATPCMPSTAT	/SAPAPO/OM_ATPCMPSTAT		0	X	1				3	INT1	ATP: Status of a Component				
+RESERVED_INT4_1	50			INT4	INT4		0	X	4				10	INT4	4 Byte Signed Integer	INT4	INT4	INT4	INT4
+RESERVED_INT4_2	51			INT4	INT4		0	X	4				10	INT4	4 Byte Signed Integer	INT4	INT4	INT4	INT4
+RESERVED_BOOL_1	52			/SAPAPO/OM_IBOOL	/SAPAPO/OM_IBOOL		0	X	1				3	INT1	Integer Boolean for liveCache COM Routines	Boolean Value	Boolean	Boolean Value	Boolean Value
+RESERVED_BOOL_2	53			/SAPAPO/OM_IBOOL	/SAPAPO/OM_IBOOL		0	X	1				3	INT1	Integer Boolean for liveCache COM Routines	Boolean Value	Boolean	Boolean Value	Boolean Value
+AFS_CAT	54			/SAPAPO/OM_AFS_CAT	/SAPAPO/OM_AFS_CAT		0	X	4				10	INT4	AFS Category	AFS Cat	AFS	AFS Cat	AFS Category
+SLACKTIME	55			/SAPAPO/OM_SLACKTIME	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	Slack Time of I/O Node	Slack Time	Slack Time	I/O Slack Time	Slack Time: I/O Node
+DEVQUANTITY	56			/SAPAPO/OM_MENGE	/SAPAPO/OM_MENGV15		0	P	8	/SAPAPO/OM_UNIT	MEINS		15	QUAN	Quantity Received or Quantity Required	Rec./Reqmts Qty	Rec/ReqQty	Rec./Reqmts Qty	Rec./Reqmts Qty
+EXPL_DATE	57			/SAPAPO/OM_EXPLOSION_DATE	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	Time of BOM Explosion		BOM ExpTim	BOM Expl. Time	BOM Explosion Time
+TECHS	58			/SAPAPO/OM_TECHS	/SAPAPO/OM_TECHS		0	C	24				12	CHAR	Validity Object	Valid. Obj.	Valid. Obj	Valid. Obj.	Validity Object
+TYPE	59			/SAPAPO/OM_ORDER_TYPE	/SAPAPO/OM_ORDER_TYPE		0	X	1				1	RAW	Type of Order Object in liveCache	Type of Order Object in liveCache	Order Type	Order Type (in LC)	Order Type (in LC)
+PRIORITY	60			/SAPAPO/OM_PRIORITY	/SAPAPO/OM_PRIO		0	X	1				3	INT1	Priority of schedule line	Priority	Priority	Priority	Priority
+STATUS	61			/SAPAPO/OM_ORDER_STATUS	/SAPAPO/OM_ORDER_STATUS		0	X	1				3	INT1	Order Status	Order Status	Status	Order Status	Order Status
+MAIN_RESOURCE	62			/SAPAPO/OM_RESID	SYSUUID_22		0	C	44				22	CHAR	Internal APO Number (UID) for Resource	Internal APO Number (UID) for Resource	Resource	Resource ID	UID for Resource
+MATNR	63			MATNR	MATNR		0	C	80				40	CHAR	Material Number	Material	Material	Material	Material
+MAKTX	64			MAKTX	TEXT40		0	C	80				40	CHAR	Material Description	Material Description	Descr.	Description	Material Description
+WERKS	65			/SAPAPO/LOCNO	/SAPAPO/LOCNO		0	C	40				20	CHAR	Location	Location	Location	Location	Location
+ORDID	66			/SAPAPO/OM_ORDERUID	/SAPAPO/OM_ORDID		0	C	44				22	CHAR	Internal Number (UID) for an Order in APO		Order	Internal Order	Internal Order
+SIMID	67			/SAPAPO/OM_VRSIOID	/SAPAPO/OM_VRSIOID		0	C	44				22	CHAR	Name of Planning Version	Plan Version	Plng Versn	Plan Version	Plan Version
+ORDTYPE	68			/SAPAPO/OM_ORDER_TYPE	/SAPAPO/OM_ORDER_TYPE		0	X	1				1	RAW	Type of Order Object in liveCache	Type of Order Object in liveCache	Order Type	Order Type (in LC)	Order Type (in LC)
+ORDNO	69			/SAPAPO/OM_ORDNO	/SAPAPO/OM_ORDNO		0	C	24				12	CHAR	Order Number		Order	Order Number	Order Number
+APPLI	70			/SAPAPO/OM_APO_APPLI	/SAPAPO/OM_APO_APPLI		0	X	1				3	INT1	Application in APO		APO Appl.	APO Application	Application in APO
+UPDIN	71			/SAPAPO/OM_METHOD	/SAPAPO/OM_METHOD		0	C	2				1	CHAR	Method (controls deleting, changing and creating of objects)	Method	Method	Method	Method
+TRPID	72			/SAPAPO/OM_TR_TRPID	/SAPAPO/OM_TR_TRPID		0	C	44				22	CHAR	Internal Number of Source of Supply	ID	ID	ID	ID
+TRPID_TYPE	73			/SAPAPO/OM_TR_TRPRODTYPE	/SAPAPO/OM_TR_TRPRODTYPE		0	N	6				3	NUMC	Source of Supply Category	Supply Srce Cat.	S.Src.Cat.	Supply Srce Cat	Source of Supp. Cat.
+PRODUCABLE	74			/SAPAPO/OM_UMSKZ	XFELD		0	C	2				1	CHAR	Convertible Order	Convertible Order	Convertble	Convertible	Convertible Order
+OUTPUT_FIXED	75			/SAPAPO/OM_OUTPUT_FIRMED	SAP_BOOL		0	C	2				1	CHAR	Order Status Output Firmed (Receipt Quantities Firmed)		OutputFirm	Output Firmed	Output Firmed
+INPUT_FIXED	76			/SAPAPO/OM_INPUT_FIRMED	SAP_BOOL		0	C	2				1	CHAR	Order Status Input Firmed (Bill of Materials Firmed)		Input Firm	Input Firmed	Input Firmed
+PART_DELIVERED	77			/SAPAPO/OM_PART_DELIVERED	SAP_BOOL		0	C	2				1	CHAR	Partially Delivered		Part.Del.	Part Delivered	Partially Delivered
+FINAL_DELIVERY	78			/SAPAPO/OM_FINAL_DELIVERY	SAP_BOOL		0	C	2				1	CHAR	Final Delivery		Final Del.	Final Delivery	Final Delivery
+UNPLANNED	79			/SAPAPO/OM_UNPLANNED	XFELD		0	C	2				1	CHAR	Status 'Deallocated'	Deallocated	Dealloc.	Deallocated	Deallocated
+RELEASED	80			/SAPAPO/OM_RELEASED	SAP_BOOL		0	C	2				1	CHAR	Status 'Released'	Released	Released	Released	Released
+DATE_FIXED	81			/SAPAPO/OM_FIXED	SAP_BOOL		0	C	2				1	CHAR	Object has the status 'Fixed'	Fixed	Fixed	Fixed	Fixed
+STARTED	82			/SAPAPO/OM_STARTED	SAP_BOOL		0	C	2				1	CHAR	Status 'Started'	Started	Started	Started	Started
+IS_ISSUED	83			/SAPAPO/OM_IS_ISSUED	/SAPAPO/OM_IS_ISSUED		0	X	1				3	INT1	Order components already issued?	Order components issued?	Issued	Issued	Components issued?
+PART_CONFIRMED	84			/SAPAPO/OM_PART_CONFIRMED	SAP_BOOL		0	C	2				1	CHAR	Status 'Partial Confirmation'	Partially Confirmed	Part.Conf.	Partially Confirmed	Partially Confirmed
+FINAL_CONFIRMED	85			/SAPAPO/OM_FINAL_CONFIRMED	SAP_BOOL		0	C	2				1	CHAR	Status 'Final Confirmation'	Final Confirmation	Final Con.	Final Confirmation	Final Confirmation
+TTYPE	86			/SAPAPO/OM_SNPTTYPE	/SAPAPO/OM_TR_TRATY		0	C	20				10	CHAR	Means of Transport	Mns of Trans.	Mns/Trans.	Means of Trans.	Means of Transport
+TPRIO	87			/SAPAPO/OM_SNPTPRIO	/SAPAPO/OM_SNPTPRIO		0	X	4				10	INT4	Transfer Priority	TrPrio	TransPrior	Transp. Prio.	Transfer Priority
+TROID	88			/SAPAPO/TROID_OM	/SAPAPO/OM_TROID		0	C	44				22	CHAR	Transport Order ID	Transport Order ID	TransID	Transport Order ID	Transport Order ID
+STRAT	89			/SAPAPO/OM_STRA1	/SAPAPO/OM_STRAT		0	C	4				2	CHAR	Rqmts Strategy		Strategy	Rqmts Strategy	Rqmts Strategy
+LOCID	90			/SAPAPO/OM_LOCID	/SAPAPO/OM_LOCID		0	C	44				22	CHAR	Internal Location Number (Customer, Vendor, or Plant)	Location ID	LocID	Location ID	Location ID
+OLTPTRANSFER	91			/SAPAPO/OM_OLTPTRANSFER	/SAPAPO/OM_OLTPTRANSFER		0	X	1				3	INT1	Mode for Transferring Orders to OLTP System	OLTP Systm Trns.Mode	Trnsf.Mode	OLTP Systm Trns.Mode	Transfer Mode to OLTP System
+CNVIN	92			/SAPAPO/OM_CNVIN	/SAPAPO/OM_CNVIN		0	C	2				1	CHAR	Conversion Indicator for Orders	Conversion Ind.	Conv. Ind.	Conversion Ind.	Conversion Ind.
+QTY_EFFECT_INVLD	93			/SAPAPO/OM_QTY_EFF_INVALID	/SAPAPO/OM_QTY_EFF_INVALID		0	X	1				3	INT1	Quantity Validity of Source of Supply Used				
+IPPE_PPM_CHANGED	94			/SAPAPO/OM_IPPE_PPM_CHANGED	/SAPAPO/OM_IPPE_PPM_CHANGED		0	X	1				3	INT1	PPM/IPPE Status Indicator Obsolete	PPM/IPPE Status Indicator	Old PPM	Old PPM/IPPE Status	PPM/IPPE Status Indicator
+CTM_STATUS	95			/SAPAPO/OM_CTM_STATUS	/SAPAPO/OM_CTM_STATUS		0	X	1				3	INT1	Status of an Order Regarding CTM	Status for CTM	CTM Status	CTM Status	Status for CTM
+ATP_ORDER_STATUS	96			/SAPAPO/OM_ATPORDSTAT	/SAPAPO/OM_ATPORDSTAT		0	X	1				3	INT1	ATP: Status of an Order				
+TCCTMS	97			/SAPAPO/OM_TCCTMS	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	ATP: Total Confirmation Date (Time Stamp)				
+MES_STATUS	98			/SAPAPO/OM_MES_STATUS	/SAPAPO/OM_MES_STATUS		0	X	1				3	INT1	Status Indicator for Flexible Manufacturing	MES_STATUS	MES_STATUS	MES_STATUS	MES_STATUS
+NOTEEXISTS	99			/SAPAPO/OM_NOTEEXISTS	/SAPAPO/OM_NOTEEXISTS		0	X	1				3	INT1	Does a Document Exist for this Order?	Does a Document Exist for this Order?	Document	Document	Document Exists
+ORDERTYPE_STATUS	100			/SAPAPO/OM_ORDERTYPE_STATUS	/SAPAPO/OM_ORDERTYPE_STATUS		0	X	1				3	INT1	Order-Type-Dependent Status Indicator	Order-Type-Dependent Status Indicator	Status	Status	Status Indicator
+ATPCAT	101			/SAPAPO/ATPCAT	/SAPAPO/OM_ATPCAT		0	C	4				2	CHAR	Category of Stock, Receipt, Requirement, or Forecast	Cat	Category	Category	Category
+ATPCATTYP	102			/SAPAPO/ATPCATTYP	/SAPAPO/OM_ATPCATTYP		0	N	2				1	NUMC	Category Type	Typ	Cat. Type	Category Type	Category Type
+ATPCATSEQ	103			/SAPAPO/OM_ATPCATSEQ	NUMC2		0	N	4				2	NUMC	Sort String for Category	Sort	Sort	Sort String	Sort String for Category
+DELKZ	104			/SAPAPO/DELKZ	/SAPAPO/DELKZ		0	C	4				2	CHAR	MRP element indicator	ME	MRP elem.	MRP element	MRP element
+RELSL	105			/SAPAPO/OM_RELSL	XFELD		0	C	2				1	CHAR	Category only Relevant on Sublocation Level	Rel.SL	Relevnt SL	Relevnt Subloc.	Relevant Sublocation
+RBERL	106			/SAPAPO/ATP_RBERL	XFELD		0	C	2				1	CHAR	Backorder processing allowed	BP alw	BP allowed	BkOrder procg	Bkorder procg allowd
+R3OBJ	107			/SAPAPO/R3OBJ	/SAPAPO/OM_R3OBJ		0	C	2				1	CHAR	OLTP Object Type		R/3 Object	R/3 Object	R/3 Object
+NOATP	108			/SAPAPO/NOATP	/SAPAPO/XFELD		0	C	2				1	CHAR	No ATP Check for this Category	No ATP Check Allowed for this Category	No ATPChck	No ATP Chck Allwd	No ATP Check for this Category
+USE_RCP_QTY	109			/SAPAPO/USE_RCP_QTY	/SAPAPO/XFELD		0	C	2				1	CHAR	ATP Check Considers Confirmed Quantity	ATP Check Considers Confirmed Quantity	Conf. Qty	Use Conf. Qty	ATP Check Uses Conf.Qty
+REF_ATPCAT	110			/SAPAPO/ATPCAT_REF	/SAPAPO/OM_ATPCAT		0	C	4				2	CHAR	Reference Category of Stock/Receipt/Requirement/Forecast	Reference Category	Ref.Cat	Reference Category	Reference Category
+USE_OFFSET	111			/SAPAPO/SHLF_OFFSET	BOOLE		0	C	2				1	CHAR	Offset of receipt element allowed	shfl_offset	offset	shfl_offset	shfl_offset
+TEXT10	112			/SAPAPO/CATTEXT10	/SAPAPO/CATTEXT10		0	C	20				10	CHAR	Category	Category	Category	Category	Category
+TEXT40	113			/SAPAPO/CATTEXT40	/SAPAPO/CATTEXT40		0	C	80				40	CHAR	Category Description	Cat. Desc.	Cat. Desc.	Cat. Desc.	Category Description
+LOCNO_SOURCE	114			/SAPAPO/LOCNO	/SAPAPO/LOCNO		0	C	40				20	CHAR	Location	Location	Location	Location	Location
+LOCNO_SDES	115			/SAPAPO/LOC_DESCR40	/SAPAPO/LOC_CHAR40K		0	C	80				40	CHAR	Location Description	Location Description	Loc. Desc.	Loc. Description	Location Description
+MIMETYPE	121			DD_FTI_MIME_TYPE	DD_FTI_MIME_TYPE		0	C	254				127	CHAR	DD: Mime Type for Full-Text Index		MIME Type		
+AENDERER	124			QINFAEND	QAENDERER		0	C	24				12	CHAR	Name of User who Most Recently Changed the Q-Info Record	Changed by	Changed by	Changed By	Changed By
+AENDERDAT	125			QINFAENDDT	QFREIDAT		0	D	16				8	DATS	Change Date of Q-Info Record	Changed	Changed	Changed On	Changed On
+DAT_RUECK	126			QRSDAT	QFREIDAT		0	D	16				8	DATS	Date when the Ordered Quantity Was Reset	Reset On	Reset On	Reset On	Reset On
+FIRST_REQ_DATE	130			/SAPAPO/OM_IO_TIME	/SAPAPO/OM_TZNTSTMPS		0	P	8				15	DEC	Time of an I/O node	I/O time	I/O time	I/O time	I/O time
+PEG_ORDNO	131			/SAPAPO/OM_ORDNO	/SAPAPO/OM_ORDNO		0	C	24				12	CHAR	Order Number		Order	Order Number	Order Number
+PEG_TEXT10	132			/SAPAPO/CATTEXT10	/SAPAPO/CATTEXT10		0	C	20				10	CHAR	Category	Category	Category	Category	Category
+SSEXT	135			/SAPAPO/SSEXT	TEXT40		0	C	80				40	CHAR	Number of Account Assignment Object	Account Assignment Object	AcAssgtObj	Acct.Assgt Obj.	Acct Assignmt Object

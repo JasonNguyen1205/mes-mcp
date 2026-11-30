@@ -21,9 +21,11 @@ if TYPE_CHECKING:
 # Provenance tuple shared with service.py -- order_report branch.
 # DO NOT modify; must remain identical to the literal in service.py.
 _ORDER_REPORT_PROVENANCE: tuple[str, ...] = (
-    "TRACE.V_PPRODUCTION_PLAN",
+    "TRACE.MV_PP_ORDER",
     "TRACE.SHOP_ORDER_HISTORY",
-    "TRACE.V_PRODUCTION_PLAN",
+    "TRACE.SAP_OPERATION_LIST",
+    "TRACE.ROUTING",
+    "TRACE.ROUTING_STATION",
     "TRACE.LINK_ORDER_PCB",
     "TRACE.DATA_*",
     "TRACE.FINISHED_GOOD_PS",

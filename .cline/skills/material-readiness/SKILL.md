@@ -4,6 +4,15 @@ description: Multi-case evidence mining for MES/SAP material readiness using the
 version: 1
 ---
 
+## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
+
+- User instruction re-enables live SAP S/4HANA and `@S4` queries across MES Anything through authenticated Local Cline MCP fixed-purpose tools. Use `sap_material_readiness_evidence` for one exact AUFNR (optional exact plant, max 200 RESB rows), `mes_intelligence_report` with `live_s4_enabled=true` only for exact-order `production_order`/`technical_process`, and `oracle_mes_read_only_query` for additional verified, allowlisted SELECT/WITH queries.
+- Keep production read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports. No DML/DDL, writes, MV refreshes, service/configuration/secret changes, restart or deployment without separate authorization.
+- `sap_query_mined_data` remains for indexed snapshots; distinguish indexed evidence from live observations. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
+
+
+
+
 # Material Readiness — Multi-Case Evidence Mining
 
 ## Skill routing
@@ -13,7 +22,7 @@ version: 1
 - The operator hold below remains in force for knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them.
 
 ## Operator hold and current source policy (2026-10-17)
-- Do not start, resume, dispatch or auto-retry Material Readiness knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them. This skill describes policy for authorized future work; it does not authorize starting a cycle.
+- The separate pause on starting/resuming Material Readiness knowledge-discovery/worker-mining cycles remains in force unless the user explicitly re-enables those cycles. The 2026-11-25 SAP/S4 authorization permits read-only SAP queries within an already active or separately authorized task; it does not itself start/resume a scheduled miner or worker cycle.
 - Current readiness evidence excludes material-issue projections, transfer/issue history, MES staging/fulfillment views, MI sources, all IFS-named objects and TRACE.COMPONENT_USED. Historical sections below are audit context, not current source instructions.
 - SAP demand/procurement evidence and MES execution/destination evidence are separate contracts. Do not use staging/transfer/MI/issue evidence to upgrade pre-release readiness.
 - Reference `rag/sap/SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md` for the new user-provided SD–PP–MM/BOM/stock material. All table, field, movement and join claims there remain reference-only until verified through the unified MES MCP workflow.
@@ -63,7 +72,7 @@ Evaluate SAP pre-release readiness at order-component + plant + need-date grain;
 Never infer READY from a PO, confirmation, delivery, issue, GR, transfer, staging progress, a single zero-stock bucket or projection flag. Never map transfer `STATUS` directly to READY.
 
 ## Query and evidence safety
-- All live MES→SAP queries must use unified MES MCP `oracle_mes_read_only_query`, only `SELECT`/`WITH`, and verified columns. No direct Oracle client, SQL*Plus, SAP client, DB shell or `sap_query` wrapper.
+- All live MES/SAP reads must use authenticated Local Cline MCP fixed-purpose bridges to unified MES MCP. Use `sap_material_readiness_evidence` for exact AUFNR RESB demand/candidate PO evidence; `oracle_mes_read_only_query` only for additional verified SELECT/WITH queries. `sap_order_material_staging_readiness` is separate MES staging and must not upgrade the SAP MR verdict. No direct Oracle client, SQL*Plus, SAP client, raw MES MCP HTTP, DB shell or `sap_query` wrapper.
 - Search relevant RAG before query design. Record filenames and rules.
 - Verify metadata before joins; never infer allocation from material number alone.
 - Do not limit rows before joins when that can hide related rows. Page large data using stable keys and explicit cursor/completion metadata; sort newest-first where relevant.
@@ -94,7 +103,7 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 ## Standing authorization for MR read-only discovery
 - The standing user authorization covers bounded production data reads reasonably required to investigate, validate, and finish Material Readiness (MR), including schema/metadata discovery, receipt and GR-blocked lifecycle reconciliation, current stock, QM inspection/usage-decision evidence, demand, procurement, order allocation, and multi-case pattern validation. Execute qualifying reads under this standing authorization and record their scope and evidence.
 - This authorization covers data reads only. It does not authorize changing data, credentials, configuration, deployments, services, or access controls.
-- Every live query must still use the approved unified MES MCP `oracle_mes_read_only_query` path; use only `SELECT`/`WITH`, verified columns, narrow bound predicates, bounded result sizes, deterministic ordering, and stable pagination/checkpoints for larger populations. Inspect query/tool constraints and source semantics before execution; avoid overlapping/heavy queries.
+- Every live query must still use the approved authenticated Local Cline MCP fixed-tool path. For exact-order RESB evidence use `sap_material_readiness_evidence(order_no, plant?, limit<=200)`; for additional SQL use `oracle_mes_read_only_query` with SELECT/WITH, verified columns, approved object allowlists, narrow bound predicates, bounded result sizes, deterministic ordering and stable pagination/checkpoints. Inspect query/tool constraints and source semantics before execution; avoid overlapping/heavy queries.
 - Search existing project knowledge and prior evidence first. For learning, analyze the broadest practical eligible population rather than overfitting to one case; report coverage, denominator, exclusions, exceptions, freshness, and incomplete pages. A read-only result is not automatically complete or correct.
 - This standing authorization does not cover writes, DDL/DML, materialized-view refreshes, service/configuration changes, secret changes, deployments, or starting/resuming worker-mining cycles. Preserve all existing work and secrets.
 
@@ -221,9 +230,36 @@ This dated checkpoint supersedes the 2026-10-28 note that continuous SAP-to-ES m
 ## SAP catalogue-driven Elasticsearch discovery (2026-10-30)
 
 - Before MR discovery, read `rag/sap/SAP_METADATA_CATALOGUE.md`, `rag/sap/SAP_METADATA_RELATIONSHIP_CATALOGUE.md`, and `rag/sap/MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md`. Pin catalogue version 1.0.0 and retain the workbook-only evidence status until verified.
-- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the MR discovery worker reads ES-indexed business data only through the registered MES MCP `sap_query_mined_data` tool.
+- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the automated MR discovery worker reads ES-indexed business data only through the registered MES MCP sap_query_mined_data tool and remains paused unless separately authorized. A separate coordinator-led live-S/4 evidence step is allowed through unified MES MCP when required by an approved evidence plan.
 - Capture and validate the exact registered tool schema, query modes, index/source provenance, pagination, sort/aggregation behavior, freshness and completeness before business-data discovery. Never guess arguments or substitute direct Oracle, SAP, Elasticsearch clients or unregistered wrappers.
 - Use the catalogue to plan candidate relationships, not to assume joins. Verify exact keys, client scope, grain, cardinality, duplicate/null/fan-out behavior and coverage. Keep all candidate paths unverified until evidence is complete.
 - No arbitrary discovery caps on orders, materials, tables or relationship candidates. Use deterministic keyset pagination and reconcile per-page and grouped totals. Never limit a base relation before a join where it can hide matches.
 - Preserve order-specific component demand, eligible stock, procurement, GR/reversal, QM, UOM, allocation and MES staging/fulfillment as separate evidence gates. A PO schedule is not stock; material equality is not allocation; zero ES rows are scoped not-found, not global absence.
 - Use only `READY_FOR_RELEASE`, `AT_RISK`, `SHORTAGE`, or `UNVERIFIED` under the decision contract in the workflow. Missing/stale/incomplete/contradictory evidence remains `UNVERIFIED`, never an inferred shortage.
+
+
+## Canonical SAP Work Center / MES Routing policy (2026-11-16)
+
+Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every task involving production-order level, SAP Work Centers, SAP operations/routing, MES Routing or station execution. The rule is: SAP Work Center classifies the MES production level; SAP operation/routing context is separate; MES Routing defines the MES station sequence; actual execution requires independent station/unit evidence. Do not infer mappings or collapse multiple Work Centers. `V_PRODUCTION_PLAN` is not the sole classification source, an empty result proves nothing beyond that query scope, and `PRODUCTION_PLAN_IFS` is not an approved fallback. Schema-only `SAP_OPERATION_LIST` verification does not prove business rows or a local Work Center-to-level mapping.
+
+
+## SAP business-object access policy
+
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit coordinator-led exact-order live S/4 reads through authenticated Local Cline `sap_material_readiness_evidence` or report-level `mes_intelligence_report` opt-in. Additional SQL uses `oracle_mes_read_only_query` with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots. `sap_order_material_staging_readiness` is MES execution context only, not pre-release readiness evidence.
+
+
+## Latest live ZP01 validation checkpoint — 2026-11-25
+
+See `outputs/mes-learning/MATERIAL_READINESS_ZP01_LIVE_VALIDATION_2026-11-25.md/.json` and the agent handoff at `/home/jason_nguyen/mes-anything/knowledge/agent-briefings/MES_ANYTHING_AGENT_KNOWLEDGE_HANDOFF_2026-11-26.md`. Ten orders (1030901, 1031075, 1031102, 1031364, 1031464, 1031479, 1031638, 1031652, 1031668, 1031669), plants 1020/6730: 125 RESB lines, 103 material/plant pairs, 9/10 orders; 87 EBAN candidates (18 active, 69 deleted, all release fields blank); 57 EKPO items (56 active, 1 deleted), 50 EKKO headers with blank header release field, no EBKN/EKKN order assignment; 27 QALS / 26 QAVE with one missing QAVE; 100/100 MARA base UOM and zero RESB/EBAN/EKPO UOM mismatches; MKAL/MAST/STKO checks 10/10 with one STAS LKENZ conflict in BOM 00007350. Exact MARD/MCHB stock scope had no non-zero checked stock. MSKU/MSLB pair coverage is partial. Final verdict remains UNVERIFIED, BLOCKED_NOT_READY_FOR_RELEASE, SHORTAGE NOT_PROVEN. Do not infer eligibility from raw movement or material-only PR/PO matches. MR worker/miner remains paused; bounded read-only queries do not imply permission to resume it.
+
+
+## Fixed-purpose live Material Readiness reader — 2026-11-27
+
+- `sap_material_readiness_evidence` is the bounded live S/4 RESB and candidate-procurement reader for one exact 7–12 digit AUFNR, optional exact four-digit plant, maximum 200 rows. Preserve its evidence status, source profile, demand rows, open quantities, UOM, need dates, candidate PO/PR references and completeness flags.
+- `sap_order_material_staging_readiness` is a separate MES staging/fulfillment reader for one exact AUFNR, maximum 300 rows. Report it separately; never use it to prove SAP pre-release component readiness.
+- The overall MR verdict remains UNVERIFIED until independent stock, MATDOC/reversal, QM usage decision, UOM conversion, order allocation and need-date coverage are reconciled. Missing RESB procurement references do not prove no supply; same-material PO candidates do not prove allocation.
+- The background MR worker/miner remains paused. The 2026-11-27 blocker-completion instruction permits coordinator-led one-off bounded reads and code/test/service reloads, not background worker activation or secret/config mutation.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

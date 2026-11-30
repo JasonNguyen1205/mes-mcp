@@ -5,6 +5,7 @@ from typing import Any
 
 from ..bundles import ToolBundle
 from ..connectors.sap_oracle import (
+    SAP_NAMESPACED_OBJECTS,
     SAP_OBJECTS,
     _query_identifier,
     object_columns,
@@ -27,10 +28,10 @@ def build_sap_query_bundle() -> ToolBundle:
             name="sap_query",
             namespace="sap_query",
             description=(
-                "Execute a bounded, read-only SELECT against a permitted SAPSR3 business object "
-                "through @S4. Any syntactically valid non-system object is permitted; use bind variables for "
-                "values, and schema-qualify joins. Results are capped at 500 rows. "
-                "Execution is routed through the unified MES Oracle read-only pool."
+                "Execute a bounded, read-only SELECT against an explicitly allowlisted SAPSR3 business object "
+                "through @S4. Only SAP_OBJECTS and explicitly approved namespaced objects are permitted; "
+                "syntactic validity alone never grants access. Use bind variables and schema-qualified joins. "
+                "Results are capped at 500 rows through the unified MES Oracle read-only pool."
             ),
             tags=["sap", "oracle", "read_only", "s4", "compatibility"],
         ),
@@ -46,7 +47,7 @@ def build_sap_query_bundle() -> ToolBundle:
         ToolDescriptor(
             name="sap_query_allowed_objects",
             namespace="sap_query",
-            description="List curated SAP object candidates; business-row queries permit any valid non-system SAPSR3 object through @S4.",
+            description="List the exact SAP business-row object allowlist. Unknown, metadata-only and excluded objects are not queryable through this tool.",
             tags=["sap", "oracle", "read_only", "s4", "compatibility"],
         ),
     )
@@ -114,9 +115,10 @@ def build_sap_query_bundle() -> ToolBundle:
             return {
                 "schema": "SAPSR3",
                 "database_link": "S4",
-                "objects": sorted(SAP_OBJECTS),
+                "objects": sorted(SAP_OBJECTS | SAP_NAMESPACED_OBJECTS),
                 "curated_candidate_count": len(SAP_OBJECTS),
-                "allowlist_policy": "all valid SAPSR3 object names except Oracle SYS/SYSTEM and IFS-named objects",
+                "business_query_object_count": len(SAP_OBJECTS | SAP_NAMESPACED_OBJECTS),
+                "allowlist_policy": "exact SAP_OBJECTS plus explicitly approved namespaced objects; unknown and metadata-only objects are rejected",
                 "mode": "read_only",
             }
 

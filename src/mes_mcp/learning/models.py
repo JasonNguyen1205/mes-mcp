@@ -49,6 +49,8 @@ class LearningRun:
     question: LearningQuestion | None = None
     validation_notes: tuple[str, ...] = field(default_factory=tuple)
     promoted_target: str | None = None
+    sync_status: str | None = None
+    sync_trigger_id: str | None = None
 
     @property
     def evidence(self) -> tuple[EvidenceRef, ...]:

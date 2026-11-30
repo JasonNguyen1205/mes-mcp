@@ -198,3 +198,7 @@ When API Hub / SAP Notes / Roadmap / ARC-1 is unavailable or auth fails:
    S-user/session, run the exact `search`/`fetch`; Roadmap: log in then `search`; ARC-1: set the SAP
    system env vars, keep preview/SQL/writes disabled.
 5. Lower confidence if the missing source is material to the conclusion.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

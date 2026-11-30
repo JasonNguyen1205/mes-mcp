@@ -51,7 +51,7 @@ Source: SAPSR3.VBAP@S4 joined SAPSR3.VBAK@S4 by MANDT/VBELN, client 500, exact M
 
 
 ## Clarification and continuation attempt — 2026-10-27
-- User clarified “đóng” means pause/stop querying the previous production-order cases; it does not mean changing/closing an SAP production order. The prior cases are paused for this task.
+- The user clarified that the instruction meant pausing/stopping queries for the previous production-order cases; it did not mean changing or closing an SAP production order. The prior cases are paused for this task.
 - Current target: identify one AUFNR for material 1960085 that has not started production.
 - A new Local Cline CLI run was attempted from /home/jason_nguyen/mes-mcp after confirming there were no active RDC terminal sessions. It failed before starting any agent work or executing a live query: Cline Credits balance was insufficient ($0.01; request ID qhvuIPnfjFCNeeAmelTTjQuvwyBaTIAO).
 - No additional live query was executed by this attempt. The earlier 35 AFPO candidates are not sufficient by themselves to prove that any candidate has not started production; the query had scope_complete=false, and execution evidence/status still needs to be verified.

@@ -39,26 +39,25 @@ Evidence snapshot: read-only Oracle queries on 2026-10-03. This is order-specifi
 - **Analysis sequence:** resolve FA SO → linked PCBA/MI SO → linked SMT SO; use each stage's own order/part for its station datasets; use MES routing for expected stations; preserve per-unit attempts and timestamps; then roll up to FA genealogy. Clearly label live-verified results vs candidate links and unresolved KPI semantics.
 
 
-## Kiến thức bổ sung: quan hệ SO giữa các level là N:N
+## Additional learning: N:N relationships between production-order levels
 
-- Quan hệ giữa các Sales/Shop Orders (SO) ở các cấp sản phẩm/quy trình là many-to-many (N:N), không được mặc định 1 FA SO ↔ 1 PCBA/MI SO hoặc 1 PCBA/MI SO ↔ 1 SMT SO.
-- Một SO ở level cao có thể liên kết với nhiều SO ở level thấp; đồng thời một SO level thấp có thể được dùng/liên kết với nhiều SO level cao.
-- Khi truy xuất genealogy hoặc tổng hợp KPI theo SO, phải lấy toàn bộ tập SO liên kết theo đúng chiều và xác minh bằng dữ liệu liên kết thực tế; không suy ra bằng cách đổi part number hay dựa vào tên/cấp SO.
-- Với ICT, xác định toàn bộ PCBA/MI SO liên kết với FA SO cần phân tích, sau đó truy vấn ICT theo từng PCBA/MI SO; dùng cột FIRST_TIME. Không gộp kết quả thành một SO duy nhất nếu chưa kiểm tra cardinality.
-- Báo cáo cần giữ mapping nguồn (SO cấp cao, SO cấp thấp, level, part number và bằng chứng liên kết), tránh nhân đôi khi tổng hợp N:N. Nếu chưa truy xuất được bảng/link evidence thì ghi rõ chưa xác minh, không tự tạo mapping.
+- Sales/Shop Orders (SOs) across product/process levels have a many-to-many (N:N) relationship. Do not assume one FA SO maps to exactly one PCBA/MI SO or one PCBA/MI SO maps to exactly one SMT SO.
+- One higher-level SO may link to multiple lower-level SOs; a lower-level SO may also be linked to multiple higher-level SOs.
+- For genealogy or SO-level KPI aggregation, retrieve the complete linked SO population in the correct direction and verify it using actual link evidence. Do not infer relationships by changing part numbers or relying on SO names/levels.
+- For ICT, identify every PCBA/MI SO linked to the target FA SO, then query ICT for each PCBA/MI SO using `FIRST_TIME`. Do not collapse the result into one SO before validating relationship cardinality.
+- Reports must retain source mapping (higher-level SO, lower-level SO, level, part number, and link evidence) and avoid double-counting during aggregation. If link-table/evidence retrieval is unavailable, state that the mapping is unverified; do not fabricate it.
 
+## FPY scope based on unit serials with verified SO genealogy links
 
-## Phương án FPY theo unit serial có genealogy link với SO
+When SO relationships across manufacturing levels are N:N, the FPY population can be defined by the set of unit serials with verified genealogy links to the target SO, rather than relying only on the SO recorded directly in a station table. Workflow:
+1. Retrieve the complete set of unit serials with verified genealogy links to the target SO. Retain link direction, level, source/target SO, and link evidence.
+2. Use that unit-serial set as the scope for each station query; apply the correct serial key and join rule for each table.
+3. Calculate FPY at unit serial × station grain. Select the first run according to the validated business definition/source field and classify pass/fail using station-specific logic. Do not assume FT or STATUS has the same meaning across all tables.
+4. Report separately the number of serials in genealogy, serials with station records, serials with valid results, and first-pass serials. State the FPY denominator explicitly. Do not use row count as unit count.
+5. For N:N relationships, deduplicate serials within the same FPY population without losing SO-to-serial mapping needed for genealogy analysis. If one serial links to multiple target SOs/populations, define an allocation rule or report by distinct serial to avoid double-counting.
+6. If the genealogy table/link path or serial key between tables is not verified, mark the FPY population as unverified. Do not infer it from part number or level name.
 
-Khi quan hệ SO giữa các level là N:N, có thể xác định phạm vi FPY bằng tập unit serial có genealogy link với SO mục tiêu, thay vì chỉ dựa vào SO được ghi trực tiếp trong bảng dữ liệu trạm. Quy trình:
-1. Tìm đầy đủ unit serial có link genealogy đã xác minh với SO mục tiêu; giữ lại hướng link, level, SO nguồn/đích và bằng chứng link.
-2. Dùng tập unit serial đó làm phạm vi truy vấn dữ liệu từng trạm; áp dụng đúng khóa serial và quy tắc join của từng bảng.
-3. Tính FPY ở grain unit serial × station: chọn lần chạy đầu tiên theo định nghĩa nghiệp vụ/trường dữ liệu đã xác minh, phân loại pass/fail theo logic riêng của trạm, không mặc định FT hoặc STATUS có cùng nghĩa ở mọi bảng.
-4. Báo cáo riêng số serial trong genealogy, số serial có record tại trạm, số serial có kết quả hợp lệ và số pass lần đầu; nêu rõ mẫu số FPY. Không lấy số row làm số unit.
-5. Với N:N, khử trùng lặp serial trong mẫu số của cùng một phạm vi FPY; nhưng không làm mất mapping SO↔serial khi cần phân tích nguồn gốc. Nếu một serial liên kết nhiều SO mục tiêu/phạm vi, quy định rõ cách phân bổ hoặc báo cáo theo distinct serial để tránh double-count.
-6. Nếu chưa xác minh được bảng/đường link genealogy hoặc serial key giữa các bảng, đánh dấu phạm vi FPY chưa xác minh; không suy luận từ part number hay tên level.
-
-Công thức gợi ý (sau khi xác nhận định nghĩa station): FPY = distinct unit serial pass ở lần chạy đầu / distinct unit serial có lần chạy đầu hợp lệ tại trạm × 100%. Phải công bố rõ cách xử lý serial thiếu record, nhiều lần chạy cùng timestamp, rework và dữ liệu lỗi.
+Suggested formula, after station semantics are confirmed: FPY = distinct unit serials passing on the first eligible run / distinct unit serials with a valid first eligible run at the station × 100%. Explicitly document handling of serials with no record, multiple runs with identical timestamps, rework, and invalid data.
 
 
 ## FPY tool supports two explicit scopes

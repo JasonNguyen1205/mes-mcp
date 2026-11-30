@@ -165,3 +165,7 @@ This skill assesses API/interface policy alignment; it does not authorize produc
 - For this policy assessment, prefer official SAP policy/documentation and API metadata. Do not read raw production business-table contents to establish API-policy status.
 - Do not write production data, refresh materialized views, change live service configuration or secrets, restart services, deploy code, or change live view definitions.
 - Treat missing, timed-out, or incomplete evidence as unverified; do not infer that an interface or record does not exist from a failed query.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

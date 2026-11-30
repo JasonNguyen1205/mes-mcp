@@ -48,10 +48,39 @@ class TestAllowListLayers(unittest.TestCase):
 
     def test_business_row_prefixes_present(self):
         """All known business-row prefixes must be in the allowlist."""
-        required = {"EKKO", "EKPO", "EBKN", "AFRU", "MATDOC", "MSEG", "QALS", "QAVE", "QAMB", "MARM", "T006", "T156T", "T000", "T460A", "T460T"}
+        required = {
+            "EKKO", "EKPO", "EBKN", "AFRU", "MATDOC", "MSEG", "QALS", "QAVE",
+            "QAMB", "MARM", "T006", "T156T", "T000", "T460A", "T460T",
+            "EKET", "EKES", "EKKN", "MAST", "MKAL", "STAS", "STKO", "STPO",
+            "SAP_OPERATION_LIST",
+        }
         actual = set(self._load_prefixes())
         missing = required - actual
         self.assertEqual(missing, set(), f"Missing from ALLOWED_TABLE_PREFIXES: {missing}")
+
+    def _load_sap_objects(self) -> set[str]:
+        root = Path(__file__).resolve().parent.parent
+        src = root / "src" / "mes_mcp" / "connectors" / "sap_oracle.py"
+        tree = ast.parse(src.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == "SAP_OBJECTS"
+                for target in node.targets
+            ):
+                value = node.value.args[0] if isinstance(node.value, ast.Call) else node.value
+                return set(ast.literal_eval(value))
+        raise AssertionError("SAP_OBJECTS not found in sap_oracle.py")
+
+    def test_verified_bom_and_procurement_objects_are_in_business_allowlist(self):
+        required = {"EKET", "EKES", "EKKN", "MAST", "MKAL", "STAS", "STKO", "STPO"}
+        actual = self._load_sap_objects()
+        self.assertEqual(required - actual, set())
+
+    def test_unverified_candidates_are_not_added_to_business_allowlist(self):
+        # These names are present in the secondary prefix catalog but are not
+        # approved SAP business-row sources in SAP_OBJECTS.
+        forbidden = {"EINE", "RESBD", "T000"}
+        self.assertEqual(forbidden & self._load_sap_objects(), set())
 
     def test_no_ifs_prefix_in_allowlist(self):
         """IFS-named tables must NOT appear in the allowlist."""

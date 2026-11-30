@@ -8,10 +8,10 @@
 Status: preliminary investigation; verified against live read-only Oracle metadata and unauthenticated HTTP responses on 2026-10-02.
 Use these files as operational context, not as a substitute for live validation.
 
-- [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md): Order No-level routing resolution. Prefer `V_PRODUCTION_PLAN`; use `AUFNR/AUFPL` and operation/work-center context for SAP routing; keep MES routing separate and require genealogy/Unit Serial for production evidence.
+- [MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md](MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md): canonical production-level and routing authority. SAP Work Center classification, SAP operation context, MES Routing/station sequence and actual execution are separate evidence layers. [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md) is retained as a superseded historical pointer only.
 - [MATERIAL_TRANSFER_SCHEMA.md](MATERIAL_TRANSFER_SCHEMA.md): live Oracle dictionary contract for `TRACE.MATERIAL_TRANSFER` and `TRACE.MATERIAL_TRANSFER_BB`; confirms the component/lot/quantity/date/line/status fields used by material-transfer evidence. This validates schema shape only, not consumption/readiness semantics.
 ## Files
-- [MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md](MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md): user-confirmed SAP product → AUFNR → MES ORDER_NO identity, V_PRODUCTION_PLAN primary, separate SAP/MES routing, MES_INTERNAL_UID genealogy priority, and per-table material-transfer columns; see its verification-status section before treating physical joins as established.
+- [MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md](MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md): user-confirmed SAP product → AUFNR → MES ORDER_NO identity, genealogy priority, and per-table material-transfer columns. Its older V_PRODUCTION_PLAN-first routing interpretation is superseded by MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md; see the verification-status section before treating physical joins as established.
 - [ORACLE_SQL_PLSQL_ENGINEERING.md](ORACLE_SQL_PLSQL_ENGINEERING.md): Oracle SQL correctness, schema discovery, PL/SQL comprehension, execution-plan analysis, query optimization, and evidence-gated self-learning.
 - [MES_DATABASE_CATALOG.md](MES_DATABASE_CATALOG.md): Oracle database, schemas, key objects and column-level observations.
 - [MES_CORE.md](MES_CORE.md): MES application entry point and traceability domain.
@@ -164,7 +164,7 @@ SAP-specific source lineage, procurement, S/4 connectivity and shipment evidence
 
 - [ORACLE_LIVE_SOURCE_POLICY.md](ORACLE_LIVE_SOURCE_POLICY.md): mandatory live-read policy plus large-context streaming, newest-first row-limit, complete-scope counts, stable pagination, and explicit timeout/error classification rules for every MES MCP tool chain.
 
-- [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Thông tin nguyên vật liệu đã được load xuống MES”; preserves legacy physical identifiers without treating them as the ERP source.
+- [MATERIAL_DATA_TERMINOLOGY.md](MATERIAL_DATA_TERMINOLOGY.md): canonical rule that SAP is the ERP and the user-facing material label is “Material information loaded into MES”; preserves legacy physical identifiers without treating them as the ERP source.
 
 ## Cross-domain Material Readiness learning
 - [../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](../sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific lesson that zero issue quantities and an empty local PO projection do not establish overall readiness.
@@ -186,3 +186,43 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 ## Canonical Material Readiness learning summary (2026-10-22)
 
 - [../sap/MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md](../sap/MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md): consolidated order-specific MR decision contract, Admin Rule identity/date semantics, demand/supply gates, evidence completeness, current exclusions, read-only query governance and the dated AUFNR 000001030275 case. Treat the case as a bounded snapshot, not live/current truth. The user-confirmed Admin Rule and current MR exclusions override conflicting historical notes.
+
+
+## Cross-agent Material Readiness knowledge rule (2026-11-13)
+- Shared SAP semantics and immediate knowledge-capture policy: ../mes-anything/MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md. Applies to ChatGPT, Cline/subagents, MES MCP, SAP agents, Copilot, Codex, AnythingLLM and future agents. Use ES-mined evidence and MES MCP evidence without waiting for S/4 DB-link availability; generic SAP semantics are reference knowledge, not local live facts. Confirmed reusable findings must be written to canonical RAG in the same work cycle with provenance and evidence status; downstream vector/workspace sync requires separate verification.
+
+
+## Mandatory downstream knowledge sync and retrieval gate (2026-11-13 — user-confirmed)
+
+For every confirmed reusable finding, canonical RAG capture is only the first step. In the same work cycle, every agent/subagent MUST enumerate applicable configured consumers (AnythingLLM workspaces, Qdrant collections, Cline/project memory, MES MCP/SAP agents, Copilot, Codex and other registered runtimes), run each approved ingestion workflow, and independently verify ingestion/manifest, embedding/index completion and retrieval of the exact updated source/version using a representative query. Record a per-target PASS/FAILED/BLOCKED/NOT_APPLICABLE ledger with timestamp, source/version, manifest, retrieval query/result identity and blocker/recovery action. Do not mark the task complete while any applicable target is pending, failed or blocked; report KNOWLEDGE_CAPTURED, SYNC_PARTIAL, SYNC_VERIFIED or SYNC_BLOCKED precisely. Upload success, file presence, HTTP health or vector count alone is not retrieval proof. Use only approved workflows; never bypass access controls or expose secrets. Retries must be idempotent and must not create duplicate records. If an agent cannot perform a target's sync, it must create a durable handoff to the authorized owner; handoff is not sync verification.
+
+
+## SAP Work Center production-level classification and MES Routing — 2026-11-16
+- [MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md](MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md) is the canonical policy. SAP Work Center classifies the MES production level; SAP operation/routing context, MES Routing/station sequence and actual execution are separate layers. It supersedes the former V_PRODUCTION_PLAN-first interpretation in ORDER_LEVEL_ROUTING.md. SAP_OPERATION_LIST has schema-only verification; no business-row mapping is yet approved.
+- [ORDER_LEVEL_ROUTING.md](ORDER_LEVEL_ROUTING.md) is retained as a superseded historical pointer only.
+
+
+## Cross-agent current knowledge and code map — 2026-11-16
+- [../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md](../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md) — current unified architecture, MES/SAP business rules, Material Readiness, Line Control, SAP mining, evidence labels and superseded interpretations.
+- [../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md](../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md) — current code ownership, unified query paths, SAP allowlist contract and routing resolver contract.
+
+
+## MES/MOM process learning and reporting contracts
+- [../../docs/learning/MES_MOM_PROCESS_CATALOGUE_2026-11-16.md](../../docs/learning/MES_MOM_PROCESS_CATALOGUE_2026-11-16.md): CANDIDATE process catalogue and evidence flow; retained in the learning area and not promoted into canonical RAG pending validation/approval.
+- [../../docs/learning/MES_MOM_REPORT_CONTRACTS_2026-11-16.md](../../docs/learning/MES_MOM_REPORT_CONTRACTS_2026-11-16.md): DRAFT/CODE-MAPPED six report schemas and registered tool mappings; not live-verified or promoted as canonical business semantics.
+
+## Canonical MES/MOM administrator-confirmed process policy
+- [MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md](MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md): mandatory cross-cutting authority for SMT Panel Barcode vs MES UID/internal/FRIWO identity, GSID/STIHL customer serials, SAP HU box/pallet, normalized order-6 rework classification, MES/MOM interpretation, evidence gates and reporting. All agents must load this policy before genealogy/process analysis.
+
+## Production-order population rule (2026-11-17)
+- [MES_PRODUCTION_ORDER_POPULATION_RULE_2026-11-17.md](MES_PRODUCTION_ORDER_POPULATION_RULE_2026-11-17.md): authoritative production-order population source is TRACE.MV_PP_ORDER; TRACE.V_PRODUCTION_PLAN is Released-only and must not be used to enumerate all production orders. MES PART_NO mapping is obtained from TRACE.SHOP_ORDER_HISTORY and joined to MV_PP_ORDER by normalized ORDER_NO/AUFNR. Includes live schema and bounded row evidence.
+
+## Cross-project agent execution and language standard — 2026-11-30
+
+- [../mes-anything/PROJECT_LANGUAGE_STANDARD.md](../mes-anything/PROJECT_LANGUAGE_STANDARD.md) — mandatory English-only authoring standard across MES MCP, MES Anything, and Local Cline MCP.
+- [../mes-anything/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md](../mes-anything/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md) — shared agent roles, evidence-first execution, read-only boundaries, learning lifecycle, reporting, downstream sync verification, and PPDS cohort case study.
+
+
+## Cross-project execution and authoring standards — 2026-12-01
+- [PROJECT_LANGUAGE_STANDARD.md](PROJECT_LANGUAGE_STANDARD.md) — mandatory English-only authoring standard across MES MCP, MES Anything, and Local Cline MCP, including source-evidence exceptions.
+- [SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md](SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md) — coordinator/worker ownership, evidence-first execution, read-only boundaries, validation, learning states, reporting, and downstream retrieval verification.

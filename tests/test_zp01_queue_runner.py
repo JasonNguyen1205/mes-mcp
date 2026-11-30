@@ -15,10 +15,54 @@ queue = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(queue)
 
 
+@pytest.fixture(autouse=True)
+def isolate_runner_lock_for_tests(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("MR_MINING_RUNNER_LOCK_PATH", str(tmp_path / "runner.lock"))
+
+
+def _write_report(env: dict[str, str], status: str = "COMPLETE_WITH_GAPS", **extra: Any) -> None:
+    report_dir = Path(env["MR_MINING_REPORT_DIR"])
+    report_dir.mkdir(parents=True, exist_ok=True)
+    payload = {"snapshot_id": env["MR_MINING_SNAPSHOT_ID"], "status": status, **extra}
+    (report_dir / "latest.json").write_text(json.dumps(payload), encoding="utf-8")
+
+
 def _orders_file(tmp_path: Path, orders: list[dict[str, str]]) -> Path:
     path = tmp_path / "orders.json"
     path.write_text(json.dumps(orders), encoding="utf-8")
     return path
+
+
+def test_queue_waits_for_active_single_order_runner_lock(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    lock_path = tmp_path / "runner.lock"
+    lock_handle = lock_path.open("a+")
+    queue.fcntl.flock(lock_handle.fileno(), queue.fcntl.LOCK_EX | queue.fcntl.LOCK_NB)
+    sleep_calls: list[float] = []
+
+    def release_after_wait(seconds: float) -> None:
+        sleep_calls.append(seconds)
+        queue.fcntl.flock(lock_handle.fileno(), queue.fcntl.LOCK_UN)
+
+    monkeypatch.setattr(queue.time, "sleep", release_after_wait)
+    try:
+        assert queue._runner_lock_available(lock_path) is False
+        assert queue._wait_for_runner_lock(queue.time.monotonic() + 10, lock_path) is True
+        assert sleep_calls
+    finally:
+        lock_handle.close()
+
+
+def test_queue_child_env_marks_queue_ownership_and_lock_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state_file = tmp_path / "cache" / "state.json"
+    env = queue._build_child_env(
+        {"order_no": "1031075", "plant": "1020"},
+        "20261112T085920Z",
+        tmp_path / "reports",
+        state_file,
+    )
+    assert env["MR_MINING_QUEUE_CHILD"] == "1"
+    assert env["MR_MINING_QUEUE_LOCK_PATH"] == str(state_file.with_suffix(".lock").resolve())
+    assert env["MR_MINING_RUNNER_LOCK_PATH"].endswith("worker-locks/1031075.lock")
 
 
 def test_load_orders_validates_order_plant_and_duplicate(tmp_path: Path) -> None:
@@ -63,17 +107,20 @@ def test_queue_resumes_same_snapshot_and_skips_completed_orders(tmp_path: Path, 
         ),
         encoding="utf-8",
     )
+    report_root = tmp_path / "reports"
+    _write_report({"MR_MINING_REPORT_DIR": str(report_root / "1030901"), "MR_MINING_SNAPSHOT_ID": "20261102T031000Z"})
     calls: list[tuple[list[str], dict[str, str]]] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append((command, kwargs["env"]))
+        _write_report(kwargs["env"])
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(queue.subprocess, "run", fake_run)
     result = queue.run_queue(
         orders_file=orders_file,
         state_file=state_file,
-        report_root=tmp_path / "reports",
+        report_root=report_root,
         log_root=tmp_path / "logs",
         budget_seconds=600,
     )
@@ -87,6 +134,88 @@ def test_queue_resumes_same_snapshot_and_skips_completed_orders(tmp_path: Path, 
     state = json.loads(state_file.read_text(encoding="utf-8"))
     assert state["cycle_complete"] is True
     assert state["completed_orders"] == ["1030901", "1031075"]
+
+
+def test_queue_does_not_mark_partial_snapshot_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = [{"order_no": "1031075", "plant": "1020"}]
+    orders_file = _orders_file(tmp_path, orders)
+    state_file = tmp_path / "cache" / "state.json"
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        _write_report(kwargs["env"], "PARTIAL", source_errors=[{"stage": "EKPO"}])
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(queue.subprocess, "run", fake_run)
+    result = queue.run_queue(
+        orders_file=orders_file,
+        state_file=state_file,
+        report_root=tmp_path / "reports",
+        log_root=tmp_path / "logs",
+        budget_seconds=600,
+    )
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert result == 1
+    assert state["cycle_complete"] is False
+    assert state["completed_orders"] == []
+    assert state["order_results"]["1031075"]["status"] == "INCOMPLETE_PARTIAL"
+    assert state["order_results"]["1031075"]["report_status"] == "PARTIAL"
+
+
+def test_queue_requires_exact_snapshot_report_before_marking_complete(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = [{"order_no": "1031075", "plant": "1020"}]
+    orders_file = _orders_file(tmp_path, orders)
+    state_file = tmp_path / "cache" / "state.json"
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(queue.subprocess, "run", fake_run)
+    result = queue.run_queue(
+        orders_file=orders_file,
+        state_file=state_file,
+        report_root=tmp_path / "reports",
+        log_root=tmp_path / "logs",
+        budget_seconds=600,
+    )
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert result == 1
+    assert state["cycle_complete"] is False
+    assert state["completed_orders"] == []
+    assert state["order_results"]["1031075"]["report_status"] == "MISSING_REPORT"
+
+
+def test_queue_retries_old_completed_order_when_its_report_is_partial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    orders = [{"order_no": "1030901", "plant": "1020"}]
+    orders_file = _orders_file(tmp_path, orders)
+    state_file = tmp_path / "cache" / "state.json"
+    snapshot_id = "20261102T031000Z"
+    state_file.parent.mkdir(parents=True)
+    state_file.write_text(
+        json.dumps({"snapshot_id": snapshot_id, "orders": orders, "completed_orders": ["1030901"], "order_results": {"1030901": {"status": "COMPLETED"}}, "cycle_complete": False}),
+        encoding="utf-8",
+    )
+    report_root = tmp_path / "reports"
+    _write_report({"MR_MINING_REPORT_DIR": str(report_root / "1030901"), "MR_MINING_SNAPSHOT_ID": snapshot_id}, "PARTIAL")
+    calls: list[str] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        calls.append(kwargs["env"]["MR_MINING_ORDER_NO"])
+        _write_report(kwargs["env"], "COMPLETE_WITH_GAPS")
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(queue.subprocess, "run", fake_run)
+    result = queue.run_queue(
+        orders_file=orders_file,
+        state_file=state_file,
+        report_root=report_root,
+        log_root=tmp_path / "logs",
+        budget_seconds=600,
+    )
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert result == 0
+    assert calls == ["1030901"]
+    assert state["completed_orders"] == ["1030901"]
+    assert state["order_results"]["1030901"]["report_status"] == "COMPLETE_WITH_GAPS"
 
 
 def test_queue_timeout_keeps_order_incomplete_for_checkpoint_resume(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -141,10 +270,12 @@ def test_queue_budget_yields_between_orders_and_keeps_same_cycle_resumable(
     state_file = tmp_path / "cache" / "state.json"
     clock = iter([0.0, 0.0, 100.0])
     monkeypatch.setattr(queue.time, "monotonic", lambda: next(clock))
+    monkeypatch.setattr(queue, "_wait_for_runner_lock", lambda deadline: True)
     calls: list[str] = []
 
     def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
         calls.append(kwargs["env"]["MR_MINING_ORDER_NO"])
+        _write_report(kwargs["env"])
         return subprocess.CompletedProcess(command, 0)
 
     monkeypatch.setattr(queue.subprocess, "run", fake_run)
@@ -154,6 +285,7 @@ def test_queue_budget_yields_between_orders_and_keeps_same_cycle_resumable(
         report_root=tmp_path / "reports",
         log_root=tmp_path / "logs",
         budget_seconds=100,
+        max_workers=1,
     )
     state = json.loads(state_file.read_text(encoding="utf-8"))
     assert result == 0
@@ -161,3 +293,38 @@ def test_queue_budget_yields_between_orders_and_keeps_same_cycle_resumable(
     assert state["cycle_complete"] is False
     assert state["completed_orders"] == ["1030901"]
     assert state["cycle_status"] == "PAUSED_BUDGET_RESUMABLE"
+
+
+def test_queue_runs_orders_concurrently_with_isolated_runner_locks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from threading import Barrier
+
+    orders = [
+        {"order_no": "1031075", "plant": "1020"},
+        {"order_no": "1031364", "plant": "6730"},
+    ]
+    orders_file = _orders_file(tmp_path, orders)
+    state_file = tmp_path / "cache" / "state.json"
+    rendezvous = Barrier(2)
+    seen: list[tuple[str, str]] = []
+
+    def fake_run(command: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        env = kwargs["env"]
+        rendezvous.wait(timeout=3)  # both child invocations must be live at once
+        seen.append((env["MR_MINING_ORDER_NO"], env["MR_MINING_RUNNER_LOCK_PATH"]))
+        _write_report(env)
+        return subprocess.CompletedProcess(command, 0)
+
+    monkeypatch.setattr(queue.subprocess, "run", fake_run)
+    result = queue.run_queue(
+        orders_file=orders_file, state_file=state_file,
+        report_root=tmp_path / "reports", log_root=tmp_path / "logs",
+        budget_seconds=600, max_workers=2,
+    )
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert result == 0
+    assert {item[0] for item in seen} == {"1031075", "1031364"}
+    assert len({item[1] for item in seen}) == 2
+    assert state["completed_orders"] == ["1031075", "1031364"]
+    assert state["cycle_complete"] is True

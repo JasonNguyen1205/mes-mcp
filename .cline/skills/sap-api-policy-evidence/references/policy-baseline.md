@@ -182,3 +182,7 @@ pre-clear an integration/automation approach (Q49). SAP declined — the AI Gold
 Center give *directional* guidance, and uncertain cases route to the customer's SAP contact (Q48,
 Q49, Q50). So the honest ceiling for any automated assessment is **well-sourced, confidence-rated
 evidence plus the right escalation questions** — which is exactly this skill's output.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

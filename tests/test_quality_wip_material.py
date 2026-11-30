@@ -33,8 +33,15 @@ class QualityWipMaterialTests(unittest.TestCase):
     ):
         wip.return_value = {"rows": [{"station": "ICT", "waiting_qty": 2}]}
         remaining.return_value = {"rows": [{"station": "ICT", "remaining_qty": 2}]}
-        material.return_value = {"sources": {"MATERIAL_TRANSFER": {"status": "empty"}}}
-        fpy.return_value = {"mapped_orders": [], "target_order_no": "1028893"}
+        material.return_value = {"sources": {
+            "MATERIAL_TRANSFER": {"status": "empty", "truncated": False},
+            "MATERIAL_TRANSFER_BB": {"status": "empty", "truncated": False},
+        }}
+        fpy.return_value = {
+            "mapped_orders": [],
+            "target_order_no": "1028893",
+            "query_completeness": {"page_exhausted": True, "scope_complete": True},
+        }
 
         result = so_quality_wip_material("1028893", "20003377", ["ICT"])
 

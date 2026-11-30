@@ -1,5 +1,9 @@
 # SAP Knowledge Index
 
+## Active SAP/S4 live-read authorization (2026-11-25)
+- Live SAP S/4HANA / `@S4` queries are re-enabled by explicit user instruction across MES Anything. Use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP with SELECT/WITH-only, verified DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination and timeouts. No direct database/SAP clients, alternate transports or production mutations.
+- `sap_query_mined_data` remains the indexed-ES snapshot path. Distinguish LIVE_OBSERVATION from INDEXED_SNAPSHOT. Canonical detailed rule: [SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md](../../inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md).
+
 ## Recent case learning
 - **Admin Rule correction (2026-10-18):** MES SO/`ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences; no bridge is required. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones (`GSTRP`, `GLTRP`, `GSTRS`, `GLTRS`). See `.clinerules/99-builder-sql-admin-rule.md`, `.cline/memory/material-readiness.md`, and `SAP_SQL_QUERY_CORRECTIONS.md`.
 - [MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md](MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md): case-specific failure learning; zero issue quantities and an empty PO projection do not establish global readiness.
@@ -107,3 +111,55 @@ Curated knowledge imported from `/home/jason_nguyen/mes-anything` is available u
 - [MES_MCP_KNOWLEDGE_UPDATE_MANIFEST_2026-10-30.md](MES_MCP_KNOWLEDGE_UPDATE_MANIFEST_2026-10-30.md) — publication scope and pending verification work.
 
 The workbook baseline contains 2,865 field definitions across 19 tables. It does not establish deployed keys, join cardinality or business semantics. Use the explicit evidence labels; never promote a candidate join from matching field names alone.
+
+## Elasticsearch recovery and ZP01 queue evidence — 2026-11-12
+
+- [MATERIAL_READINESS_ES_RECOVERY_AND_ZP01_QUEUE_2026-11-12.md](MATERIAL_READINESS_ES_RECOVERY_AND_ZP01_QUEUE_2026-11-12.md): dated recovery of Elasticsearch flood-stage blocks and authenticated Local Cline discovery; ES inventory scope, snapshot-filter behavior, SO 1030901 RESB evidence, replacement candidate 1031102, fresh ten-order queue and explicit readiness/AnythingLLM ingestion boundaries. Operational evidence only; Material Readiness remains UNVERIFIED.
+- [MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md](../../outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md): current queue outcome, active hourly miner, cleanup record and prioritized backlog; overall Material Readiness remains UNVERIFIED.
+- [MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md](../../outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md) — superseding 2026-11-13 execution record: EBAN keyset/fan-out diagnosis, per-page telemetry, deterministic ERDAT/AUFNR order selection, DDIC-verified order-selected BOM collector and remaining live validation gates.
+- 2026-11-13 execution continuation in `MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md`: durable page telemetry/resume regression, ERDAT/AUFNR deterministic selection, DDIC-verified AFPO/MKAL/MAST/STKO/STAS/STPO BOM collector (still not validated), EBAN historical fan-out measurements, queue/hourly lock coordination and reviewed `sap_knowledge_search` allowlist update.
+- `archive/deprecated/material-readiness/README.md` — preserved one-off BOM, procurement, EKKN, QM/MATDOC and stale ZP01 batch prototypes; none are current runtime entry points.
+- Material Readiness scope boundary: MES material issue/preparation/kanban/staging/line fulfillment/MI is a separate deferred domain, excluded from the current SAP MR source contract; do not use excluded staging helpers as evidence. Reopen only with reviewed source-policy approval.
+
+
+## Cross-agent SAP semantics and immediate learning capture — 2026-11-13
+
+- [MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md](../mes-anything/MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md) — canonical cross-agent rule for immediate capture of confirmed knowledge, SAP standard table semantics, ES/MES evidence boundaries, Material Readiness calculations/verdicts, and distribution to Cline, MES MCP, SAP agents, Copilot, Codex and AnythingLLM. S/4 connection availability is not a prerequisite for ES/MES analysis. External vector/workspace sync remains separately verifiable.
+
+
+## Mandatory downstream knowledge sync and retrieval gate (2026-11-13 — user-confirmed)
+
+For every confirmed reusable finding, canonical RAG capture is only the first step. In the same work cycle, every agent/subagent MUST enumerate applicable configured consumers (AnythingLLM workspaces, Qdrant collections, Cline/project memory, MES MCP/SAP agents, Copilot, Codex and other registered runtimes), run each approved ingestion workflow, and independently verify ingestion/manifest, embedding/index completion and retrieval of the exact updated source/version using a representative query. Record a per-target PASS/FAILED/BLOCKED/NOT_APPLICABLE ledger with timestamp, source/version, manifest, retrieval query/result identity and blocker/recovery action. Do not mark the task complete while any applicable target is pending, failed or blocked; report KNOWLEDGE_CAPTURED, SYNC_PARTIAL, SYNC_VERIFIED or SYNC_BLOCKED precisely. Upload success, file presence, HTTP health or vector count alone is not retrieval proof. Use only approved workflows; never bypass access controls or expose secrets. Retries must be idempotent and must not create duplicate records. If an agent cannot perform a target's sync, it must create a durable handoff to the authorized owner; handoff is not sync verification.
+
+
+## Cross-domain production-level / routing policy — 2026-11-16
+- Canonical MES/SAP interpretation: [../mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md](../mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md). Use SAP Work Center to classify MES production level; keep SAP operation context, MES Routing and actual station execution separate. No local Work Center-to-level mapping is approved until business rows/reference data are verified.
+
+
+## Cross-agent current knowledge and code map — 2026-11-16
+- [../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md](../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md) — SAP/MES identity, Material Readiness evidence model, SAP object semantics, BOM reference boundaries and current mining architecture.
+- [../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md](../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md) — unified MES MCP ownership of SAP tools, strict SAP object allowlist, paused ES-only Material Readiness discovery worker, and separately approved coordinator-led live-S/4 evidence through unified MES MCP.
+
+
+## Historical order-level Material Readiness case
+- [MATERIAL_READINESS_ORDER_000001030275_2026-10-22.md](MATERIAL_READINESS_ORDER_000001030275_2026-10-22.md) — bounded October 2026 case with 44 reservation materials, 13 due PO schedule lines, movement-107 receipts and QM gaps. Historical UNVERIFIED result only; full 44-material description table was not present in the source report.
+
+
+## Custom APO planning history metadata — 2026-11-30
+
+- [ZTB_PPDS_HISTORY_METADATA_2026-11-30.md](ZTB_PPDS_HISTORY_METADATA_2026-11-30.md) — user-supplied DDIC workbook metadata plus a separate approved live metadata observation for `ZTB_PPDS_HISTORY`. Use `ORDNO` (CHAR 12) for the order number. The workbook lists both `ORDERID` and `ORDID` as 22-character APO UID fields, while the live metadata scan reported no exact `ORDERID` column; preserve this discrepancy and do not query `ORDERID` until live existence is verified. Workbook key markers and its 123-field inventory are L0 only; the live metadata scan reported 135 columns, so validate deployed keys/grain independently. Full workbook field metadata is in `inputs/ZTB_PPDS_HISTORY_DDIC_2026-11-30.tsv`.
+
+## PPDS history direct-source paging contract — 2026-11-30
+
+- [PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md](PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md) — accepted direct-S/4 `ZTB_PPDS_HISTORY` paging design, exact-scope authorization boundary, explicit projection, 25-row keyset pages `(CREATE_DATE, CREATE_TIME, ITEM)`, schema/key evidence requirements, durable checkpointing, 2026-11-30 capture evidence and PPDS snapshot interpretation guardrails. Implementation: `src/mes_mcp/ppds_pagination.py`.
+
+## Cross-project agent execution and language standard — 2026-11-30
+
+- [../mes-anything/PROJECT_LANGUAGE_STANDARD.md](../mes-anything/PROJECT_LANGUAGE_STANDARD.md) — mandatory English-only authoring standard across MES MCP, MES Anything, and Local Cline MCP.
+- [../mes-anything/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md](../mes-anything/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md) — shared evidence-first agent workflow, authorization boundaries, validation, learning states, reporting, and knowledge-sync verification.
+
+
+## PPDS history and cross-project authoring standards — 2026-12-01
+- [PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md](PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md) — approved direct-source page contract and final 180-order cohort evidence for the 2026-12-07 through 2026-12-13 basic-start-date window, including explicit semantic limitations.
+- [../mes/PROJECT_LANGUAGE_STANDARD.md](../mes/PROJECT_LANGUAGE_STANDARD.md) — mandatory English-only project authoring standard.
+- [../mes/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md](../mes/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md) — shared agent execution, evidence validation, knowledge capture and retrieval verification contract.

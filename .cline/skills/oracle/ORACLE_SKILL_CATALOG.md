@@ -292,3 +292,7 @@ Use these when applicable; they complement but never override the MES MCP read-o
 - `/home/jason_nguyen/.agents/skills/sap-abap/SKILL.md`, `/home/jason_nguyen/.agents/skills/sap-abap-cds/SKILL.md`, `/home/jason_nguyen/.agents/skills/sap-hana-cli/SKILL.md`, `/home/jason_nguyen/.agents/skills/sap-sqlscript/SKILL.md` — SAP development/reference topics only; they do not authorize direct live production access.
 
 The personal skill paths above are local to FVN-ML-001 and may not exist on another machine. The Oracle library paths are project-relative.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

@@ -137,7 +137,7 @@ These remain explicit learning gaps.
 
 ## MES Intelligence use
 
-For a question such as "SO X đang ở đâu trên line?":
+For a question such as "Where is SO X on the production line?":
 
 SO identity
 → MES routing

@@ -77,6 +77,70 @@ def test_run_scope_uses_unified_tool_and_commits_verified_pages(tmp_path):
     assert all(name == "oracle_mes_read_only_query" for name, _ in caller.calls)
 
 
+def test_run_scope_emits_per_page_durable_progress(caplog, tmp_path):
+    import logging
+
+    caller = FakeToolCaller([
+        verified_page([{"ID": 1}, {"ID": 2}], may_be_incomplete=True, exhausted=False),
+        verified_page([{"ID": 3}], may_be_incomplete=False, exhausted=True),
+    ])
+    store = DurablePaginationStore(tmp_path / "progress.sqlite")
+    with caplog.at_level(logging.INFO, logger="mes_mcp.mining.worker"):
+        result = MinerWorker().run_scope(
+            object_name="ZTEST", scan_id=120, page_fetcher=make_fetcher(caller),
+            store=store, scope_id="scope-progress", cursor_columns=("ID",), page_size=2,
+            snapshot_id="snapshot-progress",
+            progress_context={"material": "000000000001841754", "plant": "6730", "order": "000001031075"},
+        )
+    progress = [record.getMessage() for record in caplog.records if "Mining page checkpointed:" in record.getMessage()]
+    assert result["scope_complete"] is True
+    assert len(progress) == 2
+    assert "page=1 page_rows=2 total_rows=2 complete=False" in progress[0]
+    assert "page=2 page_rows=1 total_rows=3 complete=True" in progress[1]
+    assert all("retry_count=0" in line and "scope_elapsed=" in line for line in progress)
+    assert all("000000000001841754" in line and "6730" in line for line in progress)
+
+
+def test_interrupted_scope_resumes_from_last_durable_keyset_checkpoint(tmp_path):
+    class TimeoutAfterFirstPage:
+        def __init__(self):
+            self.calls = []
+        def __call__(self, name, arguments):
+            self.calls.append((name, arguments))
+            assert name == "oracle_mes_read_only_query"
+            assert arguments["limit"] == 2
+            if len(self.calls) == 1:
+                return verified_page([{"ID": 1}, {"ID": 2}], may_be_incomplete=True, exhausted=False)
+            raise TimeoutError("synthetic MCP page timeout")
+
+    store = DurablePaginationStore(tmp_path / "resume.sqlite")
+    interrupted = TimeoutAfterFirstPage()
+    with pytest.raises(TimeoutError, match="synthetic MCP page timeout"):
+        MinerWorker().run_scope(
+            object_name="ZTEST", scan_id=121, page_fetcher=make_fetcher(interrupted),
+            store=store, scope_id="scope-resume", cursor_columns=("ID",), page_size=2,
+            snapshot_id="snapshot-resume",
+        )
+    checkpoint = store.load_checkpoint("scope-resume")
+    assert checkpoint is not None
+    assert checkpoint.pages_completed == 1 and checkpoint.rows_seen == 2
+    assert checkpoint.after_values == (2,) and checkpoint.scope_complete is False
+    assert [row["ID"] for row in store.read_rows("scope-resume")] == [1, 2]
+
+    resumed_caller = FakeToolCaller([
+        verified_page([{"ID": 3}], may_be_incomplete=False, exhausted=True),
+    ])
+    result = MinerWorker().run_scope(
+        object_name="ZTEST", scan_id=121, page_fetcher=make_fetcher(resumed_caller),
+        store=store, scope_id="scope-resume", cursor_columns=("ID",), page_size=2,
+        snapshot_id="snapshot-resume",
+    )
+    assert resumed_caller.calls[0][1]["binds"]["after"] == 2
+    assert result["status"] == "COMPLETED"
+    assert result["total_rows"] == 3 and result["pages_fetched"] == 2
+    assert [row["ID"] for row in store.read_rows("scope-resume")] == [1, 2, 3]
+
+
 def test_query_error_does_not_commit_rows_or_checkpoint(tmp_path):
     caller = FakeToolCaller([{
         **verified_page([], may_be_incomplete=False, exhausted=True),

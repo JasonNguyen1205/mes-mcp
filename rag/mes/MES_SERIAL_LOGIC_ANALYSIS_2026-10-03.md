@@ -123,3 +123,23 @@ Supporting artifacts: `trace_surrogate_key_sequence_map_2026-10-03.json`, `trace
 - `TRS_COMMON_PKG.INSERT_CONVERT_DATA_HISTORY` writes directional `OLD_BARCODE`/`NEW_BARCODE`, old/new order and part, and transfer time into `TRANSFER_BARCODE_HISTORY`. Supplier-link and data-ATE routines read or remove rows by old/new barcode. Interpret this as conversion lineage; do not equate either endpoint to current state without time- and process-scoped checks.
 - `LINK_BARCODE_PANEL_BACKUP_TRG` uses `LINK_BARCODE_PANEL_SEQ` when assigning a missing panel ID. This does not establish copy semantics; the sampled backup/current PCB overlap remains sample-only.
 - Code evidence: `schema_code_relationship_analysis_2026-10-03.json`; the attempted broad history query is recorded as a timeout in the run log, not as zero overlap.
+
+
+## Superseding administrator clarification — UID, serial, HU and rework order semantics (2026-11-16)
+
+- MES UID, internal barcode and FRIWO barcode are the same internal-unit identity in the MES production genealogy; do not model or report them as three independent serials.
+- Customer barcode is the outer/customer-facing serial identity. It includes values from both GSID and legacy STIHL serial families. Keep GSID and STIHL as distinct source/generation families, while recognizing both as customer-barcode populations.
+- SAP HU identity is represented by FINISHED_GOOD_PS.BARCODE_BOX and FINISHED_GOOD_PS.BARCODE_PALETTE. Box barcode starts with `1`; pallet barcode starts with `2`. Prefix is a type convention, with source-field validation preferred.
+- A production order number starting with `6` is a reworked production order. Preserve the original order identifier and classify it as rework; do not merge it with another order absent an explicit link.
+- Canonical reporting chain: panel/PCB barcode → MES UID/internal barcode/FRIWO barcode → customer barcode (GSID or STIHL) → SAP HU box/pallet.
+- These are administrator-confirmed business semantics. Existing code/data evidence documents implementation details and discrepancies; it must not be used to negate these definitions. Record mismatches as validation tasks.
+
+
+**Order-number normalization note:** apply the leading-`6` rework classification to the canonical MES ORDER_NO after the documented SAP AUFNR-to-MES normalization (remove SAP AUFNR leading zeroes while retaining the original AUFNR). Do not test the raw zero-padded AUFNR prefix and miss a rework order.
+
+
+## MES/MOM canonical rule reference — 2026-11-16
+
+The consolidated administrator-confirmed process rules and MES/MOM interpretation standard are maintained in [MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md](MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md). Apply that document as the canonical cross-cutting rule set for process analysis, genealogy, Material Readiness, mining and reporting.
+
+Explicit panel rule: every SMT panel has its own Panel Barcode. This identifies the physical panel and remains distinct from the individual MES UID / internal barcode / FRIWO barcode. MI / Link Panel establishes the relationship between those identities; do not collapse them into one barcode identity.

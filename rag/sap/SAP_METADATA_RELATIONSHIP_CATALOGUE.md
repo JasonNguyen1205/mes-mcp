@@ -1,7 +1,7 @@
 # SAP Relationship Catalogue — Candidate Register
 
-**Version:** 0.1.0  
-**Date:** 2026-10-30  
+**Version:** 0.1.0
+**Date:** 2026-10-30
 **Status:** Candidate hypotheses only; none are verified by this document.
 
 ## Evidence rule

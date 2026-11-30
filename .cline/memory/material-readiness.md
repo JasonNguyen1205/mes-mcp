@@ -934,3 +934,99 @@ Canonical dated evidence: `rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-29.m
 - MES staging shows missing-warning/transfer flags for 1851960 in FA and MI projections; this is a readiness signal, not a supply verdict.
 - Mining is an hourly scheduled oneshot; discovery is a separate ES-only task. MATDOC is paged in 90-day windows using durable composite keyset checkpoints. Local tests were 472 passed / 1 skipped, but post-deploy ES scope-status retrieval remains UNVERIFIED: zero hits for snapshot 20261028T210140Z conflicts with runner's “indexing OK”; follow-up Cline result retrieval failed. Diagnose via authorized mining inventory/query tools only. Do not use direct ES clients or silently re-query SAP.
 - Overall readiness remains UNVERIFIED; no READY_FOR_RELEASE or formal SHORTAGE.
+
+## 2026-11-12 — ES discovery recovery and ZP01 queue
+
+- Read rag/sap/MATERIAL_READINESS_ES_RECOVERY_AND_ZP01_QUEUE_2026-11-12.md before continuing the current Material Readiness queue.
+- ES discovery must use registered sap_query_mined_data via Local Cline. The current search tool uses mining_* indices; legacy mes-sap-mining-* counts are not necessarily searchable. Inventory is coverage only, not source completeness.
+- Snapshot scoping: unfiltered RESB results can mix snapshots. For SO 1030901, 99 hits were three snapshots of 33 rows each. _snapshot_id exact filter returned zero, while numeric _scan_id=1794275544 returned the 33-row snapshot 20261110T015224Z. Filter by _scan_id and verify _snapshot_id on hits.
+- SO 1030901: AUFK ZP01 / plant 1020 / LOEKZ null; latest existing snapshot has 33 RESB materials, 2,415 ST + 25 M + 500 G gross requirement, ENMNG=0. This is demand evidence, not a shortage verdict.
+- SO 1031542 has previous source-side AUFK LOEKZ=X and is excluded. Queue replacement 1031102 is ZP01 / plant 6730 / LOEKZ null in snapshot 20261112T080153Z; operational open/TECO status remains unverified.
+- Historical 2026-11-12 queue plan: explicit ten-order queue, 3,300-second resumable cycle. The actual snapshot outcome and current systemd state are recorded in the 2026-11-13 project status; do not assume queue completion.
+- ES recovery: GREEN, 42 active primary shards, zero unassigned shards and zero flood-stage blocks; disk was 89% used / about 102 GB free at last check. Monitor disk closely.
+- Full tests: 814 passed, 1 skipped; git diff --check passed. Preserve uncommitted work; do not commit or push without instruction.
+- AnythingLLM direct ingestion remains pending because the previously configured REST key was rejected and the sync script can read a database-stored API-key secret. Do not inspect/reuse that secret; use only an authenticated UI session or a valid user-provided REST key.
+- sap_knowledge_search has a fixed allowlist; new RAG files are not directly searchable unless added to the allowlist (requires a reviewed code/reload change) or summarized in an already allowed document. The 2026-11-12 bridge in SAP_MATERIAL_READINESS.md was retrieved for query 1031102 WERKS 6730 LOEKZ 1794470513 at score 5; the detailed note itself was not returned directly.
+- On ML-001, mes-mcp-material-readiness-mining.timer still runs the single-order runner.py, not zp01_queue_runner.py; no local AnythingLLM knowledge-sync timer/process was found. The queue runner is manually launched and resumable; do not assume hourly queue continuation. Do not change the existing timer without separate approval.
+
+## 2026-11-12 — SO 1031102 completed snapshot and fresh queue start
+
+- Historical 2026-11-12 snapshot 20261112T080153Z for SO 1031102 / plant 6730 finished COMPLETE_WITH_GAPS with zero source_errors and zero incomplete_streams. Candidate scope was complete (4,785 candidates, 4,369 eligible, 315 deletion-flagged excluded); that snapshot used random selection. Superseded by deterministic newest-created-first `ERDAT DESC, AUFNR DESC` implementation on 2026-11-13 after AUFK validation.
+- Superseding implementation update 2026-11-13: automatic ZP01 selection is deterministic newest-created first by verified `MV_PP_ORDER.ERDAT DESC, AUFNR DESC` after complete AUFK identity/plant/deletion cross-check. Missing or malformed ERDAT fails closed. AUFNR ascending keyset order remains pagination-only; final selection is sorted after full-scope collection.
+- SO 1031102 RESB had 25 rows, all deleted/terminal, zero open demand and zero open components. Signal ALL_RESERVATIONS_DELETED_BOM_REVALIDATION_REQUIRED; BOM rows 0 and MES staging/MI unverified. Material Readiness remains UNVERIFIED.
+- SO 1031102 order plan: output material 000000000001848810 / plant 6730, PSMNG 2987 ST, WEMNG 2985 ST; MARA/MARC details are in the dated ES recovery note. Local model synthesis skipped because Ollama was already busy with user inference.
+- Historical launch PIDs 4173905/4095539 are no longer active. Snapshot 20261112T085920Z ended INCOMPLETE_RESUMABLE: 1030901 completed with COMPLETE_WITH_GAPS; 1031075 timed out (124) with STALE_REPORT; eight orders remain unattempted. See outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md.
+- Previous 2026-11-10 ZP01 queue failures for 1031075, 1031364, 1031464, 1031479, 1031638, 1031652, 1031668 and 1031669 were caused by Elasticsearch connection refused at localhost:9200; not SAP source errors. 1031542 was correctly rejected by AUFK LOEKZ=X. Check ES GREEN before each queue cycle.
+- Historical checkpoint as of 2026-11-12: BOM retrieval was not implemented and the 1031102 report showed `SKIPPED_UNIFIED_ONLY`. Superseded by the 2026-11-13 bounded AFPO.VERID → MKAL → MAST → STKO → STAS → STPO collector; it remains `EVIDENCE_COLLECTED_NOT_VALIDATED_BOM` until live order reports and AENNR/STLST gates are reconciled. Do not interpret the old zero counts as BOM absence.
+Existing followup_order_scopes.py is hardcoded to 1030901 / snapshot 20261102T045107Z and is not production-ready: it does not use AFPO VERID/MKAL to select MAST, does not filter STPO by STAS-selected STLKN, and omits DATUV/AENNR/deletion/status effectivity. Do not run it as-is. The older sap_oracle.bom_structure_evidence uses _sap_rows and is prohibited for the unified-query-only worker. Implement BOM via oracle_mes_read_only_query and runner.run_indexed_scope after DD03L verification.
+
+## 2026-11-13 — current queue and miner state
+
+- Queue snapshot 20261112T085920Z initial state: 1030901 completed with COMPLETE_WITH_GAPS; 1031075 timed out (124) with STALE_REPORT; eight orders were not attempted. At the initial 01:07 status capture no queue parent was active; PID 3137528 later started at approximately 01:41 +07 and is waiting for the hourly runner lock.
+- The hourly systemd timer still launches the single-order runner.py, not the queue runner. At 2026-11-13 01:07 +07 it was processing SO 1030057 / plant 6730, scan 1794506555; EBAN completed 2,520 rows over six pages, later EBAN MCP/ES indexing calls continued, and no final report was yet present. The service has TimeoutStartSec=3600. Do not overlap miners or change the timer without reviewed approval.
+- Current ES check: GREEN, 42 active primary shards, zero unassigned; disk 89% used / about 99 GB free.
+- The old hardcoded BOM prototype was moved to archive/deprecated/material-readiness/followup_order_scopes_20261102.py; it is retained for audit and must not be executed.
+- Full current status and ordered backlog: outputs/mes-learning/MATERIAL_READINESS_PROJECT_STATUS_2026-11-13.md.
+- Full suite rerun after 2026-11-13 cleanup: 814 passed, 1 skipped in 47.93s; compileall and git diff --check passed. Ruff is not installed.
+- Knowledge retrieval check: sap_knowledge_search retrieved the 2026-11-13 current status bridge from SAP_MATERIAL_READINESS.md with score 8; RAG_INDEX also exposes the status entry. Arbitrary new files are still not directly searchable through the fixed allowlist.
+- Superseding implementation update 2026-11-13: added bounded `oracle_mes_read_only_query` extraction in runner.py: AFPO.VERID → MKAL validity/lot-size → exact MAST usage/alternative/lot range → STKO → STAS-selected nodes → STPO items. DD03L active metadata was verified live for AFPO/MKAL/MAST/STKO/STAS/STPO. The collector is deliberately `EVIDENCE_COLLECTED_NOT_VALIDATED_BOM`: GSTRP is only a basic-start explosion-date proxy; nonblank AENNR still needs change-master effectivity, and STLST customizing semantics are not verified. Fresh queue reports are required before claiming an order-specific BOM selection.
+- 2026-11-13 queue safety: queue runner waits for `runner.lock`, queue children set `MR_MINING_QUEUE_CHILD=1`, and the hourly single-order runner skips when the queue-state lock is held. The systemd timer itself remains unchanged. Detailed recovery note added to the `sap_knowledge_search` fixed allowlist; tests pass, but running MES MCP service activation/retrieval remains pending until mining workers stop.
+- 2026-11-13 cleanup: archived unreferenced one-off scripts from `scripts/material-readiness-mining/` into `archive/deprecated/material-readiness/`: old BOM prototype, direct/legacy EBAN/PR/PO collectors, one-off EKKN, QAMB/MATDOC reversal and QM customizing probes, and stale static batch shell script (included deletion-flagged 1031542). No runtime imports/references or active processes found. Supported entry points now are `runner.py` and `zp01_queue_runner.py` only.
+
+
+## 2026-11-13 14:55 +07 — ES/MES continuation while S4 is unavailable
+
+- User directed the worker to continue using indexed Elasticsearch data and MES evidence instead of waiting for the S4 DB-link authentication failure.
+- ES was accessed only through MES MCP sap_query_mined_data; MES operational/context data only through MES MCP oracle_mes_read_only_query / oracle_mes_order_research. No direct Elasticsearch or direct database client was used.
+- Important correction: MES order research requires the eight-digit MES PART_NO form (e.g. SAP material 1848810 -> MES part 01848810). The earlier unpadded lookup was insufficient; the corrected padded lookup is the evidence retained below.
+- Exact cross-order snapshot: 20261112T085920Z. Ten ZP01 orders across plants 1020 (6) and 6730 (4); TRACE.MV_PP_ORDER returned one verified row per order.
+- Active RESB: 125 lines across nine orders, 103 unique material/plant pairs. 1031102 has 25 reservation rows, zero active (25 XLOEK, 18 KZEAR). 19 active lines carry XFEHL=X: 1031075(2), 1031364(4), 1031638(5), 1031652(8). Blank XFEHL is not proof of no shortage.
+- MES MV_MATERIAL_GROUP supplied descriptions for all 108 finished-good/component materials requested and for indexed BOM components. Ten BOMs were inspected; 1030901 BOM evidence is older (snapshot 20261102), other BOM evidence is from 20261112. BOM/RESB differences remain unresolved where alternative-item, multi-level/phantom or UoM semantics are not present in the index.
+- MARD/MCHB: all 103 material/plant scopes queried completely in the exact snapshot; all returned stock buckets zero. Special-stock MSKU/MSLB coverage is stale for plant 1020 (20261102) and absent for plant 6730.
+- Procurement: date-scoped EBAN follow-up across all 103 material/plant pairs found 87 unconverted PR candidates (58 plant 6730 on BADAT 20261112; 29 plant 1020 on BADAT 20261008/20261105/20261109/20261110); all 361 exact-date queries completed. This is complete for those dates, not all PR history. EKPO has 57 open-flag PO candidates (47 plant 1020, 10 plant 6730), not all truly open. No active RESB PR/PO links and no EKKN account assignments for those 57 items.
+- QM: 15 QALS lots found; every returned QAVE valuation is A. Plant 6730 PO 4500087796 has 661 movement-107 quantity and 451 movement-109 release; 210 remains in valuated GR-blocked stock, with no matching QALS lot for batch 9000004788. Other open PO/GR evidence is itemized in the report.
+- MES execution: only 1031102 has SHOP_ORDER_HISTORY identity and station units. DATA_ICT = 3,570 records / 2,985 distinct units; AFPO and MASTER_PRODUCTION_SCHEDULE both show 2,985/2,987 (99.93%). Active statuses I0045 TECO and I0009 CNF; I0002 REL inactive. SHOP_ORDER_HISTORY.CONFIRM=0 is not reconciled with the active CNF status. Direct packing detail returned zero rows; DATA_REWORK query returns DatabaseError, so route closure remains partial. Other nine orders have no current identity/station/packing units; route candidates exist for 1031364(13), 1031638(2), 1031652(6).
+- Detailed report: outputs/mes-learning/MATERIAL_READINESS_ES_MES_REPORT_2026-11-13.md (809 lines, 82 KB). Evidence extracts: 20261113T1327Z-material-readiness-es-order-evidence.json; 20261113T1335Z-material-readiness-component-stock-es-mes.json; 20261113T1400Z-material-readiness-procurement-es.json; 20261113T1415Z-material-readiness-po-gr-qm-es.json; 20261113T1425Z-material-readiness-po-gr-qm-1020-es.json; 20261113T1440Z-material-readiness-bom-material-descriptions.json; 20261113T1450Z-material-readiness-mes-status-schedule.json; 20261113T1455Z-material-readiness-mes-order-research.json; 20261113T1505Z-material-readiness-date-scoped-pr-es.json.
+- Overall Material Readiness remains UNVERIFIED / NOT READY TO PROMOTE: zero indexed stock, XFEHL lines, no order-specific procurement allocation, incomplete PR/PO/QM coverage, BOM/RESB discrepancies, incomplete MES rework/packing evidence, and S4 authentication failure.
+- No production writes, secret/config changes, service restarts, deployments, commits or pushes. Existing dirty worktree preserved.
+
+
+## 2026-11-13 — Cross-agent immediate knowledge capture rule
+
+Canonical policy: rag/mes-anything/MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md. All agents (ChatGPT, Cline/subagents, MES MCP, SAP agents, Copilot, Codex, AnythingLLM and future agents) must capture confirmed reusable knowledge into canonical domain RAG during the same work cycle with provenance, scope, grain, timestamp and evidence class; update indexes/checkpoints; and verify external ingestion/retrieval separately. This workspace memory is only a pointer, not proof that other agents or vector stores synchronized. Material Readiness can proceed using ES-mined data, MES evidence, supplied SAP metadata and general SAP reference knowledge without waiting for S/4 DB-link availability. Keep standard SAP semantics, locally verified behavior, dated cases and hypotheses distinct.
+
+
+## Mandatory downstream knowledge sync and retrieval gate (2026-11-13 — user-confirmed)
+
+For every confirmed reusable finding, canonical RAG capture is only the first step. In the same work cycle, every agent/subagent MUST enumerate applicable configured consumers (AnythingLLM workspaces, Qdrant collections, Cline/project memory, MES MCP/SAP agents, Copilot, Codex and other registered runtimes), run each approved ingestion workflow, and independently verify ingestion/manifest, embedding/index completion and retrieval of the exact updated source/version using a representative query. Record a per-target PASS/FAILED/BLOCKED/NOT_APPLICABLE ledger with timestamp, source/version, manifest, retrieval query/result identity and blocker/recovery action. Do not mark the task complete while any applicable target is pending, failed or blocked; report KNOWLEDGE_CAPTURED, SYNC_PARTIAL, SYNC_VERIFIED or SYNC_BLOCKED precisely. Upload success, file presence, HTTP health or vector count alone is not retrieval proof. Use only approved workflows; never bypass access controls or expose secrets. Retries must be idempotent and must not create duplicate records. If an agent cannot perform a target's sync, it must create a durable handoff to the authorized owner; handoff is not sync verification.
+
+
+## Canonical SAP Work Center / MES Routing policy (2026-11-16)
+
+Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every task involving production-order level, SAP Work Centers, SAP operations/routing, MES Routing or station execution. The rule is: SAP Work Center classifies the MES production level; SAP operation/routing context is separate; MES Routing defines the MES station sequence; actual execution requires independent station/unit evidence. Do not infer mappings or collapse multiple Work Centers. `V_PRODUCTION_PLAN` is not the sole classification source, an empty result proves nothing beyond that query scope, and `PRODUCTION_PLAN_IFS` is not an approved fallback. Schema-only `SAP_OPERATION_LIST` verification does not prove business rows or a local Work Center-to-level mapping.
+
+
+## 2026-11-17 — Superseding production-order population rule
+
+- User-confirmed: `TRACE.V_PRODUCTION_PLAN` contains only production orders currently in Released status. It is not the complete production-order population and must not be used to enumerate all production orders.
+- Use `TRACE.MV_PP_ORDER` as the production-order master/population source.
+- `TRACE.MV_PP_ORDER` has no PART_NO/MATNR column in the live-verified schema. For MES part searches, map exact `TRACE.SHOP_ORDER_HISTORY.PART_NO` to `TRACE.MV_PP_ORDER.AUFNR` through normalized/12-character zero-padded `ORDER_NO`.
+- Keep the MES PART_NO exact, including significant leading zeros such as `01960823`; do not pad this key to SAP MATNR length for the MES history join.
+- V_PRODUCTION_PLAN may be used only as supplementary evidence for its Released-only planning/routing scope.
+- MV_PP_ORDER existence does not itself prove Released, TECO, CLSD, started, active, finished or packed status. Verify each status/execution dimension independently.
+- Live validation: four previously investigated SOs were found in MV_PP_ORDER; part 20003377 returned six bounded candidates (five ZP01, one ZP08), 20000446 returned five, and 01960823 returned six through the MV_PP_ORDER + SHOP_ORDER_HISTORY join. Scope remains bounded, not a complete historical inventory.
+- Canonical detailed rule: `rag/mes/MES_PRODUCTION_ORDER_POPULATION_RULE_2026-11-17.md`.
+- This supersedes earlier notes at lines describing V_PRODUCTION_PLAN as the primary production-order population/identity source. Preserve those notes as historical, not current policy.
+
+
+## 2026-11-30 — ZTB_PPDS_HISTORY metadata capture
+
+- Canonical schema note: `rag/sap/ZTB_PPDS_HISTORY_METADATA_2026-11-30.md`; complete workbook field extract: `inputs/ZTB_PPDS_HISTORY_DDIC_2026-11-30.tsv`.
+- Use `ZTB_PPDS_HISTORY.ORDNO` for order number (CHAR, 12 characters). `ORDID` is a separate APO internal UID (CHAR, 22 characters). There is no exact `ORDERID` field; never use it in a query against this object.
+- The user workbook declares 123 fields and key markers `MANDT, CREATE_DATE, CREATE_TIME, ITEM` (L0 only). The approved live metadata scan reported 135 columns and confirmed the ORDNO/ORDID/ORDTYPE names and lengths (L2). Preserve the inventory discrepancy; do not infer full live key/grain from workbook key markers.
+- Live metadata task: `task-28dee9853b98`, completed 2026-11-30. The separate bounded data sample task for SO 1030247 is independent and must not be treated as complete until its tool result is captured.
+
+
+## PPDS history paging implementation — 2026-11-30
+
+Accepted direct-source PPDS paging is documented in `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` and implemented by `src/mes_mcp/ppds_pagination.py`. Use 25-row keyset pages on `(CREATE_DATE, CREATE_TIME, ITEM)`, exact `MANDT`/`ORDNO` filters, explicit live-DDIC-verified projection, authenticated Local Cline MCP → unified MES MCP only, and durable worker checkpoints. The 1030247 capture is a scoped historical snapshot (1,956 rows, 79 pages, 2026-09-25 through 2026-11-29), not a current status or global DDIC key proof. One-off approval does not globally re-enable live S/4. See canonical contract for all caveats.

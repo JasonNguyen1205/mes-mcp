@@ -1,9 +1,18 @@
 # MES Core Logic — Verified Knowledge for RAG
 Status: consolidated business logic; evidence tiers are explicit. Updated 2026-10-03.
 
-## Order-level routing entry point
+## Production level, SAP Work Center, SAP operations and MES Routing
 
-For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as the primary production-plan source. Live Oracle metadata verifies that it contains `ORDER_NO`, `PART_NO`, `CONTRACT`, `RELEASE_NO`, `SEQUENCE_NO`, `OPERATION_NO`, `WORK_CENTER_NO`, `WORK_CENTER_DESCRIPTION`, `AUFNR`, and `AUFPL`. Use the path `ORDER_NO -> V_PRODUCTION_PLAN -> AUFNR/AUFPL and operation context -> SAP operation/routing context`. `previous-ERP production-plan object` is a lower-level verification/fallback source, not the preferred entry point. A `TRACE.ROUTING` query keyed only by `PART_NO` remains a part/revision-level candidate, not proof of an SO's effective routing.
+The former V_PRODUCTION_PLAN-first order-level routing interpretation is superseded. Read `MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for the canonical rule:
+
+- SAP Work Center associated with the SAP Production Order is the MES production-level classification input (SMD/SMT, MI, Final Assembly, etc.).
+- SAP operation/routing context is separate from MES Routing.
+- MES Routing defines MES station sequence.
+- Actual station execution requires independent station/unit evidence.
+- `TRACE.V_PRODUCTION_PLAN` is a planning projection with verified columns, not the sole production-level classifier. A bounded empty result does not establish that the order has no Work Center, production level or MES Routing.
+- Do not use the excluded legacy-named production-plan view as a fallback for an empty `V_PRODUCTION_PLAN` result.
+- No local Work Center-to-production-level code mapping is approved until business rows/reference data are verified.
+
 
 ## 1. Identity and genealogy
 
@@ -25,10 +34,12 @@ For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as t
 - Sample-only: `LINK_BARCODE_PANEL.PCB_BARCODE` matched `BARCODE.BARCODE` in 1,000/1,000 first-row and 5,000/5,000 block-sampled rows, with matching order/part; full-table join timed out. `MES_INTERNAL_UID.EXTERNAL_UID` matched `GSID_SERIAL_ID.SERIAL_ID` in 100/1,000 sampled rows, all with matching FA order/part. A 5,000-row block sample of current `LINK_BARCODE_HOUSING` found zero FRIWO-to-BARCODE or CUSTOMER-to-GSID matches despite a code-defined supplier-link path; its current population/lifecycle remains unresolved.
 - `LINK_BARCODE_HOUSING.BARCODE_ID` is assigned by its own sequence and is not a key to `BARCODE.BARCODE_ID`. Similar numeric IDs across tables can be sequence collisions.
 
-### Shop Order lookup priority
-- Administrator-confirmed query rule: retrieve Shop Order identity/information from `TRACE.V_PPRODUCTION_PLAN` first. Fall back to `TRACE.SHOP_ORDER_HISTORY` only when the production-plan view has no matching record, the query fails, or it does not expose the required Shop Order fields.
-- Report the source actually used and the fallback reason. Do not label history as the primary identity source when the production-plan view supplied the result.
-- Keep `TRACE.V_PRODUCTION_PLAN` as the separately defined order-level routing/operation source where that is the routing contract; do not conflate it with the Shop Order identity lookup rule above.
+### Shop Order / SAP Production Order identity
+- MES SO / `ORDER_NO` and SAP `AUFNR` are the same production-order identifier after safe leading-zero normalization. Preserve original values and provenance; handle NULL and all-zero values explicitly.
+- Do not require `TRACE.SAP_SHOP_ORDERS` or another bridge row as a prerequisite for identity resolution.
+- `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones: `GSTRP` Basic Start, `GLTRP` Basic Finish, `GSTRS` Scheduled Start, `GLTRS` Scheduled Finish.
+- Use `TRACE.SHOP_ORDER_HISTORY` for its verified MES order-description/context fields; keep its grain and fields separate from SAP status and operation evidence.
+- A missing row in a plan projection or bridge does not invalidate the canonical SO/AUFNR identity. Query errors are not empty results.
 
 ## 2. Order genealogy and production identity
 
@@ -119,7 +130,7 @@ For Order No level routing identification, prefer `TRACE.V_PRODUCTION_PLAN` as t
 - For current-factory MES analysis, use `CONTRACT = '7'` as the default factory scope when the queried object carries a contract dimension. Do not silently substitute contract `0` or infer that a part-level route under another contract is the applicable route for this factory.
 - Preserve contract in composite production identity and joins wherever available (`CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO`). If a source object has no contract column, document the scope limitation and validate its order/part linkage through an explicit bridge.
 - This is an administrator-confirmed business rule, not a claim that every historical record in MES belongs to contract 7. Historical records and cross-factory analysis must retain their recorded contract.
-- For SO-specific routing, verify the order's contract and the effective MES route/revision under contract 7 before declaring required station gates. A candidate route with `CONTRACT = '0'` is not sufficient evidence of the current factory's route.
+- For SO-specific routing, verify the order's contract and the effective MES route/revision under contract 7 before declaring required station gates. A part-level route that happens to carry `CONTRACT = '0'` is still the Part-level shared/standard baseline when rows exist; it does not prove this order was planned to follow it or actually traversed it. SO-specific planning and actual execution are separate resolution steps.
 
 ## MES_learning repository-derived knowledge — reviewed 2026-10-07
 
@@ -149,10 +160,10 @@ The repository `JasonNguyen1205/MES_learning` is an additional historical/techni
 
 ### Data integrity / learning-loop rules
 - `MES_learning/docs/learning/README.md` explicitly separates live Oracle evidence from RAG/known rules and requires a bounded live query plus evidence normalization before promoting a learning candidate.
-- It identifies four evidence layers: order master, planning, actual production, and finished/packing.
+- It identifies four report-evidence layers: order master, planning, actual production, and finished/packing. This report evidence chain is distinct from the five SAP/MES routing dimensions in MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md.
 - A planned order is not automatically a production-active order; an undocumented plant rule should become an explicit question rather than an inferred rule.
 - Raw live production learning artifacts belong in ignored runtime output, while reviewed/curated rules belong in `rag/mes/`.
 
 ### Knowledge boundary
 - The repository contains useful older schema inventories, view definitions, SQL examples, Redis/OEE implementation and agent instructions, but some facts are dated (many generated in 2023-2026-03). Do not use repository row counts, indexes, or historical view definitions as current production facts without live verification.
-- `MES_learning` search did not establish `TRACE.V_PPRODUCTION_PLAN` as a repository-documented object. Therefore the administrator-confirmed `V_PPRODUCTION_PLAN`-first Shop Order identity rule remains authoritative in this project, and must not be replaced by the older repository `V_PRODUCTION_PLAN` guidance.
+- Superseded: the historical `V_PPRODUCTION_PLAN`-first Shop Order identity rule and `V_PRODUCTION_PLAN`-first production-level/routing interpretation are not current authority. Apply `ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md` for SO/AUFNR identity and dates, and `MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for SAP Work Center production-level classification, SAP operation context, MES Routing and actual execution.

@@ -77,3 +77,7 @@ When verified knowledge changes that affect IFS-named objects:
 4. Update `.cline/memory/material-readiness.md` (or equivalent workspace memory) to mark IFS sources as blocked/unverified.
 5. Verify retrieval from each knowledge store returns the exclusion notice where applicable.
 6. If sync fails, record pending state and continue monitoring — do not claim synced.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

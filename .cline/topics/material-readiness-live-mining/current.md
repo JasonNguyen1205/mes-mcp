@@ -109,3 +109,51 @@ Key findings: RESB open demand 5,000 ST on reservation 8366249; MARD LABST/INSME
 - Resolved QAVE code meanings for the 70 matched lots: AUTO/A/P_EWM_A = 60; AC10/A/P_EWM_A = 7; RJ10/R/P_EWM_R = 3. QPCT labels AC10 as Released and RJ10 as Rejected; TQ07 marks both EWM follow-up actions enabled. Three rejected lot IDs: 010000000465, 010000000150, 010000000151.
 - Attempted ES-only QALS lookups for those three lots through Local Cline task task-f4457457e707; failed before any tool call because mes-mcp__sap_query_mined_data is absent from the live 35-tool Local Cline catalog. No QALS query executed; no direct ES or SQL substitute used.
 - Next action: authorize/register the MES MCP ES search tool in Local Cline's catalog and task allowlist, then rerun only those three QALS lookups. Overall MR remains UNVERIFIED; QALS status and QAMB↔MATDOC lifecycle are still open.
+
+## 2026-11-13 — Six-step backlog checkpoint
+
+Steps 1–5 are complete. Step 6 focused validation is complete: 225 passed / 1 skipped for policy, allowlist and source-contract tests; 116 passed for runner, mining-contract, Local Cline dispatch and mining-safe-path tests. Total 341 passed / 1 skipped. compileall and git diff --check passed. The undefined base_date fixture in the duplicate-BOM-version test was corrected to runner.date(2026, 11, 13).
+
+The eight DDIC-verified catalog gaps (EKET, EKES, EKKN, MAST, MKAL, STAS, STKO, STPO) are now listed in ALLOWED_TABLE_PREFIXES with provenance comments. SAP_OBJECTS was not widened. EINE, RESBD and T000 remain excluded from SAP business-row authorization.
+
+MAST LOSVN/LOSBS are verified QUAN(13,3) lower/upper lot-size fields; MAST 0.000/0.000 semantics remain UNVERIFIED. DDIC3VI remains UNVERIFIED after the exact-path rejection. MES execution/staging/kanban/line fulfillment/MI remains a separate proposal and is not mixed into SAP readiness.
+
+The exact ZP01 snapshot 20261112T085920Z remains unchanged: 1/10 COMPLETE_WITH_GAPS, 9/10 PARTIAL. No partial report was promoted. Overall Material Readiness remains UNVERIFIED. Preserve the two-worker ceiling; no production writes, service/config changes, restarts, deployments, commits or pushes.
+
+
+## 2026-11-13 live SAP verification — production-version BOM gate
+
+Read-only live source checks through the registered Local Cline local-cline__mes_read_only_query alias (unified oracle_mes_read_only_query): all four exact query scopes returned VERIFIED, cache miss, page_exhausted=true; each scope_complete=false applies only to the broader reconciliation, not to the exact two-row query.
+
+| Order | Plant | Material | Qty/UOM | AFPO version | MES basic dates |
+|---|---:|---|---:|---|---|
+| 1031102 | 6730 | 1848810 | 2,987 ST | 1X01 | 2026-10-24 to 2026-10-29 |
+| 1031364 | 6730 | 1899656 | 2,365 ST | 1X01 | 2027-01-01 to 2027-01-04 |
+
+Live MKAL rows: both materials have version 1X01, usage 3, alternative 01, valid 2022-12-01 through 9999-12-31, lot-size range 0–99,999. Live MAST rows: material 1848810 -> BOM 00002233 and material 1899656 -> BOM 00004141, both usage 3 / alternative 01, with LOSVN=0, LOSBS=0. Live MARA confirms base UOM ST for both.
+
+Interpretation: these orders carry an explicit production version on AFPO; the selected MKAL version independently covers both order quantities and dates. Therefore MAST.LOSVN/LOSBS are retained as raw assignment evidence and are not used as a second lot-size gate. No meaning is inferred for the literal MAST 0/0 values. The unique MAST assignment still supplies the BOM number/alternative. The focused collector regression now tests MAST 0/0 with a valid MKAL range.
+
+This verifies production-version selection and the material-to-BOM assignment only. It does not yet verify STKO header effectivity, STAS selection nodes, STPO component items, procurement, stock, GR/reversals, QM release, UOM conversion, or line fulfillment. Do not promote either order to complete until those evidence layers are verified.
+
+
+## 2026-11-13 14:55 +07 — ES/MES continuation while S4 is unavailable
+
+- User directed the worker to continue using indexed Elasticsearch data and MES evidence instead of waiting for the S4 DB-link authentication failure.
+- ES was accessed only through MES MCP sap_query_mined_data; MES operational/context data only through MES MCP oracle_mes_read_only_query / oracle_mes_order_research. No direct Elasticsearch or direct database client was used.
+- Important correction: MES order research requires the eight-digit MES PART_NO form (e.g. SAP material 1848810 -> MES part 01848810). The earlier unpadded lookup was insufficient; the corrected padded lookup is the evidence retained below.
+- Exact cross-order snapshot: 20261112T085920Z. Ten ZP01 orders across plants 1020 (6) and 6730 (4); TRACE.MV_PP_ORDER returned one verified row per order.
+- Active RESB: 125 lines across nine orders, 103 unique material/plant pairs. 1031102 has 25 reservation rows, zero active (25 XLOEK, 18 KZEAR). 19 active lines carry XFEHL=X: 1031075(2), 1031364(4), 1031638(5), 1031652(8). Blank XFEHL is not proof of no shortage.
+- MES MV_MATERIAL_GROUP supplied descriptions for all 108 finished-good/component materials requested and for indexed BOM components. Ten BOMs were inspected; 1030901 BOM evidence is older (snapshot 20261102), other BOM evidence is from 20261112. BOM/RESB differences remain unresolved where alternative-item, multi-level/phantom or UoM semantics are not present in the index.
+- MARD/MCHB: all 103 material/plant scopes queried completely in the exact snapshot; all returned stock buckets zero. Special-stock MSKU/MSLB coverage is stale for plant 1020 (20261102) and absent for plant 6730.
+- Procurement: date-scoped EBAN follow-up across all 103 material/plant pairs found 87 unconverted PR candidates (58 plant 6730 on BADAT 20261112; 29 plant 1020 on BADAT 20261008/20261105/20261109/20261110); all 361 exact-date queries completed. This is complete for those dates, not all PR history. EKPO has 57 open-flag PO candidates (47 plant 1020, 10 plant 6730), not all truly open. No active RESB PR/PO links and no EKKN account assignments for those 57 items.
+- QM: 15 QALS lots found; every returned QAVE valuation is A. Plant 6730 PO 4500087796 has 661 movement-107 quantity and 451 movement-109 release; 210 remains in valuated GR-blocked stock, with no matching QALS lot for batch 9000004788. Other open PO/GR evidence is itemized in the report.
+- MES execution: only 1031102 has SHOP_ORDER_HISTORY identity and station units. DATA_ICT = 3,570 records / 2,985 distinct units; AFPO and MASTER_PRODUCTION_SCHEDULE both show 2,985/2,987 (99.93%). Active statuses I0045 TECO and I0009 CNF; I0002 REL inactive. SHOP_ORDER_HISTORY.CONFIRM=0 is not reconciled with the active CNF status. Direct packing detail returned zero rows; DATA_REWORK query returns DatabaseError, so route closure remains partial. Other nine orders have no current identity/station/packing units; route candidates exist for 1031364(13), 1031638(2), 1031652(6).
+- Detailed report: outputs/mes-learning/MATERIAL_READINESS_ES_MES_REPORT_2026-11-13.md (809 lines, 82 KB). Evidence extracts: 20261113T1327Z-material-readiness-es-order-evidence.json; 20261113T1335Z-material-readiness-component-stock-es-mes.json; 20261113T1400Z-material-readiness-procurement-es.json; 20261113T1415Z-material-readiness-po-gr-qm-es.json; 20261113T1425Z-material-readiness-po-gr-qm-1020-es.json; 20261113T1440Z-material-readiness-bom-material-descriptions.json; 20261113T1450Z-material-readiness-mes-status-schedule.json; 20261113T1455Z-material-readiness-mes-order-research.json; 20261113T1505Z-material-readiness-date-scoped-pr-es.json.
+- Overall Material Readiness remains UNVERIFIED / NOT READY TO PROMOTE: zero indexed stock, XFEHL lines, no order-specific procurement allocation, incomplete PR/PO/QM coverage, BOM/RESB discrepancies, incomplete MES rework/packing evidence, and S4 authentication failure.
+- No production writes, secret/config changes, service restarts, deployments, commits or pushes. Existing dirty worktree preserved.
+
+
+## 2026-11-26 — Current evidence handoff
+
+The ten-order ZP01 live validation is summarized in `outputs/mes-learning/MATERIAL_READINESS_ZP01_LIVE_VALIDATION_2026-11-25.md/.json` and `/home/jason_nguyen/mes-anything/knowledge/agent-briefings/MES_ANYTHING_AGENT_KNOWLEDGE_HANDOFF_2026-11-26.md`. Verdict remains UNVERIFIED; release blocked; shortage not proven. The separate worker/miner remains paused. Continue only with bounded, approved evidence analysis and close named allocation/release/stock/QM/BOM gates.

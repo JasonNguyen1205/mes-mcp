@@ -1,13 +1,25 @@
 # GitHub Copilot instructions for MES MCP and Material Readiness
 
+## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
+
+- User instruction re-enables live SAP S/4HANA and `@S4` queries across MES Anything. Use only unified MES MCP `oracle_mes_read_only_query` via authenticated Local Cline MCP; SELECT/WITH only, verified DDIC metadata, approved object allowlists, binds, narrow filters, deterministic bounded pagination and explicit timeouts.
+- Keep production read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports. No DML/DDL, writes, MV refreshes, service/configuration/secret changes, restart or deployment without separate authorization.
+- `sap_query_mined_data` remains for indexed snapshots; distinguish indexed evidence from live observations. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
+
+
+
 ## Source-of-truth and execution boundaries
-- Treat MES MCP as the approved read-only route for live MES/SAP evidence. For SAP reads use the unified MES MCP oracle_mes_read_only_query path with SELECT/WITH only, verified columns, bound parameters, bounded time/page limits, deterministic ordering and keyset pagination.
+- Treat unified MES MCP as the approved read-only route for live MES and SAP evidence. Live S/4 / `@S4` is re-enabled project-wide; use `oracle_mes_read_only_query` with verified metadata, allowlists, SELECT/WITH-only, binds, narrow scope, bounded pagination and timeouts. Use `sap_query_mined_data` for indexed SAP snapshots.
 - Never use direct Oracle clients, SQL*Plus, SAP GUI/client, DB shells, or alternate SAP query wrappers. Do not write production data, refresh materialized views, change credentials/configuration, deploy, or restart services unless separately authorized.
 - Preserve all existing dirty/untracked work. Never reset, clean, stash-overwrite, or discard changes as a shortcut. Review git status before edits; use surgical changes and inspect the final diff.
 - Keep live evidence, historical knowledge, hypotheses, query failures, scoped no-match results, and business verdicts distinct. TIMEOUT or NOT_FOUND_IN_SCOPE does not prove global absence.
 - RAG and AnythingLLM are knowledge sources, not live production truth. Do not claim live verification unless the authorized tool actually returned usable evidence.
 
-## Material Readiness
+## MES/MOM process learning and report contracts
+- Before MES/MOM process, genealogy, routing, packaging or reporting work, read `rag/mes/MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md`, `docs/learning/MES_MOM_PROCESS_CATALOGUE_2026-11-16.md` and `docs/learning/MES_MOM_REPORT_CONTRACTS_2026-11-16.md`. Treat report contracts as DRAFT/CODE-MAPPED until scoped live evidence is independently verified.
+- Use registered MCP tool descriptors as the authority for available tools; the legacy `preview_traceability` is a stub, and station throughput currently returns UNVERIFIED pending its approved source/bridge. Do not calculate OEE without verified availability, performance and quality denominators.
+- For ChatGPT-coordinated repository work on FVN-ML-001, use direct authorized RDC by default; Local Cline delegation requires a concrete reason. See `.clinerules/01-rdc-first-execution.md`.
+
 - Overall readiness must remain UNVERIFIED whenever any mandatory demand, effective BOM, UOM, eligible stock, GR/reversal, receipt-specific QM/usage decision, allocation, or need-date gate is unresolved. Do not issue READY_FOR_RELEASE or formal SHORTAGE from partial evidence.
 - Normalize leading zeroes when comparing MES SO/ORDER_NO with SAP AUFNR, while preserving original keys. TRACE.MV_PP_ORDER is the confirmed source for GSTRP/GLTRP/GSTRS/GLTRS date milestones.
 - Never infer procurement source from a material description alone. Verify plant MARC BESKZ and SOBSL plus production-order evidence. A phantom assembly is not a normal standalone output order and should not be sent to PR/PO checks merely because AFPO has no output row.
@@ -22,4 +34,43 @@
 - Discovery tasks read ES-indexed data; they must not silently bypass ES with live SAP queries when the index is missing or stale. Report ES_UNAVAILABLE, NOT_FOUND_IN_INDEX_SCOPE, STALE, INCOMPLETE, QUERY_ERROR or TIMEOUT as pipeline states, not business verdicts.
 - A successful HTTP health check does not prove ingestion. The latest recorded checkpoint showed ES HTTP 200 but no mining* indices and no separate SAP-to-ES miner process; continuous mining is NOT VERIFIED active. Do not claim otherwise or start/restart the service as part of knowledge work.
 - Workers propose candidate rules; independently validate with multiple live cases, disconfirming examples and coverage before canonical RAG/AnythingLLM promotion. A single case remains case-specific.
-- For AnythingLLM, update reviewed RAG source documents first, then use the repository knowledge-sync workflow and verify upload/embedding status. Do not claim sync completed without a successful manifest/API verification.
+- After evidence validation and approval for canonical RAG promotion, automatically trigger the approved AnythingLLM publishing workflow in the same work cycle; no separate sync request is required. Verify manifest/source version, embedding/index completion and exact-source retrieval from the configured Qdrant-backed collection. Do not publish unapproved drafts, hypotheses, restricted content or volatile production facts.
+
+
+## Cross-agent confirmed-knowledge capture
+- Before MES/SAP/Material Readiness work, read rag/mes-anything/MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md.
+- Record confirmed reusable findings in canonical domain RAG during the same work cycle, with source, timestamp/snapshot, query scope, grain, keys, evidence class and limitations; update the relevant index and checkpoint.
+- Distinguish SAP-standard reference semantics from local verified behavior and case-specific evidence.
+- ES-mined data and MES evidence can support continued analysis without waiting for S/4 DB-link availability. Do not bypass approved tools or infer live facts from generic SAP knowledge.
+- Do not claim AnythingLLM/Qdrant/other-agent synchronization until ingestion and retrieval are independently verified.
+
+
+## Mandatory downstream knowledge sync and retrieval gate (2026-11-13 — user-confirmed)
+
+For every confirmed reusable finding that passes evidence validation and approval for promotion, canonical RAG capture is followed by AUTOMATIC downstream synchronization in the same work cycle. Every agent/subagent MUST enumerate applicable configured consumers (AnythingLLM workspaces, Qdrant collections, Cline/project memory, MES MCP/SAP agents, Copilot, Codex and other registered runtimes), automatically trigger each approved ingestion workflow without waiting for a separate sync request, and independently verify ingestion/manifest, embedding/index completion and retrieval of the exact updated source/version using a representative query. Record a per-target PASS/FAILED/BLOCKED/NOT_APPLICABLE ledger with timestamp, source/version, manifest, retrieval query/result identity and blocker/recovery action. Do not mark the task complete while any applicable target is pending, failed or blocked; report KNOWLEDGE_CAPTURED, SYNC_PARTIAL, SYNC_VERIFIED or SYNC_BLOCKED precisely. Upload success, file presence, HTTP health or vector count alone is not retrieval proof. Use only approved workflows; never bypass access controls or expose secrets. Retries must be idempotent and must not create duplicate records. If an agent cannot perform a target's sync, it must create a durable handoff to the authorized owner; handoff is not sync verification.
+
+
+## Canonical SAP Work Center / MES Routing policy (2026-11-16)
+
+Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every task involving production-order level, SAP Work Centers, SAP operations/routing, MES Routing or station execution. The rule is: SAP Work Center classifies the MES production level; SAP operation/routing context is separate; MES Routing defines the MES station sequence; actual execution requires independent station/unit evidence. Do not infer mappings or collapse multiple Work Centers. `V_PRODUCTION_PLAN` is not the sole classification source, an empty result proves nothing beyond that query scope, and `PRODUCTION_PLAN_IFS` is not an approved fallback. Schema-only `SAP_OPERATION_LIST` verification does not prove business rows or a local Work Center-to-level mapping.
+
+
+## SAP business-object access policy
+
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit a separate coordinator-led live SAP S/4 read-only evidence step when required by an approved evidence plan; use only authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots.
+
+
+## Current shared knowledge and code map
+
+For cross-domain business context, read `rag/mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md`. For implementation ownership and tool boundaries, read `rag/mes-anything/MES_MCP_CODE_MAP_2026-11-16.md`. These summaries are subordinate to the detailed canonical domain rules linked from the RAG indexes; historical snapshots are not current authority where they conflict.
+
+
+## Shared MES/MOM agent execution workflow
+- Follow `.cline/skills/mes-reporting/SKILL.md` as the common workflow contract and `docs/MES_AGENT_MODULE_CATALOG.md` for logical role boundaries.
+- Use `mes_intelligence_report` for the six governed report families; do not create parallel report logic in agent prompts.
+- Use `rag/mes/MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md` and `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md` for process semantics. Preserve candidate vs verified status and all unresolved evidence gaps.
+- Live SAP S/4 / @S4 read-only access is re-enabled project-wide under the top-level policy. The automated Material Readiness discovery worker remains ES-only and paused; a separate coordinator-led live-S4 evidence step is allowed when required by the approved evidence plan. Live MES reads remain approved read-only MCP only.
+
+## PPDS history paging — accepted implementation (2026-11-30)
+
+For an explicitly authorized `SAPSR3.ZTB_PPDS_HISTORY@S4` scope, follow `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` and use `src/mes_mcp/ppds_pagination.py`. This narrow approval does not globally re-enable live S/4. Use current live-DDIC-verified projection, explicit `MANDT`/`ORDNO` binds, page size 25 and strict keyset `(CREATE_DATE, CREATE_TIME, ITEM)` through authenticated Local Cline MCP → unified MES MCP. No `SELECT *`, OFFSET, ROWNUM, direct DB clients or ES substitution. Persist with the existing durable worker/checkpoint path; failed/incomplete pages never advance.

@@ -106,3 +106,35 @@ All counts and caveats are in `trace_cross_column_genealogy_sample_checks_2026-1
 - `MES_INTERNAL_UID` is populated through a separate procedure (`P_GENERATE_MES_UID_BY_SUP_ID`); its `EXTERNAL_UID` is set from the supplied customer ID. `P_GET_TEMP_UID` uses `TEMPORARY_LINK_IUID` for `Children_PCB` routing.
 - Unlink packages archive current housing/child links into history, remove current rows, clear relevant MES UID fields and set GSID `USED=2`. The GSID package allows `USED=2` in a controlled sequence relink path; generic unused-list selection returns `USED=0` only.
 - Detailed code-derived behavior, sequence guardrails, and evidence levels are in `MES_SERIAL_LOGIC_ANALYSIS_2026-10-03.md`.
+
+
+## Superseding administrator clarification — identifier semantics (2026-11-16)
+
+The following business semantics are explicitly confirmed by the MES administrator and supersede any earlier wording that treated these identifiers as unrelated business identities:
+
+- **MES UID = internal barcode = FRIWO barcode** in the production genealogy. Treat these as names/roles for the same internal-unit identity in the applicable MES process. Do not report them as three independent serial identities.
+- **Customer barcode** is the outer/customer-facing serial identity. Its population includes serials generated/managed by **GSID** and legacy **STIHL** serials. GSID and STIHL remain distinct serial-generation/legacy systems or serial families, but both can supply customer barcode values.
+- **SAP Handling Unit (HU)** identity is represented in MES packaging by `FINISHED_GOOD_PS.BARCODE_BOX` and `FINISHED_GOOD_PS.BARCODE_PALETTE` (and corresponding HU history where applicable). A barcode-box value starts with `1`; a barcode-pallet value starts with `2`. Treat these prefixes as administrator-confirmed type conventions; still validate the full value and source field rather than classifying solely from a partial/malformed value.
+- **Reworked production order:** a production order number starting with `6` denotes a reworked production order. Preserve the original order number and classify it as rework; do not normalize away the leading `6` or merge it with its source/original order without an explicit relationship record.
+
+### Updated interpretation for genealogy and reports
+
+- Canonical unit-level chain: panel/PCB barcode → MES UID/internal barcode/FRIWO barcode → customer barcode (GSID or STIHL family) → SAP HU packaging identity (box or pallet).
+- The panel/PCB barcode remains a separate upstream manufacturing identifier; it is not interchangeable with the internal unit barcode.
+- Customer barcode source classification (GSID vs STIHL) must use the source system/serial-family evidence when available. Do not infer the generator solely from the fact that a value is a customer barcode.
+- Packaging reports should label BARCODE_BOX as SAP HU carton/box and BARCODE_PALETTE as SAP HU pallet; prefix `1` = box and prefix `2` = pallet.
+- Order analytics and Material Readiness must flag order numbers beginning with `6` as rework orders and keep them distinguishable from normal production orders.
+
+### Evidence boundary
+
+All bullets in this addendum are administrator-confirmed business semantics. Existing code and database notes elsewhere in this document describe implementation paths and sampled physical joins; they must not be used to contradict these business definitions. Where code-level columns or paths appear inconsistent, retain the discrepancy as an implementation/data-validation task rather than silently changing the confirmed business meaning.
+
+
+**Order-number normalization note:** apply the leading-`6` rework classification to the canonical MES ORDER_NO after the documented SAP AUFNR-to-MES normalization (remove SAP AUFNR leading zeroes while retaining the original AUFNR). Do not test the raw zero-padded AUFNR prefix and miss a rework order.
+
+
+## MES/MOM canonical rule reference — 2026-11-16
+
+The consolidated administrator-confirmed process rules and MES/MOM interpretation standard are maintained in [MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md](MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md). Apply that document as the canonical cross-cutting rule set for process analysis, genealogy, Material Readiness, mining and reporting.
+
+Explicit panel rule: every SMT panel has its own Panel Barcode. This identifies the physical panel and remains distinct from the individual MES UID / internal barcode / FRIWO barcode. MI / Link Panel establishes the relationship between those identities; do not collapse them into one barcode identity.

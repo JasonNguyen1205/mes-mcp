@@ -1,5 +1,6 @@
-# SAP S/4 via DB Link S4 — Agent Memory
-Status: The successful DUMMY@S4 probes recorded on 2026-10-03/04 are historical. The latest bounded MES MCP probe on 2026-10-08 13:50 UTC failed; SAP schema catalog discovery remains unverified.
+# SAP S/4 via DB Link S4 — Historical Agent Memory
+
+**Status as of 2026-11-16:** The connection/probe details below are dated historical observations, not current connectivity status. The active application boundary is the unified MES MCP; there is no separate SAP MCP service. Current SAP business-row access is governed by the explicit SAP_OBJECTS/namespaced-object allowlist and the unified read-only query path. Verify current connectivity and scope before relying on any historical probe.
 
 ## Connection facts
 - Oracle database: OEE; current schema: TRACE.
@@ -77,3 +78,7 @@ The SAP SQL Builder / metadata tools must never present caller-supplied columns 
 `SAP_S4_TABLE_FIELD_REFERENCE.md` records the user-provided table/field guide. The document is a reference hypothesis, not evidence that the remote object or each field is visible through the current Oracle DB Link. The metadata discovery set is separate from `SAP_OBJECTS` (business-row allowlist). `sap_object_columns` and `oracle_mes_schema` may inspect only named metadata candidates; the shared `oracle_mes_read_only_query` rejects SAPSR3 business-row sources outside the explicit business allowlist.
 
 The reference identifies `VBEP.EDATU` as a sales schedule-line delivery date (not production Basic Start Date), `AFKO.GSTRS`/`GLTRP` as planned production-order dates, `AFPO.KDAUF`/`KDPOS` as an MTO relationship candidate, `RESB.BDMNG` as component requirement quantity, `EKBE` as PO history, `MATDOC` as S/4 material document source, `MARD` as storage-location stock, `MARC` as plant-level material data, and `ACDOCA` as Universal Journal. Every field and join remains subject to live metadata and key/cardinality validation. Prefer `MATDOC` for S/4 material-document investigation. `MKPF`/`MSEG` are now metadata-only compatibility candidates, not approved business-row sources.
+
+## PPDS planning history source — 2026-11-30
+
+For the custom PPDS history table `SAPSR3.ZTB_PPDS_HISTORY@S4`, see [PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md](PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md). It defines the direct-source, read-only, exact-scope keyset paging implementation and explicitly separates one-off live S/4 approval from project-wide access policy. PPDS history rows are snapshots; do not sum across dates or interpret quantity fields as MES production/packing without validated semantics.

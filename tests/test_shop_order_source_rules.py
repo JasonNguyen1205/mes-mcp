@@ -13,54 +13,58 @@ from mes_mcp.connectors.oracle_mes import _shop_order_identity, order_research
 
 class ShopOrderSourceRulesTests(unittest.TestCase):
     @patch("mes_mcp.connectors.oracle_mes._rows")
-    def test_shop_order_uses_production_plan_first(self, rows):
+    def test_shop_order_uses_mv_pp_order_master_and_mes_history_part_mapping(self, rows):
         rows.return_value = [{
-            "CONTRACT": "FRIWO", "ORDER_NO": "100", "PART_NO": "P1",
-            "RELEASE_NO": 1, "SEQUENCE_NO": 1,
+            "CONTRACT": "7", "ORDER_NO": "100", "PART_NO": "P1",
+            "RELEASE_NO": "*", "SEQUENCE_NO": "*", "AUFNR": "000000000100",
+            "AUART": "ZP01", "GSTRP": "20261101",
         }]
 
         identity, source, fallback_reason = _shop_order_identity("100", "P1")
 
-        self.assertEqual(source, "TRACE.V_PRODUCTION_PLAN")
+        self.assertEqual(source, "TRACE.MV_PP_ORDER + TRACE.SHOP_ORDER_HISTORY")
         self.assertIsNone(fallback_reason)
         self.assertEqual(identity[0]["ORDER_NO"], "100")
-        self.assertIn("V_PRODUCTION_PLAN", rows.call_args.args[0])
+        self.assertEqual(identity[0]["AUFNR"], "000000000100")
+        sql = rows.call_args.args[0].upper()
+        self.assertIn("FROM TRACE.MV_PP_ORDER", sql)
+        self.assertIn("JOIN TRACE.SHOP_ORDER_HISTORY", sql)
+        self.assertNotIn("V_PRODUCTION_PLAN", sql)
+        self.assertEqual(rows.call_args.args[1], {"aufnr": "000000000100", "part_no": "P1"})
         self.assertEqual(rows.call_count, 1)
 
     @patch("mes_mcp.connectors.oracle_mes._rows")
-    def test_shop_order_falls_back_to_history_when_plan_is_empty(self, rows):
-        rows.side_effect = [
-            [],
-            [{"CONTRACT": "FRIWO", "ORDER_NO": "100", "PART_NO": "P1", "IFS_VERSION": 2}],
-        ]
+    def test_shop_order_does_not_treat_mes_history_without_mvpp_as_production_order(self, rows):
+        rows.return_value = []
 
-        identity, source, fallback_reason = _shop_order_identity("100", "P1")
+        identity, source, reason = _shop_order_identity("100", "P1")
 
-        self.assertEqual(source, "TRACE.SHOP_ORDER_HISTORY")
-        self.assertEqual(fallback_reason, "no_matching_record_in_v_production_plan")
-        self.assertEqual(identity[0]["IFS_VERSION"], 2)
-        self.assertIn("V_PRODUCTION_PLAN", rows.call_args_list[0].args[0])
-        self.assertIn("SHOP_ORDER_HISTORY", rows.call_args_list[1].args[0])
+        self.assertEqual(identity, [])
+        self.assertEqual(source, "TRACE.MV_PP_ORDER")
+        self.assertEqual(reason, "no_matching_production_order_and_mes_part_mapping")
+        self.assertIn("TRACE.MV_PP_ORDER", rows.call_args.args[0])
+        self.assertIn("TRACE.SHOP_ORDER_HISTORY", rows.call_args.args[0])
 
     @patch("mes_mcp.connectors.oracle_mes._rows")
-    def test_shop_order_does_not_fallback_when_primary_query_errors(self, rows):
+    def test_shop_order_does_not_fallback_when_mvpp_query_errors(self, rows):
         rows.side_effect = RuntimeError("view unavailable")
 
         with self.assertRaisesRegex(RuntimeError, "view unavailable"):
             _shop_order_identity("100", "P1")
 
         self.assertEqual(rows.call_count, 1)
-        self.assertIn("TRACE.V_PRODUCTION_PLAN", rows.call_args.args[0])
-        self.assertNotIn("V_PPRODUCTION_PLAN", rows.call_args.args[0])
+        self.assertIn("TRACE.MV_PP_ORDER", rows.call_args.args[0])
+        self.assertNotIn("V_PRODUCTION_PLAN", rows.call_args.args[0])
 
     @patch("mes_mcp.connectors.oracle_mes._rows")
-    def test_order_research_does_not_use_packing_history(self, rows):
+    def test_order_research_keeps_packing_separate_from_order_master(self, rows):
         def fake_rows(sql, binds=None, limit=100, **kwargs):
             statement = str(sql).upper()
-            if "V_PRODUCTION_PLAN" in statement:
-                return []
-            if "SHOP_ORDER_HISTORY" in statement:
-                return [{"CONTRACT": "FRIWO", "ORDER_NO": "100", "PART_NO": "P1", "IFS_VERSION": 2}]
+            if "FROM TRACE.MV_PP_ORDER" in statement:
+                return [{
+                    "CONTRACT": "7", "ORDER_NO": "100", "PART_NO": "P1",
+                    "AUFNR": "000000000100", "AUART": "ZP01",
+                }]
             if "FROM TRACE.FINISHED_GOOD_PS" in statement:
                 return [{
                     "SOURCE": "TRACE.FINISHED_GOOD_PS",
@@ -82,8 +86,8 @@ class ShopOrderSourceRulesTests(unittest.TestCase):
         self.assertTrue(packing_queries)
         self.assertTrue(all("FINISHED_GOOD_PS_HISTORY" not in sql for sql in packing_queries))
         self.assertEqual(result["packing"][0]["SOURCE"], "TRACE.FINISHED_GOOD_PS")
-        self.assertEqual(result["identity_source"], "TRACE.SHOP_ORDER_HISTORY")
-        self.assertEqual(result["identity_fallback_reason"], "no_matching_record_in_v_production_plan")
+        self.assertEqual(result["identity_source"], "TRACE.MV_PP_ORDER + TRACE.SHOP_ORDER_HISTORY")
+        self.assertIsNone(result["identity_fallback_reason"])
 
 
 if __name__ == "__main__":

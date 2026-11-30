@@ -1,9 +1,9 @@
 # SAP Metadata Catalogue — Shared Baseline
 
-**Catalogue version:** 1.0.0  
-**Baseline date:** 2026-10-30  
-**Source:** user-provided `Table field.xlsx`, sheet `Data`  
-**Source SHA-256:** `4b49dbd224bd2e56f0907d1f07be74f7c0dadd8bb412f5fa1cf52a2e853ab043`  
+**Catalogue version:** 1.0.0
+**Baseline date:** 2026-10-30
+**Source:** user-provided `Table field.xlsx`, sheet `Data`
+**Source SHA-256:** `4b49dbd224bd2e56f0907d1f07be74f7c0dadd8bb412f5fa1cf52a2e853ab043`
 **Evidence status:** `WORKBOOK_SOURCE_ONLY`
 
 ## Baseline inventory
@@ -64,9 +64,23 @@ Promote through `draft` → `evidence_validated` → `approved` → `promoted`; 
 
 - Production access remains read-only.
 - Approved metadata-only workflow is required for live DDIC verification.
-- Material Readiness business-data discovery must query Elasticsearch-indexed data only through registered MES MCP `sap_query_mined_data`.
+- The automated Material Readiness discovery worker queries Elasticsearch-indexed business data only through registered MES MCP sap_query_mined_data and remains paused unless separately authorized. A separate coordinator-led live-S/4 read-only evidence step is permitted through unified MES MCP oracle_mes_read_only_query when required by an approved evidence plan.
 - No direct Oracle, SQL*Plus, SAP client, direct Elasticsearch client or unregistered wrapper for MR discovery.
 - Do not refresh materialized views, alter schemas, restart services, change secrets/configuration, deploy code or write production data.
 - Missing/stale/incomplete evidence is not proof of absence and cannot independently establish shortage or readiness.
 
 **Pending:** live DDIC validation; complete keys and grains (especially MATDOC); ES index inventory/freshness/completeness; registered ES tool schema/provenance; relationship cardinality/coverage; Learning Cycle review.
+
+
+## Additive custom-object metadata — 2026-11-30
+
+A separate user-supplied metadata workbook for `ZTB_PPDS_HISTORY` has been captured without altering the original 19-table baseline:
+
+- Object note: [ZTB_PPDS_HISTORY_METADATA_2026-11-30.md](ZTB_PPDS_HISTORY_METADATA_2026-11-30.md)
+- Field-level source extract: [../inputs/ZTB_PPDS_HISTORY_DDIC_2026-11-30.tsv](../../inputs/ZTB_PPDS_HISTORY_DDIC_2026-11-30.tsv)
+- Workbook SHA-256: `10ec54be489e75f8ebf162b3a3f72bfb5c13180aa4ce408025d22d5ef513d698`
+- Workbook source declares 123 fields; approved live metadata inspection separately reported 135 columns. Do not reconcile these inventories by assumption.
+- Workbook and live metadata agree on `ORDNO` CHAR(12), `ORDID` CHAR(22), and `ORDTYPE` RAW(1); `ORDERID` does not exist as an exact field name in the inspected metadata.
+- Workbook key markers: `MANDT`, `CREATE_DATE`, `CREATE_TIME`, `ITEM`. These are L0 declarations, not a verified complete deployed unique key or row grain.
+
+Evidence status is object-specific: workbook assertions L0; metadata-tool observations L2; relationship and business semantics remain unpromoted. This addition does not change the baseline inventory count above.

@@ -816,12 +816,32 @@ def _default_fields_for_object(object_type: str) -> List[MappingField]:
             MappingField("MANDT", "keyword"), MappingField("WERKS", "keyword"), MappingField("SOBSL", "keyword"),
             MappingField("SPRAS", "keyword"), MappingField("LTEXT", "text"),
         ],
+        "AFPO": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "AUFNR", "POSNR", "MATNR", "DWERK", "MEINS", "ELIKZ", "VERID")],
+            MappingField("PSMNG", "float"), MappingField("WEMNG", "float"),
+            MappingField("_indexed_at", "date"),
+        ],
         "MKAL": [
             MappingField("MANDT", "keyword"), MappingField("MATNR", "keyword"), MappingField("WERKS", "keyword"),
             MappingField("VERID", "keyword"), MappingField("ADATU", "keyword"), MappingField("BDATU", "keyword"),
-            MappingField("BSTMI", "float"), MappingField("BSTMA", "float"), MappingField("STLAN", "keyword"),
-            MappingField("STLAL", "keyword"), MappingField("PLNTY", "keyword"), MappingField("PLNNR", "keyword"),
-            MappingField("ALNAL", "keyword"), MappingField("_indexed_at", "date"),
+            MappingField("BSTMI", "float"), MappingField("BSTMA", "float"),
+            MappingField("STLAN", "keyword"), MappingField("STLAL", "keyword"), MappingField("_indexed_at", "date"),
+        ],
+        "MAST": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL")],
+            MappingField("LOSVN", "float"), MappingField("LOSBS", "float"), MappingField("_indexed_at", "date"),
+        ],
+        "STKO": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "STLTY", "STLNR", "STLAL", "STKOZ", "DATUV", "AENNR", "LKENZ", "LOEKZ", "BMEIN", "STLST")],
+            MappingField("BMENG", "float"), MappingField("_indexed_at", "date"),
+        ],
+        "STAS": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "STLTY", "STLNR", "STLAL", "STLKN", "STASZ", "DATUV", "AENNR", "LKENZ")],
+            MappingField("_indexed_at", "date"),
+        ],
+        "STPO": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "STLTY", "STLNR", "STLKN", "STPOZ", "DATUV", "AENNR", "LKENZ", "IDNRK", "MEINS", "POSTP", "POSNR")],
+            MappingField("MENGE", "float"), MappingField("_indexed_at", "date"),
         ],
         "MSKU": [
             MappingField("MANDT", "keyword"), MappingField("MATNR", "keyword"), MappingField("WERKS", "keyword"),

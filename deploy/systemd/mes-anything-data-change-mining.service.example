@@ -1,0 +1,18 @@
+[Unit]
+Description=Read-only MES Anything data-change mining from verified Elasticsearch snapshots
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/jason_nguyen/mes-mcp
+Environment=PYTHONUNBUFFERED=1
+Environment=MES_MCP_ES_ENABLED=true
+Environment=DATA_CHANGE_REPORT_DIR=/home/jason_nguyen/mes-mcp/outputs/data-change-mining
+UMask=0077
+Nice=10
+CPUWeight=20
+IOWeight=20
+MemoryMax=2G
+TimeoutStartSec=3600
+KillMode=control-group
+ExecStart=/home/jason_nguyen/mes-mcp/.venv/bin/python /home/jason_nguyen/mes-mcp/scripts/data-change-mining/run.py

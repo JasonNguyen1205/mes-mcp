@@ -48,6 +48,7 @@ SAP_NAMESPACED_OBJECTS: frozenset[str] = frozenset({
     "/SCWM/TMAPSTLOC",
     "/SAPAPO/MATKEY",
     "/SAPAPO/MATMAP",
+    "/SAPAPO/AHT_TRCO",  # PP/DS production tracking history per order
 })
 
 ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
@@ -65,6 +66,9 @@ ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     "V_OFFLINE_LINES", "V_PRD_LAYOUT_STATUS", "V_PROD_LAYOUT_DETAILS",
     "V_SHOP_ORDERS", "V_SKILL_LIST_NAMES", "V_TIMELINE",
     "V_TIMELINE_BY_LINE",
+    # TRACE SAP-operation context used by MES production-level classification.
+    # Added under the user's standing authorization on 2026-11-16; SELECT/WITH only.
+    "SAP_OPERATION_LIST",
     # SAP production orders: AFPO (order items), AFKO (header), AUFK (header, alternate) — §3 MR 83835
     "AFPO", "AFKO", "AUFK",
     # SAP component supply pipeline: RESB demand / RESBD (SMT-specific) — §4 MR 83835
@@ -87,6 +91,13 @@ ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (
     "T156T", "T460A", "T460T",
     # Client-to-logical-system resolution for exact EWM storage-location mappings.
     "T000",
+    # SAP BOM/PO schedule/confirmation/account-assignment objects: active DD03L
+    # metadata verified through the approved MES MCP read-only path on 2026-11-13.
+    # This catalog entry does not replace SAP_OBJECTS or per-query column verification.
+    "EKET", "EKES", "EKKN",
+    "MAST", "MKAL", "STAS", "STKO", "STPO",
+    # Exact custom PP/DS history table; no wildcard Z-table access.
+    "ZTB_PPDS_HISTORY",
 )
 
 

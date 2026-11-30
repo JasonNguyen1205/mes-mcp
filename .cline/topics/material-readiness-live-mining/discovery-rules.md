@@ -94,3 +94,14 @@ MERGE INTO, INSERT, or any write operation is **outside** discovery-mode scope. 
 - Guardrails: `src/mes_mcp/guardrails.py` (FORBIDDEN_TOOL_NAMES, ALLOWED_SCHEMAS, SQL validation)
 - SAP metadata helpers: `sap_object_columns`, `mes_research_sap_metadata` — best-effort; failure ≠ absence
 - Evidence policy: `rag/sap/SAP_MATERIALIZATION_EVIDENCE_POLICY.md`, `rag/mes/TRACEABILITY_EVIDENCE_POLICY.md`
+
+
+## 2026-11-13 current user-specific execution override
+
+- Use only the authenticated Local Cline workflow and exact registered local-cline__mes_read_only_query alias to reach the unified oracle_mes_read_only_query tool for live reads. Do not use direct Oracle clients, SQL*Plus, SAP clients, DB shells, legacy sap_query wrappers, or alternate transports.
+- Do not bypass schema/object allowlists. If the exact approved path rejects an object, record the exact rejection and leave its schema/semantics UNVERIFIED. Do not broaden object searches or infer permission from another allowlist/catalog.
+- SAP business objects require @S4, bind variables, narrow scope, SELECT/WITH only, deterministic order and bounded pages. Verify active DDIC fields/keys before business joins. Empty/error/truncated pages are not evidence of absence.
+- DDIC3VI is the intended reference object; a prior rejection remains a blocker. The unrelated DDL3VI lookup is not evidence about DDIC3VI.
+- MAST LOSVN and LOSBS are live-verified active QUAN(13,3) fields on 2026-11-13. Their field meanings are lower/upper lot-size bounds. The special meaning of a live 0.000/0.000 pair is not verified; do not reinterpret it as unlimited or bypass the BOM gate.
+- MES staging/preparation/kanban/line fulfillment/MI discovery must follow the separately reviewed MES source-policy proposal. Do not use excluded material-issue views, COMPONENT_USED, or inferred part-number joins; do not mix MES execution signals into SAP plant readiness without an explicitly verified bridge contract.
+- Preserve exact snapshot, durable checkpoints, current two-worker coordinator policy, dirty worktree, and all no-restart/no-write/no-deploy restrictions.

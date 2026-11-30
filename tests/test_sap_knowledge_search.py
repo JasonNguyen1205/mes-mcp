@@ -17,6 +17,8 @@ class SapKnowledgeSearchTests(unittest.TestCase):
             "SAP_MATERIAL_READINESS.md": "procurement material readiness ETD ETA WANTEDDATE",
             "SAP_CUSTOM_PO_TABLES.md": "custom PO schedule confirmation",
             "SAP_SHIPMENT_TRACEABILITY.md": "Box-HU Pallet-HU shipment",
+            "MATERIAL_READINESS_ES_RECOVERY_AND_ZP01_QUEUE_2026-11-12.md": "20261112T085920Z INCOMPLETE_RESUMABLE 1031075 1031102",
+            "PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md": "PPDS ZTB_PPDS_HISTORY CREATE_DATE CREATE_TIME ITEM keyset",
         }
         for expected, query in cases.items():
             with self.subTest(source=expected):

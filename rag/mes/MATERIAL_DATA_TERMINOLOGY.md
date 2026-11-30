@@ -8,7 +8,7 @@ Effective: 2026-10-14. This document is authoritative for MES MCP prompts, tool 
 - A physical MES object name is not evidence of which ERP originally supplied the data.
 
 ## Canonical label for material data visible in MES
-Use **“Thông tin nguyên vật liệu đã được load xuống MES”** (English: **“Material information loaded into MES”**) when describing material requirements/data displayed or consumed by MES.
+Use **“Material information loaded into MES”** when describing material requirements/data displayed or consumed by MES.
 
 This label means the material requirements/data currently represented in MES. It does **not** imply that the dataset is the complete or current SAP BOM/production-order component list, nor does it prove that SAP procurement is allocated to the order, stock is available, material was issued, or line-side receipt is complete. Compare it with SAP order-component/reservation evidence and MES transfer/MI/receipt evidence as separate layers.
 
@@ -20,7 +20,7 @@ This label means the material requirements/data currently represented in MES. It
 - SAP-side reservation/withdrawal, MES-loaded material required/issued quantities, issue projections, warehouse transfers, final-destination receipt, goods receipt, quality inspection/usage decision, and eligible stock are distinct evidence layers.
 
 ## Required wording in reports and tool output
-- Section title: **Thông tin nguyên vật liệu đã được load xuống MES**.
+- Section title: **Material information loaded into MES**.
 - Describe row counts as **records/material requirements loaded into MES**.
 - When counts differ from SAP requirements, report a **component-population mismatch between SAP requirements and the material information loaded into MES**. Do not silently map similar material codes or assume either population is complete.
 - When data is absent, stale, timed out, or only partially queried, state the exact scope and evidence status. A zero row count or timeout is not proof of universal absence.

@@ -14,6 +14,21 @@ runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 
 
+def test_hourly_runner_stands_aside_while_queue_owns_lock(monkeypatch, tmp_path):
+    lock_path = tmp_path / "zp01-queue-state.lock"
+    monkeypatch.setattr(runner, "QUEUE_LOCK_PATH", lock_path)
+    monkeypatch.delenv("MR_MINING_QUEUE_LOCK_PATH", raising=False)
+    monkeypatch.delenv("MR_MINING_QUEUE_CHILD", raising=False)
+    with lock_path.open("a+") as queue_lock:
+        runner.fcntl.flock(queue_lock.fileno(), runner.fcntl.LOCK_EX | runner.fcntl.LOCK_NB)
+        assert runner._queue_is_active() is True
+        monkeypatch.setenv("MR_MINING_QUEUE_CHILD", "1")
+        assert runner._queue_is_active() is False
+        monkeypatch.delenv("MR_MINING_QUEUE_CHILD", raising=False)
+        runner.fcntl.flock(queue_lock.fileno(), runner.fcntl.LOCK_UN)
+    assert runner._queue_is_active() is False
+
+
 def test_snapshot_id_override_reuses_the_original_snapshot_timestamp(monkeypatch):
     monkeypatch.setenv("MR_MINING_SNAPSHOT_ID", "20261029T062601Z")
 
@@ -391,29 +406,43 @@ def test_open_component_index_aggregates_active_demand_before_staging():
     assert qty == {"ST": 11} and po_refs == 1 and pr_refs == 1
 
 
-def test_order_selection_chooses_only_mv_pp_order_zp01_identity():
+def test_order_selection_chooses_newest_eligible_mv_pp_order_zp01_by_erdat_then_aufnr():
     candidates = [
-        {"AUFNR": "000001031001", "AUART": "ZP01", "WERKS": "6730"},
-        {"AUFNR": "000001031002", "AUART": "ZP01", "WERKS": "6730"},
-        {"AUFNR": "000001031003", "AUART": "ZP01", "WERKS": "1000"},
+        {"AUFNR": "000001031001", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261001"},
+        {"AUFNR": "000001031002", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261101"},
+        {"AUFNR": "000001031003", "AUART": "ZP01", "WERKS": "1000", "ERDAT": "20261112"},
+        {"AUFNR": "000001031004", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261113", "LOEKZ": "X"},
+        {"AUFNR": "000001031005", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261101"},
     ]
-
-    class LastChoice:
-        def choice(self, values):
-            assert len(values) == 2
-            return values[-1]
-
     selected = runner.choose_verified_order_candidate(
         candidates,
-        {"1031001": "ZP01", "1031002": "ZP01", "1031003": "ZP01"},
+        {f"103100{i}": "ZP01" for i in range(1, 6)},
         complete=True,
-        chooser=LastChoice(),
     )
-    assert selected == {"AUFNR": "1031002", "WERKS": "6730", "AUART": "ZP01"}
+    # ERDAT is the primary newest-first key; AUFNR descending is the stable tie-breaker.
+    assert selected == {"AUFNR": "1031005", "WERKS": "6730", "AUART": "ZP01"}
     with pytest.raises(RuntimeError, match="ORDER_SELECTION_UNVERIFIED"):
         runner.choose_verified_order_candidate(candidates, {}, complete=False)
     with pytest.raises(RuntimeError, match="ORDER_SELECTION_UNVERIFIED"):
         runner.choose_verified_order_candidate([], {}, complete=True)
+    with pytest.raises(RuntimeError, match="no active.*deletion-flagged"):
+        runner.choose_verified_order_candidate(
+            [{"AUFNR": "000001031004", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261113", "LOEKZ": "X"}],
+            {"1031004": "ZP01"},
+            complete=True,
+        )
+    with pytest.raises(RuntimeError, match="unknown AUFK LOEKZ"):
+        runner.choose_verified_order_candidate(
+            [{"AUFNR": "000001031005", "AUART": "ZP01", "WERKS": "6730", "ERDAT": "20261101", "LOEKZ": "Y"}],
+            {"1031005": "ZP01"},
+            complete=True,
+        )
+    with pytest.raises(RuntimeError, match="ERDAT"):
+        runner.choose_verified_order_candidate(
+            [{"AUFNR": "000001031006", "AUART": "ZP01", "WERKS": "6730"}],
+            {"1031006": "ZP01"},
+            complete=True,
+        )
 
 
 def test_manual_test_order_override_is_explicit_and_does_not_discover(monkeypatch):
@@ -522,7 +551,10 @@ def test_order_discovery_uses_mv_pp_order_keyset_and_aufk_cross_check(monkeypatc
             assert "FROM SAPSR3.AUFK@S4" in sql and arguments["binds"]["mandt"] == "500"
             assert len(arguments["binds"]) <= 200
             order_binds = [value for key, value in arguments["binds"].items() if key.startswith("aufnr_")]
-            rows = [{"AUFNR": value, "AUART": "ZP01", "WERKS": "6730", "LOEKZ": ""} for value in order_binds]
+            rows = [
+                {"AUFNR": value, "AUART": "ZP01", "WERKS": "6730", "LOEKZ": "X" if value == "000001031001" else ""}
+                for value in order_binds
+            ]
             return {
                 "result_status": "VERIFIED", "rows": rows, "count": len(rows),
                 "page_limit": arguments["limit"], "page_may_be_incomplete": False,
@@ -535,6 +567,8 @@ def test_order_discovery_uses_mv_pp_order_keyset_and_aufk_cross_check(monkeypatc
     assert len(order_types) == 501
     assert order_types["1031001"] == "ZP01"
     assert candidates[0]["WERKS"] == "6730"
+    assert candidates[1]["LOEKZ"] == "X"  # deletion evidence is retained, not fatal to the whole scope
+    assert candidates[0]["LOEKZ"] == ""
     assert [call[0] for call in calls] == ["oracle_mes_read_only_query"] * 5
     aufk_batches = [
         [value for key, value in call[1]["binds"].items() if key.startswith("aufnr_")]
@@ -567,22 +601,51 @@ def test_order_discovery_query_error_fails_closed_before_order_type_query(monkey
 
 def test_select_order_no_override_discovers_from_mv_pp_order_by_default(monkeypatch):
     async def fake_discovery():
-        return ([{"AUFNR": "000001031777", "AUART": "ZP01", "WERKS": "6730"}], {"1031777": "ZP01"})
-
-    class OnlyChoice:
-        def choice(self, values):
-            assert len(values) == 1
-            return values[0]
+        return (
+            [
+                {"AUFNR": "000001031777", "AUART": "ZP01", "WERKS": "6730", "LOEKZ": "", "ERDAT": "20261110"},
+                {"AUFNR": "000001031778", "AUART": "ZP01", "WERKS": "6730", "LOEKZ": "X", "ERDAT": "20261112"},
+            ],
+            {"1031777": "ZP01", "1031778": "ZP01"},
+        )
 
     monkeypatch.delenv("MR_MINING_ORDER_NO", raising=False)
     monkeypatch.delenv("MR_MINING_ALLOW_LEGACY_RANDOM_DISCOVERY", raising=False)
     monkeypatch.setattr(runner, "_discover_verified_order_candidates", fake_discovery)
-    monkeypatch.setattr(runner.random, "SystemRandom", OnlyChoice)
     assert runner.select_order_no() == "1031777"
     assert runner.ORDER_SELECTION_METADATA["candidate_discovery_complete"] is True
     assert runner.ORDER_SELECTION_METADATA["candidate_source"] == "TRACE.MV_PP_ORDER"
-    assert runner.ORDER_SELECTION_METADATA["selection_method"] == "SYSTEM_RANDOM_FROM_COMPLETE_MV_PP_ORDER_ZP01_SCOPE"
+    assert runner.ORDER_SELECTION_METADATA["selection_method"] == "NEWEST_FIRST_BY_ERDAT_THEN_AUFNR_DESC"
+    assert runner.ORDER_SELECTION_METADATA["selection_sort"] == ["ERDAT DESC", "AUFNR DESC"]
+    assert runner.ORDER_SELECTION_METADATA["candidate_count"] == 2
     assert runner.ORDER_SELECTION_METADATA["eligible_candidate_count"] == 1
+    assert runner.ORDER_SELECTION_METADATA["excluded_deletion_flagged_candidate_count"] == 1
+
+
+def test_build_report_uses_order_scoped_finished_good_identity():
+    snapshot = {
+        "snapshot_id": "snapshot-test",
+        "order_no": "1030901",
+        "plant": "1020",
+        "client": "500",
+        "status": "PARTIAL",
+        "read_only": True,
+        "inference": {"readiness_verdict": "UNVERIFIED"},
+        "order_plan_summary": {"PART_NO": "000000000005500157", "WERKS": "1020"},
+        "streams": {
+            "FINISHED_GOOD_MASTER": {
+                "MARA": {"status": "COMPLETED", "rows": [{"MANDT": "500", "MATNR": "000000000005500157"}]},
+                "MARC": {"status": "COMPLETED", "rows": [{"MANDT": "500", "MATNR": "000000000005500157", "WERKS": "1020"}]},
+            }
+        },
+    }
+
+    report = runner.build_report(snapshot)
+
+    assert "material `000000000005500157` / plant `1020`" in report
+    assert "MARA identity match `VERIFIED`" in report
+    assert "MARC plant match `VERIFIED`" in report
+    assert "20003377" not in report
 
 
 def test_order_material_index_keeps_closed_and_fully_issued_resb_materials():
@@ -983,9 +1046,114 @@ def test_aufk_and_mv_pp_order_exact_queries_are_paged_and_keep_identity_fields()
 def test_afpo_order_output_query_is_exact_and_retains_output_uom_and_quantities():
     sql, binds = runner._build_afpo_order_query("000001031075", None, 500)
     assert "FROM SAPSR3.AFPO@S4" in sql and "AUFNR = :aufnr" in sql
-    for field in ("MATNR", "DWERK", "PSMNG", "WEMNG", "MEINS", "ELIKZ"):
+    for field in ("MATNR", "DWERK", "PSMNG", "WEMNG", "MEINS", "ELIKZ", "VERID"):
         assert field in sql.split("FROM", 1)[0]
     assert binds == {"client": "500", "aufnr": "000001031075"}
+
+
+def test_order_selected_bom_builders_use_verified_keys_and_keyset_order():
+    mkal_sql, mkal_binds = runner._build_mkal_query("000000000001841754", "6730", None, 500)
+    assert "FROM SAPSR3.MKAL@S4" in mkal_sql
+    assert "MATNR = :material AND WERKS = :plant" in mkal_sql
+    assert "ORDER BY VERID ASC" in mkal_sql
+    assert mkal_binds == {"client": "500", "material": "000000000001841754", "plant": "6730"}
+
+    mast_sql, mast_binds = runner._build_mast_query("000000000001841754", "6730", "3", "01", None, 500)
+    assert "FROM SAPSR3.MAST@S4" in mast_sql
+    assert "STLAN = :usage AND STLAL = :alternative" in mast_sql
+    assert mast_sql.endswith("ORDER BY STLNR ASC")
+    assert mast_binds["usage"] == "3" and mast_binds["alternative"] == "01"
+
+    stko_sql, stko_binds = runner._build_stko_query("00008738", "01", ("0001",), 500)
+    assert "STLTY = :bom_type AND STLNR = :bom_number AND STLAL = :alternative" in stko_sql
+    assert "STKOZ > :after_stkoz" in stko_sql and stko_binds["after_stkoz"] == "0001"
+
+    stas_sql, stas_binds = runner._build_stas_query("00008738", "01", ("00000002", "0001"), 500)
+    assert "STLKN > :after_stlkn" in stas_sql
+    assert "STLKN = :after_stlkn AND STASZ > :after_stasz" in stas_sql
+    assert stas_binds["after_stlkn"] == "00000002" and stas_binds["after_stasz"] == "0001"
+
+    stpo_sql, stpo_binds = runner._build_stpo_query("00008738", ("00000002", "0001"), 500)
+    assert "FROM SAPSR3.STPO@S4" in stpo_sql and "STLNR = :bom_number" in stpo_sql
+    assert "STLKN = :after_stlkn AND STPOZ > :after_stpoz" in stpo_sql
+    assert stpo_binds["bom_type"] == "M"
+
+
+def test_latest_bom_effectivity_version_keeps_newer_deletion_over_older_active():
+    rows, invalid_dates, ambiguous = runner._latest_effective_rows(
+        [
+            {"STLKN": "00000001", "STASZ": "0001", "DATUV": "20250101", "LKENZ": ""},
+            {"STLKN": "00000001", "STASZ": "0002", "DATUV": "20260101", "LKENZ": "X"},
+            {"STLKN": "00000002", "STASZ": "0001", "DATUV": "20260101", "LKENZ": ""},
+        ],
+        as_of=runner.date(2026, 11, 13), key_fields=("STLKN",), counter_field="STASZ",
+    )
+    by_node = {row["STLKN"]: row for row in rows}
+    assert by_node["00000001"]["LKENZ"] == "X"
+    assert by_node["00000002"]["LKENZ"] == ""
+    assert invalid_dates == 0 and ambiguous == []
+
+
+def test_collect_order_bom_evidence_uses_afpo_verid_and_stas_selected_nodes(monkeypatch):
+    calls = []
+    rows_by_object = {
+        "MKAL": [{"MANDT": "500", "MATNR": "000000000001841754", "WERKS": "6730", "VERID": "1X01", "ADATU": "20251218", "BDATU": "99991231", "BSTMI": 0, "BSTMA": 99999, "STLAN": "3", "STLAL": "01"}],
+        "MAST": [{"MANDT": "500", "MATNR": "000000000001841754", "WERKS": "6730", "STLAN": "3", "STLNR": "00008738", "STLAL": "01", "LOSVN": 0, "LOSBS": 0}],
+        "STKO": [{"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STKOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "LOEKZ": "", "BMEIN": "ST", "BMENG": 1, "STLST": "01"}],
+        "STAS": [
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000001", "STASZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": ""},
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000002", "STASZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": ""},
+        ],
+        "STPO": [
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000001", "STPOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "IDNRK": "00000000001825591", "MENGE": 10, "MEINS": "G", "POSTP": "L", "POSNR": "0010"},
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000002", "STPOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "IDNRK": "00000000001847650", "MENGE": 5, "MEINS": "M", "POSTP": "L", "POSNR": "0020"},
+        ],
+    }
+
+    def fake_run_indexed_scope(**kwargs):
+        obj = kwargs["index_object"]
+        calls.append(obj)
+        rows = rows_by_object.get(obj, [])
+        return ({"status": "COMPLETED", "scope_complete": True, "pages_fetched": 1, "total_rows": len(rows)}, rows)
+
+    monkeypatch.setattr(runner, "run_indexed_scope", fake_run_indexed_scope)
+    bom, version, counts = runner.collect_order_bom_evidence(
+        worker=object(), caller=object(), store=object(), indexer=object(),
+        snapshot_id="snapshot-bom", scan_id=123, order_no="000001031075", plant="6730",
+        afpo_rows=[{"MATNR": "000000000001841754", "VERID": "1X01", "MEINS": "ST", "PSMNG": 100}],
+        mvpp_order_row={"GSTRP": "20261112"},
+        finished_good_master={"MARA": {"scope_complete": True, "rows": [{"MATNR": "000000000001841754", "MEINS": "ST"}]}},
+    )
+    assert calls == ["MKAL", "MAST", "STKO", "STAS", "STPO"]
+    assert version["status"] == "VERIFIED_SINGLE_VERSION"
+    assert bom["status"] == "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM"
+    assert bom["selection_complete"] is True
+    assert bom["bom_number"] == "00008738" and bom["alternative"] == "01"
+    assert bom["mast_lot_size_match"] is None
+    assert bom["mast_lot_size_validation"] == "NOT_APPLICABLE_PRODUCTION_VERSION_SELECTED"
+    assert [row["STLKN"] for row in bom["effective_selection_nodes"]] == ["00000001", "00000002"]
+    assert [row["scaled_component_qty"] for row in bom["effective_selected_items"]] == [1000.0, 500.0]
+    assert counts == {
+        "MAST": 1, "STKO": 1, "STAS": 2, "STPO": 2,
+        "STAS_EFFECTIVE_SELECTED": 2, "STPO_EFFECTIVE_SELECTED": 2,
+    }
+    assert "BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED" in bom["unresolved_validation_gates"]
+
+
+def test_collect_order_bom_evidence_fails_closed_without_afpo_verid(monkeypatch):
+    calls = []
+    monkeypatch.setattr(runner, "run_indexed_scope", lambda **kwargs: calls.append(kwargs["index_object"]))
+    bom, version, _ = runner.collect_order_bom_evidence(
+        worker=object(), caller=object(), store=object(), indexer=object(),
+        snapshot_id="snapshot-bom", scan_id=123, order_no="000001031075", plant="6730",
+        afpo_rows=[{"MATNR": "000000000001841754", "MEINS": "ST", "PSMNG": 100}],
+        mvpp_order_row={"GSTRP": "20261112"},
+        finished_good_master={"MARA": {"rows": [{"MEINS": "ST"}]}},
+    )
+    assert calls == []
+    assert bom["status"] == "UNVERIFIED"
+    assert "AFPO.VERID" in bom["reason"]
+    assert version["status"] == "UNVERIFIED"
 
 
 def test_material_readiness_order_source_is_mv_pp_order_not_v_production_plan():
@@ -1020,3 +1188,31 @@ def test_t438t_query_is_complete_language_scoped_keyset_query_without_fixed_limi
     next_sql, next_binds = runner._build_t438t_query(("X0",), 500)
     assert "DISMM > :after_dismm" in next_sql
     assert next_binds == {"client": "500", "after_dismm": "X0"}
+
+
+# ---------------------------------------------------------------------------
+# BOM version-ambiguity gate — same key/DATUV/counter but different AENNR
+# (2026-11-13)
+# ---------------------------------------------------------------------------
+
+def test_latest_effective_rows_rejects_duplicate_version_when_same_key_datuv_counter():
+    """Synthetic conflicting-version fixture: verifies only the fail-closed duplicate-version ambiguity marker; it does not assert SAP AENNR precedence."""
+
+    rows = [
+        {
+            "STLTY": "1", "STLNR": "BOM-001", "STLAL": "01",
+            "DATUV": "20261101", "STKOZ": 10, "AENNR": "ECN-001",
+        },
+        {
+            "STLTY": "1", "STLNR": "BOM-001", "STLAL": "01",
+            "DATUV": "20261101", "STKOZ": 10, "AENNR": "ECN-002",
+        },
+    ]
+    result, invalid_dates, ambiguities = runner._latest_effective_rows(
+        rows, as_of=runner.date(2026, 11, 13), key_fields=("STLTY", "STLNR", "STLAL"), counter_field="STKOZ",
+    )
+
+    assert len(result) == 1          # only one row survives
+    assert invalid_dates == 0
+    assert len(ambiguities) >= 1
+    assert ambiguities[0].startswith("duplicate-version:")

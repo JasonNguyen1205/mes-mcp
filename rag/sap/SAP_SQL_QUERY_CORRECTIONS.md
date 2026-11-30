@@ -40,7 +40,7 @@ This query finds **production orders with a future Basic Start Date** in the loc
 ## SAP metadata and query workflow based on the supplied reference
 
 1. Attempt the small `DUAL@S4` link probe through unified MES MCP and record timestamp plus exact result/error. A timeout is `UNVERIFIED`, not proof that the link or source object is absent.
-2. For metadata, prefer `SAPSR3.DD03L/DD02L/DD02T/DD03T@S4` with bound table-name filters, or `ALL_TAB_COLUMNS@S4` filtered by bound owner and table name. Apply language/version predicates only where the relevant columns are verified. Do not require a repository allowlist or successful metadata response before attempting a scoped query.
+2. For metadata, prefer the approved dictionary-only metadata tool with bound object-name filters and verified pagination. Metadata discovery has its own allowlist and does not grant business-row access. For business rows, the object must first be present in SAP_OBJECTS or the explicitly approved namespaced-object set; a failed metadata query remains UNVERIFIED and does not authorize an unlisted object.
 3. For business data, attempt only narrow, bounded `SELECT`/`WITH` queries against explicitly named `SAPSR3.<OBJECT>@S4` objects from the reference, with valid identifiers, binds, narrow predicates, deterministic ordering where relevant, and enforced row/time bounds.
 4. Preserve the restricted legacy-source exclusion. Use only the unified MES MCP path; if that transport is unavailable, stop and report the blocker—never bypass it with direct Oracle or SQL*Plus.
 5. Classify rows as verified only for that query scope; successful empty results as scoped `NOT_FOUND`; metadata failure, timeout, permission errors, or unverified columns as `UNVERIFIED`. None establishes global absence.

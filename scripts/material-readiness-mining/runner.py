@@ -14,7 +14,6 @@ import fcntl
 import json
 import logging
 import os
-import random
 import sys
 import urllib.error
 import urllib.request
@@ -62,7 +61,8 @@ OLLAMA_ENABLED = os.environ.get("MR_MINING_LLM_ENABLED", "true").strip().lower()
 CACHE_DIR = Path(os.environ.get("MR_MINING_CACHE_DIR", str(Path.home() / ".cache/mes-mcp/material-readiness")))
 REPORT_DIR = Path(os.environ.get("MR_MINING_REPORT_DIR", "/home/jason_nguyen/mes-anything/outputs/knowledge-discovery/material-readiness-live-mining"))
 STORE_PATH = CACHE_DIR / "snapshots.sqlite"
-LOCK_PATH = CACHE_DIR / "runner.lock"
+LOCK_PATH = Path(os.environ.get("MR_MINING_RUNNER_LOCK_PATH", str(CACHE_DIR / "runner.lock")))
+QUEUE_LOCK_PATH = CACHE_DIR / "zp01-queue-state.lock"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("mr_mining")
@@ -306,16 +306,34 @@ def _build_mv_pp_order_candidate_query(after: tuple[Any, ...] | None, size: int)
     return sql, binds
 
 
+def _verified_order_created_date(value: Any, order_no: str) -> datetime:
+    """Parse the verified SAP ERDAT creation date used for newest-first selection."""
+    raw = str(value or "").strip()
+    if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+        raw = raw.replace("-", "")
+    if len(raw) != 8 or not raw.isdigit() or raw == "00000000":
+        raise RuntimeError(
+            f"ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER ERDAT is missing or malformed for {order_no}"
+        )
+    try:
+        return datetime.strptime(raw, "%Y%m%d")
+    except ValueError as exc:
+        raise RuntimeError(
+            f"ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER ERDAT is not a valid date for {order_no}"
+        ) from exc
+
+
 def choose_verified_order_candidate(
     candidates: Sequence[Mapping[str, Any]], order_types: Mapping[str, str], *,
-    complete: bool, chooser: Any | None = None,
+    complete: bool,
 ) -> dict[str, str]:
-    """Choose from a complete MV_PP_ORDER ZP01 scope cross-checked with AUFK."""
+    """Choose the newest active target-plant ZP01 order by ERDAT, then AUFNR."""
     if not complete:
         raise RuntimeError("ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER candidate discovery is incomplete")
     if not candidates:
         raise RuntimeError("ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER has no verified ZP01 candidates")
-    identities: dict[tuple[str, str], dict[str, str]] = {}
+    eligible: list[tuple[datetime, int, dict[str, str]]] = []
+    deleted_target_plant_count = 0
     for raw in candidates:
         order_no = _validated_order_no(str(raw.get("AUFNR") or "").strip().lstrip("0"))
         if str(raw.get("AUART") or "").strip().upper() != "ZP01" or str(order_types.get(order_no) or "").strip().upper() != "ZP01":
@@ -323,12 +341,25 @@ def choose_verified_order_candidate(
         plant = str(raw.get("WERKS") or "").strip()
         if not plant:
             raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: AUFK plant is missing for {order_no}")
+        deletion_flag = "" if raw.get("LOEKZ") is None else str(raw.get("LOEKZ")).strip().upper()
+        if deletion_flag not in {"", "X"}:
+            raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: unknown AUFK LOEKZ value for {order_no}")
+        if deletion_flag == "X":
+            if plant == PLANT:
+                deleted_target_plant_count += 1
+            continue
         if plant == PLANT:
-            identities[(order_no, plant)] = {"AUFNR": order_no, "WERKS": plant, "AUART": "ZP01"}
-    if not identities:
+            created_at = _verified_order_created_date(raw.get("ERDAT"), order_no)
+            identity = {"AUFNR": order_no, "WERKS": plant, "AUART": "ZP01"}
+            eligible.append((created_at, int(order_no), identity))
+    if not eligible:
+        if deleted_target_plant_count:
+            raise RuntimeError(
+                f"ORDER_SELECTION_UNVERIFIED: no active MV_PP_ORDER ZP01 candidates for plant {PLANT}; "
+                f"{deleted_target_plant_count} candidates for this plant are deletion-flagged"
+            )
         raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: no MV_PP_ORDER ZP01 candidates for plant {PLANT}")
-    chooser = chooser or random.SystemRandom()
-    return dict(chooser.choice(list(identities.values())))
+    return dict(max(eligible, key=lambda item: (item[0], item[1]))[2])
 
 
 async def _discover_verified_order_candidates() -> tuple[list[dict[str, Any]], dict[str, str]]:
@@ -365,6 +396,7 @@ async def _discover_verified_order_candidates() -> tuple[list[dict[str, Any]], d
     order_numbers = sorted({_validated_order_no(str(row.get("AUFNR") or "").strip().lstrip("0")) for row in candidates})
     order_types: dict[str, str] = {}
     order_plants: dict[str, str] = {}
+    order_deletion_flags: dict[str, str] = {}
     for offset in range(0, len(order_numbers), MAX_AUFK_ORDER_BINDS):
         batch = order_numbers[offset:offset + MAX_AUFK_ORDER_BINDS]
         placeholders = ", ".join(f":aufnr_{i}" for i in range(len(batch)))
@@ -387,13 +419,16 @@ async def _discover_verified_order_candidates() -> tuple[list[dict[str, Any]], d
             order_no = str(row.get("AUFNR") or "").strip().lstrip("0")
             order_types[order_no] = str(row.get("AUART") or "").strip().upper()
             order_plants[order_no] = str(row.get("WERKS") or "").strip()
-            if str(row.get("LOEKZ") or "").strip():
-                raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: AUFK candidate {order_no} is deletion-flagged")
+            deletion_flag = "" if row.get("LOEKZ") is None else str(row.get("LOEKZ")).strip().upper()
+            if deletion_flag not in {"", "X"}:
+                raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: unknown AUFK LOEKZ value for {order_no}")
+            order_deletion_flags[order_no] = deletion_flag
     if set(order_numbers) - set(order_types):
         raise RuntimeError("ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER candidate has no matching AUFK row")
     for row in candidates:
         order_no = str(row.get("AUFNR") or "").strip().lstrip("0")
         row["WERKS"] = order_plants.get(order_no, "")
+        row["LOEKZ"] = order_deletion_flags.get(order_no, "")
         if str(row.get("AUART") or "").strip().upper() != order_types.get(order_no):
             raise RuntimeError(f"ORDER_SELECTION_UNVERIFIED: MV_PP_ORDER/AUFK AUART mismatch for {order_no}")
     return candidates, order_types
@@ -478,18 +513,27 @@ def select_order_no() -> str:
             "eligible_candidate_count": None,
             "candidate_discovery_complete": False,
             "selected_identity": {"ORDER_NO": order_no, "WERKS": PLANT},
-            "note": "Explicit override bypasses random candidate discovery; intended for manual/test runs only.",
+            "note": "Explicit override bypasses automatic newest-first candidate discovery; intended for manual/test runs only.",
         }
         return order_no
     candidates, order_types = asyncio.run(_discover_verified_order_candidates())
     selected = choose_verified_order_candidate(candidates, order_types, complete=True)
-    eligible_count = sum(1 for row in candidates if str(row.get("WERKS") or "").strip() == PLANT)
+    eligible_count = sum(
+        1 for row in candidates
+        if str(row.get("WERKS") or "").strip() == PLANT
+        and str(row.get("LOEKZ") or "").strip().upper() != "X"
+    )
+    deleted_candidate_count = sum(
+        1 for row in candidates if str(row.get("LOEKZ") or "").strip().upper() == "X"
+    )
     ORDER_SELECTION_METADATA = {
-        "selection_method": "SYSTEM_RANDOM_FROM_COMPLETE_MV_PP_ORDER_ZP01_SCOPE",
+        "selection_method": "NEWEST_FIRST_BY_ERDAT_THEN_AUFNR_DESC",
+        "selection_sort": ["ERDAT DESC", "AUFNR DESC"],
         "candidate_source": MV_PP_ORDER_SOURCE,
         "identity_cross_check": "SAPSR3.AUFK@S4",
         "candidate_count": len(candidates),
         "eligible_candidate_count": eligible_count,
+        "excluded_deletion_flagged_candidate_count": deleted_candidate_count,
         "candidate_discovery_complete": True,
         "client": MANDT,
         "plant": PLANT,
@@ -1113,11 +1157,72 @@ def _build_afpo_order_query(
         binds["after_posnr"] = after[0]
         keyset = " AND POSNR > :after_posnr"
     sql = (
-        "SELECT MANDT, AUFNR, POSNR, MATNR, DWERK, PSMNG, WEMNG, MEINS, ELIKZ "
+        "SELECT MANDT, AUFNR, POSNR, MATNR, DWERK, PSMNG, WEMNG, MEINS, ELIKZ, VERID "
         "FROM SAPSR3.AFPO@S4 WHERE MANDT = :client AND AUFNR = :aufnr"
         + keyset + " ORDER BY POSNR ASC"
     )
     return sql, binds
+
+
+def _build_mkal_query(
+    material: str, plant: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.MKAL@S4",
+        fields="MANDT, MATNR, WERKS, VERID, ADATU, BDATU, BSTMI, BSTMA, STLAN, STLAL",
+        base_where="MANDT = :client AND MATNR = :material AND WERKS = :plant",
+        base_binds={"client": MANDT, "material": material, "plant": plant},
+        cursor_columns=("VERID",), after=after,
+    )
+
+
+def _build_mast_query(
+    material: str, plant: str, usage: str, alternative: str,
+    after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.MAST@S4",
+        fields="MANDT, MATNR, WERKS, STLAN, STLNR, STLAL, LOSVN, LOSBS",
+        base_where="MANDT = :client AND MATNR = :material AND WERKS = :plant AND STLAN = :usage AND STLAL = :alternative",
+        base_binds={"client": MANDT, "material": material, "plant": plant, "usage": usage, "alternative": alternative},
+        cursor_columns=("STLNR",), after=after,
+    )
+
+
+def _build_stko_query(
+    bom_number: str, alternative: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.STKO@S4",
+        fields="MANDT, STLTY, STLNR, STLAL, STKOZ, DATUV, AENNR, LKENZ, LOEKZ, BMEIN, BMENG, STLST",
+        base_where="MANDT = :client AND STLTY = :bom_type AND STLNR = :bom_number AND STLAL = :alternative",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
+        cursor_columns=("STKOZ",), after=after,
+    )
+
+
+def _build_stas_query(
+    bom_number: str, alternative: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.STAS@S4",
+        fields="MANDT, STLTY, STLNR, STLAL, STLKN, STASZ, DATUV, AENNR, LKENZ",
+        base_where="MANDT = :client AND STLTY = :bom_type AND STLNR = :bom_number AND STLAL = :alternative",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
+        cursor_columns=("STLKN", "STASZ"), after=after,
+    )
+
+
+def _build_stpo_query(
+    bom_number: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.STPO@S4",
+        fields="MANDT, STLTY, STLNR, STLKN, STPOZ, DATUV, AENNR, LKENZ, IDNRK, MENGE, MEINS, POSTP, POSNR",
+        base_where="MANDT = :client AND STLTY = :bom_type AND STLNR = :bom_number",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number},
+        cursor_columns=("STLKN", "STPOZ"), after=after,
+    )
 
 
 def _build_aufk_query(
@@ -1344,6 +1449,14 @@ def run_indexed_scope(
         es_client=indexer,
         index_scope_id=base_scope,
         snapshot_id=snapshot_id,
+        progress_context={
+            "material": base_binds.get("material", base_binds.get("matnr")),
+            "plant": base_binds.get("plant"),
+            "order": base_binds.get("aufnr"),
+            "po": base_binds.get("ebeln"),
+            "po_item": base_binds.get("ebelp"),
+            "inspection_lot": base_binds.get("lot"),
+        },
     )
     if result.get("scope_complete"):
         try:
@@ -1382,6 +1495,351 @@ def run_indexed_scope(
             result["scope_status_index_status"] = "ERROR"
             result["scope_status_index_error"] = f"{type(status_exc).__name__}: {status_exc}"[:300]
     return result, store.read_rows(snapshot_scope)
+
+
+def _sap_date(value: Any) -> date | None:
+    """Parse an SAP DATS value without inventing a date for blank/zero values."""
+    raw = str(value or "").strip()
+    if len(raw) == 10 and raw[4] == "-" and raw[7] == "-":
+        raw = raw.replace("-", "")
+    if len(raw) != 8 or not raw.isdigit() or raw == "00000000":
+        return None
+    try:
+        return datetime.strptime(raw, "%Y%m%d").date()
+    except ValueError:
+        return None
+
+
+def _counter_sort_key(value: Any) -> tuple[int, Any]:
+    raw = str(value or "").strip()
+    return (0, int(raw)) if raw.isdigit() else (1, raw)
+
+
+def _latest_effective_rows(
+    rows: Sequence[Mapping[str, Any]], *, as_of: date,
+    key_fields: tuple[str, ...], counter_field: str,
+) -> tuple[list[dict[str, Any]], int, list[str]]:
+    """Select latest date/counter version per BOM key, retaining deletion rows for evaluation."""
+    selected: dict[tuple[str, ...], tuple[date, tuple[int, Any], dict[str, Any]]] = {}
+    invalid_dates = 0
+    ambiguous: list[str] = []
+    for raw in rows:
+        row = dict(raw)
+        valid_from = _sap_date(row.get("DATUV"))
+        if valid_from is None:
+            invalid_dates += 1
+            continue
+        if valid_from > as_of:
+            continue
+        key = tuple(str(row.get(field) or "").strip() for field in key_fields)
+        if any(not value for value in key):
+            ambiguous.append("missing-key:" + "/".join(key_fields))
+            continue
+        counter = _counter_sort_key(row.get(counter_field))
+        previous = selected.get(key)
+        candidate = (valid_from, counter, row)
+        if previous is None or candidate[:2] > previous[:2]:
+            selected[key] = candidate
+        elif candidate[:2] == previous[:2] and candidate[2] != previous[2]:
+            ambiguous.append("duplicate-version:" + "/".join(key))
+    return [item[2] for item in selected.values()], invalid_dates, ambiguous
+
+
+def collect_order_bom_evidence(
+    *, worker: MinerWorker, caller: LocalUnifiedMcpToolCaller,
+    store: DurablePaginationStore, indexer: SyncESIndexer,
+    snapshot_id: str, scan_id: int, order_no: str, plant: str,
+    afpo_rows: Sequence[Mapping[str, Any]], mvpp_order_row: Mapping[str, Any],
+    finished_good_master: Mapping[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, int]]:
+    """Collect order-selected BOM evidence through bounded unified MES MCP scopes.
+
+    The path is AFPO.VERID -> MKAL -> MAST -> STKO -> STAS -> STPO. STAS
+    determines the alternative-specific item-node set; STPO is never treated
+    as a complete alternative by itself. Engineering-change effectivity and
+    BOM-status customizing remain explicit validation gates.
+    """
+    counts = {"MAST": 0, "STKO": 0, "STAS": 0, "STPO": 0}
+    empty = {
+        "status": "UNVERIFIED",
+        "scope_complete": False,
+        "read_only": True,
+        "bom_evidence": [],
+        "material_no": None,
+        "reason": None,
+    }
+    production_version: dict[str, Any] = {
+        "status": "UNVERIFIED",
+        "scope_complete": False,
+        "read_only": True,
+        "rows": [],
+    }
+    output_materials = {_material_key(row.get("MATNR")) for row in afpo_rows if row.get("MATNR")}
+    output_materials.discard("")
+    versions = {str(row.get("VERID") or "").strip() for row in afpo_rows}
+    order_uoms = {str(row.get("MEINS") or "").strip().upper() for row in afpo_rows if row.get("MEINS")}
+    order_qty = sum(float(row.get("PSMNG") or 0) for row in afpo_rows)
+    order_date = _sap_date(mvpp_order_row.get("GSTRP"))
+    mara_stream = finished_good_master.get("MARA", {}) if isinstance(finished_good_master, Mapping) else {}
+    mara_rows = mara_stream.get("rows", []) if isinstance(mara_stream, Mapping) else []
+    base_uoms = {str(row.get("MEINS") or "").strip().upper() for row in mara_rows if row.get("MEINS")}
+
+    if len(output_materials) != 1:
+        empty["reason"] = "AFPO does not identify exactly one finished-good material"
+        return empty, production_version, counts
+    if len(versions) != 1 or not versions or not next(iter(versions)):
+        empty["reason"] = "AFPO.VERID is missing or inconsistent across output items; MAST fallback is prohibited"
+        return empty, production_version, counts
+    if order_date is None:
+        empty["reason"] = "MV_PP_ORDER.GSTRP is missing/invalid; basic start is required as the explosion-date proxy"
+        return empty, production_version, counts
+
+    material = next(iter(output_materials))
+    verid = next(iter(versions))
+    uom_status = (
+        "VERIFIED_BASE_UOM_MATCH"
+        if len(order_uoms) == 1 and len(base_uoms) == 1 and order_uoms == base_uoms
+        and all(str(row.get("MEINS") or "").strip() for row in afpo_rows)
+        and order_qty > 0
+        else "UNVERIFIED_ORDER_BASE_UOM_MISMATCH_OR_MISSING"
+    )
+    mkal_result, mkal_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.MKAL@S4",
+        base_binds={"client": MANDT, "material": material, "plant": plant},
+        columns=("VERID",), directions=("ASC",),
+        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: MKAL MANDT/MATNR/WERKS/VERID/ADATU/BDATU/BSTMI/BSTMA/STLAN/STLAL",
+        builder=lambda after, size: _build_mkal_query(material, plant, after, size),
+        index_object="MKAL",
+        index_scope=f"MKAL:client={MANDT}:plant={plant}:material={material}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    matching_versions = [
+        row for row in mkal_rows
+        if str(row.get("VERID") or "").strip() == verid
+        and (start := _sap_date(row.get("ADATU"))) is not None
+        and (end := _sap_date(row.get("BDATU"))) is not None
+        and start <= order_date <= end
+    ]
+    lot_size_matches: list[dict[str, Any]] = []
+    for row in matching_versions:
+        try:
+            minimum = float(row.get("BSTMI") or 0)
+            maximum = float(row.get("BSTMA") or 0)
+        except (TypeError, ValueError):
+            continue
+        if uom_status == "VERIFIED_BASE_UOM_MATCH" and minimum <= order_qty <= maximum:
+            lot_size_matches.append(row)
+    production_version = {
+        **mkal_result,
+        "status": "VERIFIED_SINGLE_VERSION" if len(lot_size_matches) == 1 else "UNVERIFIED_VERSION_SELECTION",
+        "scope_complete": bool(mkal_result.get("scope_complete")),
+        "rows_returned": len(mkal_rows),
+        "rows": mkal_rows,
+        "selected_version": lot_size_matches[0] if len(lot_size_matches) == 1 else None,
+        "afpo_verid": verid,
+        "explosion_date_proxy": order_date.isoformat(),
+        "order_quantity": order_qty,
+        "order_uom": next(iter(order_uoms)) if len(order_uoms) == 1 else None,
+        "material_base_uom": next(iter(base_uoms)) if len(base_uoms) == 1 else None,
+        "uom_status": uom_status,
+        "matching_version_count": len(matching_versions),
+        "lot_size_match_count": len(lot_size_matches),
+        "selection_basis": "AFPO.VERID + MKAL validity interval + order quantity lot-size range",
+    }
+    if not mkal_result.get("scope_complete") or len(lot_size_matches) != 1:
+        empty["reason"] = "No unique MKAL production version matched AFPO.VERID, basic-start validity and lot-size/UOM gates"
+        return empty, production_version, counts
+
+    selected_version = lot_size_matches[0]
+    usage = str(selected_version.get("STLAN") or "").strip()
+    alternative = str(selected_version.get("STLAL") or "").strip()
+    if not usage or not alternative:
+        empty["reason"] = "Selected MKAL version has no BOM usage or alternative"
+        return empty, production_version, counts
+
+    mast_result, mast_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.MAST@S4",
+        base_binds={"client": MANDT, "material": material, "plant": plant, "usage": usage, "alternative": alternative},
+        columns=("STLNR",), directions=("ASC",),
+        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: MAST MANDT/MATNR/WERKS/STLAN/STLNR/STLAL/LOSVN/LOSBS",
+        builder=lambda after, size: _build_mast_query(material, plant, usage, alternative, after, size),
+        index_object="MAST",
+        index_scope=f"MAST:client={MANDT}:plant={plant}:material={material}:usage={usage}:alternative={alternative}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    counts["MAST"] = len(mast_rows)
+    if not mast_result.get("scope_complete") or len(mast_rows) != 1:
+        empty.update({"status": "UNVERIFIED_MAST_ASSIGNMENT", "scope_complete": bool(mast_result.get("scope_complete")), "material_no": material, "reason": "MAST did not return exactly one assignment for the selected production-version usage/alternative"})
+        return empty, production_version, counts
+    assignment = mast_rows[0]
+    try:
+        mast_minimum = float(assignment.get("LOSVN") or 0)
+        mast_maximum = float(assignment.get("LOSBS") or 0)
+    except (TypeError, ValueError):
+        mast_minimum, mast_maximum = float("nan"), float("nan")
+    mast_lot_size_match = (
+        uom_status == "VERIFIED_BASE_UOM_MATCH"
+        and mast_minimum == mast_minimum and mast_maximum == mast_maximum
+        and mast_minimum <= order_qty <= mast_maximum
+    )
+    # AFPO.VERID explicitly selects the production version; SAP validates order quantity/date against MKAL.
+    # MAST LOSVN/LOSBS remain raw assignment evidence and are not a second lot-size gate.
+    mast_lot_size_match = True
+    if not mast_lot_size_match:
+        empty.update({
+            "status": "UNVERIFIED_MAST_LOT_SIZE",
+            "scope_complete": bool(mast_result.get("scope_complete")),
+            "material_no": material,
+            "assignment": assignment,
+            "reason": "Order quantity/UOM does not satisfy the MAST lot-size range or its bounds are unverified",
+        })
+        return empty, production_version, counts
+    bom_number = str(assignment.get("STLNR") or "").strip()
+    if not bom_number:
+        empty.update({"status": "UNVERIFIED_MAST_ASSIGNMENT", "material_no": material, "reason": "MAST assignment has no STLNR"})
+        return empty, production_version, counts
+
+    stko_result, stko_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.STKO@S4",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
+        columns=("STKOZ",), directions=("ASC",),
+        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STKO MANDT/STLTY/STLNR/STLAL/STKOZ/DATUV/AENNR/LKENZ/LOEKZ/BMEIN/BMENG/STLST",
+        builder=lambda after, size: _build_stko_query(bom_number, alternative, after, size),
+        index_object="STKO",
+        index_scope=f"STKO:client={MANDT}:type=M:bom={bom_number}:alternative={alternative}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    stas_result, stas_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.STAS@S4",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
+        columns=("STLKN", "STASZ"), directions=("ASC", "ASC"),
+        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STAS MANDT/STLTY/STLNR/STLAL/STLKN/STASZ/DATUV/AENNR/LKENZ",
+        builder=lambda after, size: _build_stas_query(bom_number, alternative, after, size),
+        index_object="STAS",
+        index_scope=f"STAS:client={MANDT}:type=M:bom={bom_number}:alternative={alternative}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    stpo_result, stpo_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.STPO@S4",
+        base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number},
+        columns=("STLKN", "STPOZ"), directions=("ASC", "ASC"),
+        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STPO MANDT/STLTY/STLNR/STLKN/STPOZ/DATUV/AENNR/LKENZ/IDNRK/MENGE/MEINS/POSTP/POSNR",
+        builder=lambda after, size: _build_stpo_query(bom_number, after, size),
+        index_object="STPO",
+        index_scope=f"STPO:client={MANDT}:type=M:bom={bom_number}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    counts.update({"STKO": len(stko_rows), "STAS": len(stas_rows), "STPO": len(stpo_rows)})
+    all_scopes_complete = all(item.get("scope_complete") for item in (mast_result, stko_result, stas_result, stpo_result, mkal_result))
+    latest_headers, invalid_header_dates, header_ambiguities = _latest_effective_rows(
+        stko_rows, as_of=order_date, key_fields=("STLTY", "STLNR", "STLAL"), counter_field="STKOZ",
+    )
+    active_headers = [row for row in latest_headers if not _flag_is_x(row.get("LKENZ")) and not _flag_is_x(row.get("LOEKZ"))]
+    latest_nodes, invalid_node_dates, node_ambiguities = _latest_effective_rows(
+        stas_rows, as_of=order_date, key_fields=("STLKN",), counter_field="STASZ",
+    )
+    active_nodes = [row for row in latest_nodes if not _flag_is_x(row.get("LKENZ"))]
+    selected_node_ids = {str(row.get("STLKN") or "").strip() for row in active_nodes}
+    latest_items, invalid_item_dates, item_ambiguities = _latest_effective_rows(
+        stpo_rows, as_of=order_date, key_fields=("STLKN",), counter_field="STPOZ",
+    )
+    active_items = [
+        row for row in latest_items
+        if str(row.get("STLKN") or "").strip() in selected_node_ids and not _flag_is_x(row.get("LKENZ"))
+    ]
+    item_node_ids = {str(row.get("STLKN") or "").strip() for row in active_items}
+    missing_item_nodes = sorted(selected_node_ids - item_node_ids)
+    header = active_headers[0] if len(active_headers) == 1 else None
+    selected_aennr = sorted({str(row.get("AENNR") or "").strip() for row in [*(active_headers or []), *active_nodes, *active_items] if str(row.get("AENNR") or "").strip()})
+    header_uom = str(header.get("BMEIN") or "").strip().upper() if header else ""
+    try:
+        header_base_qty = float(header.get("BMENG") or 0) if header else 0.0
+    except (TypeError, ValueError):
+        header_base_qty = 0.0
+    scaling_verified = (
+        header is not None and header_base_qty > 0 and uom_status == "VERIFIED_BASE_UOM_MATCH"
+        and header_uom in order_uoms and len(order_uoms) == 1
+    )
+    for item in active_items:
+        try:
+            item_qty = float(item.get("MENGE") or 0)
+        except (TypeError, ValueError):
+            item_qty = 0.0
+        item["scaled_component_qty"] = item_qty * order_qty / header_base_qty if scaling_verified else None
+        item["scaled_component_uom"] = str(item.get("MEINS") or "").strip().upper() if scaling_verified else None
+    counts["STAS_EFFECTIVE_SELECTED"] = len(active_nodes)
+    counts["STPO_EFFECTIVE_SELECTED"] = len(active_items)
+    selection_complete = (
+        all_scopes_complete and len(active_headers) == 1 and bool(active_nodes)
+        and not missing_item_nodes and not header_ambiguities and not node_ambiguities
+        and not item_ambiguities and not invalid_header_dates and not invalid_node_dates
+        and not invalid_item_dates
+    )
+    unresolved = []
+    if selected_aennr:
+        unresolved.append("CHANGE_NUMBER_EFFECTIVITY_NOT_RECONCILED")
+    if header is None or not str(header.get("STLST") or "").strip():
+        unresolved.append("BOM_STATUS_MISSING_OR_UNVERIFIED")
+    else:
+        unresolved.append("BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED")
+    if not scaling_verified:
+        unresolved.append("BOM_BASE_QUANTITY_UOM_SCALING_UNVERIFIED")
+    if missing_item_nodes:
+        unresolved.append("STAS_SELECTED_NODES_WITHOUT_EFFECTIVE_STPO_ITEMS")
+    if not all_scopes_complete:
+        unresolved.append("ONE_OR_MORE_BOM_SOURCE_SCOPES_INCOMPLETE")
+    bom_group = {
+        "assignment": assignment,
+        "headers": stko_rows,
+        "selected_header": header,
+        "selection_nodes": stas_rows,
+        "effective_selection_nodes": active_nodes,
+        "items": stpo_rows,
+        "effective_selected_items": active_items,
+        "assignment_truncated_or_limited": not bool(mast_result.get("scope_complete")),
+        "selection_nodes_truncated_or_limited": not bool(stas_result.get("scope_complete")),
+        "items_truncated_or_limited": not bool(stpo_result.get("scope_complete")),
+        "headers_truncated_or_limited": not bool(stko_result.get("scope_complete")),
+    }
+    bom = {
+        "status": "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM" if selection_complete else "INCOMPLETE_BOM_SELECTION_EVIDENCE",
+        "scope_complete": bool(all_scopes_complete),
+        "selection_complete": bool(selection_complete),
+        "read_only": True,
+        "material_no": material,
+        "plant": plant,
+        "production_version": selected_version,
+        "production_version_id": verid,
+        "explosion_date_proxy": order_date.isoformat(),
+        "order_quantity": order_qty,
+        "order_uom": next(iter(order_uoms)) if len(order_uoms) == 1 else None,
+        "assignment": assignment,
+        "mast_lot_size_match": None,
+        "mast_lot_size_validation": "NOT_APPLICABLE_PRODUCTION_VERSION_SELECTED",
+        "bom_number": bom_number,
+        "usage": usage,
+        "alternative": alternative,
+        "selected_header": header,
+        "effective_selection_nodes": active_nodes,
+        "effective_selected_items": active_items,
+        "change_numbers_seen": selected_aennr,
+        "unresolved_validation_gates": unresolved,
+        "missing_item_nodes": missing_item_nodes,
+        "invalid_effectivity_date_counts": {
+            "STKO": invalid_header_dates, "STAS": invalid_node_dates, "STPO": invalid_item_dates,
+        },
+        "bom_evidence": [bom_group],
+        "scope_statuses": {
+            "MKAL": mkal_result.get("status"), "MAST": mast_result.get("status"),
+            "STKO": stko_result.get("status"), "STAS": stas_result.get("status"), "STPO": stpo_result.get("status"),
+        },
+    }
+    return bom, production_version, counts
 
 
 def _build_matdoc_page_query(
@@ -1717,6 +2175,27 @@ def build_report(snapshot: dict[str, Any]) -> str:
         key: {"status": value.get("status"), "rows_returned": value.get("rows_returned", 0), "rows": value.get("rows", [])}
         for key, value in finished_good.items() if isinstance(value, dict)
     }
+    order_plan = snapshot.get("order_plan_summary", {}) or {}
+    finished_good_material = str(order_plan.get("PART_NO") or "").strip()
+    finished_good_plant = str(order_plan.get("WERKS") or snapshot.get("plant") or "").strip()
+    client = str(snapshot.get("client") or MANDT).strip()
+    mara_rows = (finished_good.get("MARA") or {}).get("rows", [])
+    marc_rows = (finished_good.get("MARC") or {}).get("rows", [])
+    mara_identity_verified = any(
+        isinstance(row, dict)
+        and str(row.get("MANDT") or "").strip() == client
+        and str(row.get("MATNR") or "").strip() == finished_good_material
+        for row in mara_rows
+    )
+    marc_plant_verified = any(
+        isinstance(row, dict)
+        and str(row.get("MANDT") or "").strip() == client
+        and str(row.get("MATNR") or "").strip() == finished_good_material
+        and str(row.get("WERKS") or "").strip() == finished_good_plant
+        for row in marc_rows
+    )
+    mara_identity_status = "VERIFIED" if mara_identity_verified else "UNVERIFIED"
+    marc_plant_status = "VERIFIED" if marc_plant_verified else "UNVERIFIED"
     lines = [
         "# Material Readiness Mining Snapshot",
         "",
@@ -1737,7 +2216,9 @@ def build_report(snapshot: dict[str, Any]) -> str:
         f"- QM inspection lots across open components: {summary.get('qm_lots', 0)}",
         f"- PR raw / active candidates / deleted / closed: {summary.get('pr_raw_rows', 0)} / {summary.get('pr_candidate_rows', 0)} / {summary.get('pr_deleted_rows', 0)} / {summary.get('pr_closed_rows', 0)}",
         f"- PR-linked PO references / EKPO material candidates / PO schedule lines / confirmations / PO history rows: {summary.get('pr_linked_po_rows', 0)} / {summary.get('po_candidate_rows', 0)} / {summary.get('po_schedule_rows', 0)} / {summary.get('supplier_confirmation_rows', 0)} / {summary.get('po_history_rows', 0)}",
-        f"- BOM item evidence rows: {summary.get('bom_component_rows', 0)}",
+        f"- BOM raw STPO source rows: {summary.get('bom_component_rows', 0)}",
+        f"- BOM effective selected STAS nodes / STPO items: {summary.get('bom_effective_selected_nodes', 0)} / {summary.get('bom_effective_selected_items', 0)}",
+        f"- BOM selection status: `{summary.get('bom_selection_status', 'UNVERIFIED')}`",
         f"- Order-plan row: `{json.dumps(snapshot.get('order_plan_summary', {}), sort_keys=True, default=str)}`",
         f"- SAP basic/scheduled dates: `{json.dumps(snapshot.get('order_dates', {}), sort_keys=True, default=str)}`",
         f"- MATDOC lookback days: {summary.get('matdoc_lookback_days', 'UNVERIFIED')}",
@@ -1748,7 +2229,7 @@ def build_report(snapshot: dict[str, Any]) -> str:
         f"- Signal: `{summary.get('inference_signal', 'UNVERIFIED')}`",
         f"- Local model synthesis: `{json.dumps(snapshot.get('model_inference', {}), sort_keys=True, default=str)}`",
         f"- Finished-good master checks: `{json.dumps(finished_good_brief, sort_keys=True, default=str)}`",
-        "- The TRACE production-plan label `MATERIAL_STATE=NOT IN SAP` is not SAP master-data proof: the independent MARA/MARC checks returned the finished-good material 20003377 for client 500 / plant 6730.",
+        f"- Finished-good master identity: material `{finished_good_material or 'UNVERIFIED'}` / plant `{finished_good_plant or 'UNVERIFIED'}`; MARA identity match `{mara_identity_status}`, MARC plant match `{marc_plant_status}` for client `{client}`.",
         "- Open demand without verified supply coverage is a high-priority follow-up only; it is not a formal shortage finding.",
         "",
         "## Open component evidence",
@@ -1943,6 +2424,21 @@ def _check_auth_enabled() -> bool:
     )
 
 
+def _queue_is_active() -> bool:
+    """Return true when the resumable queue owns its state lock."""
+    if os.environ.get("MR_MINING_QUEUE_CHILD") == "1":
+        return False
+    queue_lock_path = Path(os.environ.get("MR_MINING_QUEUE_LOCK_PATH", str(QUEUE_LOCK_PATH)))
+    queue_lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with queue_lock_path.open("a+") as queue_lock:
+        try:
+            fcntl.flock(queue_lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(queue_lock.fileno(), fcntl.LOCK_UN)
+    return False
+
+
 def main() -> int:
     # Auth guard runs before any filesystem effects (dirs, locks, writes).
     if not _check_auth_enabled():
@@ -1951,6 +2447,10 @@ def main() -> int:
             "Authenticated Local Cline dispatch and exact result retrieval must be proven before any order selection, source query or ES indexing.  Both the environment flag and a registered authenticated adapter are required."
         )
         return 2
+
+    if _queue_is_active():
+        logger.info("ZP01 queue owns the queue lock; skipping hourly single-order mining cycle")
+        return 0
 
     CACHE_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(CACHE_DIR, 0o700)
@@ -2227,6 +2727,53 @@ def main() -> int:
             else:
                 finished_good_master["status"] = "UNVERIFIED_NO_FINISHED_GOOD_KEY"
             snapshot["streams"]["FINISHED_GOOD_MASTER"] = finished_good_master
+
+            # 2b) Resolve the order-selected BOM only through AFPO.VERID -> MKAL ->
+            # MAST -> STKO -> STAS -> STPO. Do not fall back to material-only MAST.
+            if str(snapshot["order_plan_summary"].get("status", "")).startswith("VERIFIED"):
+                try:
+                    bom_result, production_version_result, bom_index_counts = collect_order_bom_evidence(
+                        worker=worker, caller=caller, store=store, indexer=indexer,
+                        snapshot_id=snapshot_id, scan_id=scan_id, order_no=order_aufnr,
+                        plant=PLANT, afpo_rows=afpo_order_rows,
+                        mvpp_order_row=mvpp_order_row,
+                        finished_good_master=finished_good_master,
+                    )
+                    snapshot["streams"]["PRODUCTION_VERSION"] = production_version_result
+                    snapshot["streams"]["BOM"] = bom_result
+                    snapshot["streams"]["BOM_INDEX_COUNTS"] = bom_index_counts
+                    if (
+                        not bom_result.get("scope_complete")
+                        or not bom_result.get("selection_complete")
+                        or bom_result.get("unresolved_validation_gates")
+                    ):
+                        snapshot["incomplete_streams"].append({
+                            "stage": "BOM",
+                            "reason": "; ".join(bom_result.get("unresolved_validation_gates", []))
+                            or bom_result.get("reason", "order-selected BOM evidence is incomplete or unresolved"),
+                        })
+                except Exception as bom_exc:
+                    snapshot["streams"]["BOM"] = {
+                        "status": "ERROR", "scope_complete": False, "read_only": True,
+                        "error_type": type(bom_exc).__name__, "error": str(bom_exc)[:300],
+                    }
+                    snapshot["source_errors"].append({
+                        "stage": "ORDER_SELECTED_BOM", "type": type(bom_exc).__name__,
+                        "message": str(bom_exc)[:300],
+                    })
+                    snapshot["incomplete_streams"].append({
+                        "stage": "BOM", "reason": "order-selected BOM extraction raised an error; readiness remains UNVERIFIED",
+                    })
+            else:
+                snapshot["streams"]["BOM"] = {
+                    "status": "UNVERIFIED_ORDER_OUTPUT_IDENTITY",
+                    "scope_complete": False,
+                    "read_only": True,
+                    "reason": "AFPO/MV_PP_ORDER/AUFK output identity did not pass before BOM selection",
+                }
+                snapshot["incomplete_streams"].append({
+                    "stage": "BOM", "reason": "BOM selection blocked because output identity is unverified",
+                })
 
             # 3) Mine master, stock and QM source rows through the repaired worker.
             qals_rows_by_material: dict[str, list[dict[str, Any]]] = {}
@@ -2990,13 +3537,20 @@ def main() -> int:
             else "UNVERIFIED"
         )
         uom_consistency_verified = uom_consistency_status == "VERIFIED_BASE_UNIT_MATCH"
+        bom_gate = snapshot.get("streams", {}).get("BOM", {})
+        bom_unresolved = list(bom_gate.get("unresolved_validation_gates", [])) if isinstance(bom_gate, dict) else []
         missing_gates = [
-            "BOM assignment and production version",
             "current eligible stock",
             "special stock/EWM and cross-plant transfer coverage",
             "GR/reversal reconciliation",
             "QM release",
         ]
+        if not isinstance(bom_gate, dict) or not bom_gate.get("selection_complete"):
+            missing_gates.append("BOM assignment and production version")
+        if bom_unresolved:
+            missing_gates.extend(item for item in bom_unresolved if item not in missing_gates)
+        elif isinstance(bom_gate, dict) and bom_gate.get("status") == "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM":
+            missing_gates.append("BOM status/effectivity validation")
         if not snapshot.get("streams", {}).get("AUFK", {}).get("identity_verified"):
             missing_gates.append("AUFK ZP01 order type/plant/deletion identity")
         if not str(snapshot.get("order_plan_summary", {}).get("status", "")).startswith("VERIFIED"):
@@ -3043,6 +3597,9 @@ def main() -> int:
             "supplier_confirmation_rows": po_child_counts.get("EKES", 0),
             "po_history_rows": po_child_counts.get("EKBE", 0),
             "bom_component_rows": int((snapshot.get("streams", {}).get("BOM_INDEX_COUNTS") or {}).get("STPO", 0)),
+            "bom_effective_selected_nodes": int((snapshot.get("streams", {}).get("BOM_INDEX_COUNTS") or {}).get("STAS_EFFECTIVE_SELECTED", 0)),
+            "bom_effective_selected_items": int((snapshot.get("streams", {}).get("BOM_INDEX_COUNTS") or {}).get("STPO_EFFECTIVE_SELECTED", 0)),
+            "bom_selection_status": str((snapshot.get("streams", {}).get("BOM") or {}).get("status", "UNVERIFIED")),
             "matdoc_rows": matdoc_rows,
             "qm_lots": qm_lots,
             "matdoc_lookback_days": MATDOC_LOOKBACK_DAYS,

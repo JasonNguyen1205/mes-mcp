@@ -1,4 +1,6 @@
-# MES MCP Authentication, LiteLLM and Material Readiness — Follow-up Tasks
+# MES MCP Authentication, LiteLLM and Material Readiness — Historical Follow-up Tasks
+
+**Supersession notice (2026-11-16):** This is a dated diagnostic note. The standalone SAP MCP entry is not an active service boundary and must not be revived; SAP tools are hosted inside the unified MES MCP. Current runtime/service state must be checked separately before any operational action.
 
 Date: 2026-10-17 (Asia/Ho_Chi_Minh)
 Host: FVN-ML-001

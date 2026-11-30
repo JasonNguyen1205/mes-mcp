@@ -68,6 +68,8 @@ def _sap_knowledge_search(query: str, limit: int = 8) -> dict:
     allowed = ("RAG_INDEX.md", "SAP_S4.md", "SAP_MATERIAL_READINESS.md",
         "SAP_CUSTOM_PO_TABLES.md", "SAP_SHIPMENT_TRACEABILITY.md",
         "SAP_SQL_QUERY_CORRECTIONS.md", "SAP_S4_TABLE_FIELD_REFERENCE.md",
+        "MATERIAL_READINESS_ES_RECOVERY_AND_ZP01_QUEUE_2026-11-12.md",
+        "PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md",
         "SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md",
         "production_material_readiness_sap_mining_2026-10-03.md",
         "../mes/ADMIN_RULE_SO_AUFNR_AND_PRODUCTION_DATES.md")
@@ -192,13 +194,28 @@ def _validate_sap_source(
         # unlinked SAPSR3 object or a CTE alias as an approved source.
         link_name = raw_link.upper() if raw_link else None
         if link_name == "DWH_PROD":
+            if source_name in allowed_metadata:
+                if not re.search(r"\bOWNER\s*=\s*'TRACE'", sql, re.IGNORECASE):
+                    raise ValueError("DWH_PROD metadata queries require OWNER = 'TRACE'")
+                if source_name == "ALL_VIEWS":
+                    if not re.search(
+                        r"\bVIEW_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
+                    ):
+                        raise ValueError("DWH_PROD ALL_VIEWS queries require a bound VIEW_NAME filter")
+                elif source_name in {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS"} and not re.search(
+                    r"\bTABLE_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
+                ):
+                    raise ValueError("DWH_PROD metadata queries require a bound TABLE_NAME filter")
+                if source_name == "ALL_OBJECTS" and not re.search(
+                    r"\bOBJECT_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
+                ):
+                    raise ValueError("DWH_PROD ALL_OBJECTS queries require a bound OBJECT_NAME filter")
+                continue
             if "." not in source_name or source_name.split(".", 1)[0] != "TRACE":
                 raise ValueError("DWH_PROD permits TRACE schema sources only")
             object_name = source_name.split(".", 1)[1]
             if not re.fullmatch(r"[A-Z][A-Z0-9_$#]{0,127}", object_name):
                 raise ValueError("Invalid TRACE object identifier for DWH_PROD")
-            # Shared validate_read_only_sql already enforces the DWH_PROD schema
-            # boundary and restricts dictionary probes to OWNER='TRACE'.
             continue
         if (
             source_name == "SAPSR3"
@@ -223,7 +240,12 @@ def _validate_sap_source(
             if source_name in allowed_metadata:
                 if not re.search(r"\bOWNER\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
                     raise ValueError("Local Oracle metadata queries require a bound OWNER filter")
-                if source_name in {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS"} and not re.search(
+                if source_name == "ALL_VIEWS":
+                    if not re.search(
+                        r"\bVIEW_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
+                    ):
+                        raise ValueError("Local Oracle ALL_VIEWS queries require a bound VIEW_NAME filter")
+                elif source_name in {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS"} and not re.search(
                     r"\bTABLE_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
                 ):
                     raise ValueError("Local Oracle metadata queries require a bound TABLE_NAME filter")
@@ -246,9 +268,14 @@ def _validate_sap_source(
 
         # 2c. Bounded SAP dictionary/catalog metadata through the approved link.
         if not "." in source_name and link_name == "S4" and source_name in allowed_metadata:
-            if not binds or not any(str(key).upper() in {"OWNER", "TABNAME", "TABLE_NAME", "OBJECT_NAME"} for key in binds):
+            if not binds or not any(str(key).upper() in {"OWNER", "TABNAME", "TABLE_NAME", "VIEW_NAME", "OBJECT_NAME"} for key in binds):
                 raise ValueError(f"{source_name}@S4 requires an explicit owner/object bind")
-            if source_name in {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS"} and not re.search(
+            if source_name == "ALL_VIEWS":
+                if not re.search(
+                    r"\bVIEW_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
+                ):
+                    raise ValueError("ALL_VIEWS@S4 requires a bound VIEW_NAME filter")
+            elif source_name in {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS"} and not re.search(
                 r"\bTABLE_NAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE
             ):
                 raise ValueError(f"{source_name}@S4 requires a bound TABLE_NAME filter")
@@ -281,6 +308,61 @@ def _validate_sap_source(
                     raise ValueError(f"SAPSR3.{obj}@S4 requires a bound TABNAME filter")
                 continue
             _query_identifier(obj)
+            if obj in {"CDHDR", "CDPOS"}:
+                bind_names = {str(key).upper() for key in (binds or {})}
+                for column in ("MANDANT", "OBJECTCLAS", "OBJECTID"):
+                    match = re.search(
+                        rf"\b{column}\s*=\s*:([A-Z][A-Z0-9_]*)\b",
+                        inspected,
+                        re.IGNORECASE,
+                    )
+                    if not match or match.group(1).upper() not in bind_names:
+                        raise ValueError(
+                            f"SAPSR3.{obj}@S4 requires a bound {column} filter"
+                        )
+                if obj == "CDHDR":
+                    for operator in (">=", "<="):
+                        match = re.search(
+                            rf"\bUDATE\s*{re.escape(operator)}\s*:([A-Z][A-Z0-9_]*)\b",
+                            inspected,
+                            re.IGNORECASE,
+                        )
+                        if not match or match.group(1).upper() not in bind_names:
+                            raise ValueError(
+                                "SAPSR3.CDHDR@S4 requires a bound UDATE range"
+                            )
+                else:
+                    for column in ("TABNAME", "CHANGENR"):
+                        match = re.search(
+                            rf"\b{column}\s*(?:=\s*:([A-Z][A-Z0-9_]*)|IN\s*\(([^)]*)\))",
+                            inspected,
+                            re.IGNORECASE,
+                        )
+                        if not match:
+                            raise ValueError(
+                                f"SAPSR3.CDPOS@S4 requires a bound {column} filter"
+                            )
+                        placeholders = (
+                            [match.group(1)] if match.group(1) else
+                            re.findall(r":([A-Z][A-Z0-9_]*)", match.group(2) or "", re.IGNORECASE)
+                        )
+                        if not placeholders or any(name.upper() not in bind_names for name in placeholders):
+                            raise ValueError(
+                                f"SAPSR3.CDPOS@S4 requires bound {column} filter values"
+                            )
+                    match = re.search(
+                        r"\bFNAME\s*(?:=\s*:([A-Z][A-Z0-9_]*)|IN\s*\(([^)]*)\))",
+                        inspected,
+                        re.IGNORECASE,
+                    )
+                    if not match:
+                        raise ValueError("SAPSR3.CDPOS@S4 requires a bound FNAME filter")
+                    placeholders = (
+                        [match.group(1)] if match.group(1) else
+                        re.findall(r":([A-Z][A-Z0-9_]*)", match.group(2) or "", re.IGNORECASE)
+                    )
+                    if not placeholders or any(name.upper() not in bind_names for name in placeholders):
+                        raise ValueError("SAPSR3.CDPOS@S4 requires bound FNAME filter values")
             continue
 
         # 2e. All other cases → unambiguously unsupported
@@ -421,10 +503,10 @@ def build_sap_bundle() -> ToolBundle:
                 return {"status": "REJECTED", "error": f"limit must be in [1, {upper_limit}]."}
             try:
                 validate_query_timeout_ms(sql, timeout_ms)
-                _validate_sap_source(masked, binds, SAP_OBJECTS)
+                _validate_sap_source(sql, binds, SAP_OBJECTS)
             except ValueError as exc:
                 return {"status": "REJECTED", "error": f"Query validation failed: {exc}"}
-            if not validate_read_only_sql(masked):
+            if not validate_read_only_sql(sql):
                 return {"status": "REJECTED", "error": "SQL must be SELECT/WITH only."}
             result = read_only_query(sql=sql, binds=binds or None, limit=limit, timeout_ms=timeout_ms)
             if isinstance(result, dict):
@@ -664,12 +746,12 @@ def build_sap_bundle() -> ToolBundle:
 
             # ── source validation ─────────────────────────────────────────────
             try:
-                _validate_sap_source(_sql or sql, binds, SAP_OBJECTS)
+                _validate_sap_source(sql, binds, SAP_OBJECTS)
             except ValueError as exc:
                 return {"status": "REJECTED", "error": f"Source validation failed: {exc}"}
 
-            # ── validate SQL through guardrails (masked) ────────────────
-            if not validate_read_only_sql(_sql):
+            # Validate the original statement; the validator masks literals internally.
+            if not validate_read_only_sql(sql):
                 return {
                     "status": "REJECTED",
                     "error": "SQL must be SELECT/WITH only",
@@ -731,12 +813,11 @@ def build_sap_bundle() -> ToolBundle:
         def sap_query_job_start(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeout_ms: int = DEFAULT_QUERY_TIMEOUT_MS) -> dict:
             if not isinstance(sql, str) or not sql.strip():
                 return {"status": "REJECTED", "error": "sql must be a non-empty string."}
-            masked = _sql_without_comments_and_literals(sql)
-            if not validate_read_only_sql(masked):
+            if not validate_read_only_sql(sql):
                 return {"status": "REJECTED", "error": "SQL must be SELECT/WITH only."}
             try:
                 validate_query_timeout_ms(sql, timeout_ms)
-                _validate_sap_source(masked, binds, SAP_OBJECTS)
+                _validate_sap_source(sql, binds, SAP_OBJECTS)
             except ValueError as exc:
                 return {"status": "REJECTED", "error": str(exc)}
             if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 1000:

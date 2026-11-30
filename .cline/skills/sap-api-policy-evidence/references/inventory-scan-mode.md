@@ -61,3 +61,7 @@ Then a short note and the standard top/bottom disclaimer.
   discovery.
 - For `Not found`, `Discouraged`, or custom-wrapper rows, recommend a full per-scenario assessment
   rather than a one-word verdict.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

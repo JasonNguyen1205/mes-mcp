@@ -106,3 +106,7 @@ The source reference also proposes multi-level BOM explosion, document-flow trac
 - APIs, BW, Datasphere, Analytics Cloud, AI Core, browser automation and dependency security: use the specifically named skill when the task matches.
 
 Installed skill files are not bundled into this project; another machine must have the same skill paths or install the relevant skills. Do not claim Cline runtime auto-discovery until it has been verified.
+
+## Mandatory English-only project authoring
+
+All project-authored instructions, prompts, comments, reports, logs, test names/messages, handoffs and reusable knowledge MUST use English. Follow the repository `PROJECT_LANGUAGE_STANDARD.md` and `SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Preserve immutable non-English source evidence only when exact fidelity is required and provide an English explanation.

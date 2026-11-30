@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .models import LearningCandidate, LearningQuestion, LearningRun
+from .sync import trigger_approved_sync
 
 
 def new_run(topic: str) -> LearningRun:
@@ -75,7 +76,17 @@ def promote_to_rag(run: LearningRun, rag_root: Path, target_relative_path: str) 
         raise ValueError("promotion target must be a Markdown file")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(render_candidate(run.candidate), encoding="utf-8")
-    return replace(run, status="promoted", promoted_target=str(target))
+    promoted = replace(run, status="promoted", promoted_target=str(target))
+    sync_result = trigger_approved_sync(
+        run_id=run.run_id,
+        promoted_target=target,
+        rag_root=root,
+    )
+    return replace(
+        promoted,
+        sync_status=str(sync_result.get("status", "BLOCKED")),
+        sync_trigger_id=sync_result.get("trigger_id"),
+    )
 
 
 def render_question(question: LearningQuestion) -> str:
