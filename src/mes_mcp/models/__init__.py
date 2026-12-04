@@ -41,6 +41,18 @@ from .workspace import (
     WorkspaceSnapshot,
     WorkspaceSnapshotFile,
 )
+from .signing import (
+    SignedApproval,
+    SigningKeyManager,
+    create_signed_approval,
+    ledger_path,
+    create_signing_key_path,
+)
+from .apply_gate import (
+    GateError,
+    ApprovalGate,
+    verify_approval_for_write,
+)
 
 __all__ = [
     "ErrorResponse",

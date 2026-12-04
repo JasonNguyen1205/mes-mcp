@@ -7,7 +7,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mes_mcp.connectors.oracle_mes import OraclePoolConfig, _schema, _table, database_link_status
+from mes_mcp.connectors.oracle_mes import (
+    OraclePoolConfig,
+    _schema,
+    _table,
+    database_link_status,
+    so_station_wip_by_routing,
+)
 
 
 class OracleMesScopeTests(unittest.TestCase):
@@ -84,6 +90,190 @@ class OracleMesScopeTests(unittest.TestCase):
         with patch.dict("os.environ", values, clear=True):
             with self.assertRaisesRegex(RuntimeError, "ORACLE_POOL_MIN"):
                 OraclePoolConfig.from_environment()
+
+
+    def test_routing_wip_classifies_exact_order_no_data_as_not_found(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeDatabaseError(Exception):
+            pass
+
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def var(self, _data_type):
+                return SimpleNamespace(getvalue=lambda: None)
+
+            def callproc(self, _name, _params):
+                raise FakeDatabaseError("ORA-01403: no data found")
+
+        class FakeConnection:
+            call_timeout = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        class FakePool:
+            def acquire(self):
+                return FakeConnection()
+
+        fake_oracledb = SimpleNamespace(
+            DB_TYPE_NUMBER=object(),
+            CURSOR=object(),
+            DatabaseError=FakeDatabaseError,
+        )
+        with (
+            patch.dict(sys.modules, {"oracledb": fake_oracledb}),
+            patch("mes_mcp.connectors.oracle_mes.get_pool", return_value=FakePool()),
+        ):
+            result = so_station_wip_by_routing("1030901", "5500157")
+
+        self.assertEqual(result["status"], "NOT_FOUND_IN_SCOPE")
+        self.assertTrue(result["scope_complete"])
+        self.assertTrue(result["page_exhausted"])
+        self.assertEqual(result["not_found_at"], "GET_CURRENT_ORDER_NO_REV_PRC")
+        self.assertEqual(result["rows"], [])
+        self.assertTrue(result["read_only"])
+
+    def test_routing_wip_marks_missing_station_counter_as_partial(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeDatabaseError(Exception):
+            pass
+
+        class FakeRefCursor:
+            def __init__(self, rows):
+                self.rows = list(rows)
+
+            def fetchall(self):
+                return list(self.rows)
+
+            def fetchone(self):
+                return self.rows.pop(0) if self.rows else None
+
+            def close(self):
+                return None
+
+        class FakeVar:
+            def __init__(self):
+                self.value = None
+
+            def getvalue(self):
+                return self.value
+
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def var(self, _data_type):
+                return FakeVar()
+
+            def callproc(self, name, params):
+                if name.endswith("GET_CURRENT_ORDER_NO_REV_PRC"):
+                    params[1].value = 3
+                elif name.endswith("GET_STATION_PRC"):
+                    params[3].value = FakeRefCursor([("ICT", 1)])
+                elif name.endswith("COUNT_BY_ORDER_NO_PRC"):
+                    params[2].value = FakeRefCursor([])
+                else:
+                    raise AssertionError(f"Unexpected procedure: {name}")
+
+        class FakeConnection:
+            call_timeout = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        class FakePool:
+            def acquire(self):
+                return FakeConnection()
+
+        fake_oracledb = SimpleNamespace(
+            DB_TYPE_NUMBER=object(),
+            CURSOR=object(),
+            DatabaseError=FakeDatabaseError,
+        )
+        with (
+            patch.dict(sys.modules, {"oracledb": fake_oracledb}),
+            patch("mes_mcp.connectors.oracle_mes.get_pool", return_value=FakePool()),
+        ):
+            result = so_station_wip_by_routing("1030901", "5500157")
+
+        self.assertEqual(result["status"], "PARTIAL")
+        self.assertFalse(result["scope_complete"])
+        self.assertFalse(result["page_exhausted"])
+        self.assertEqual(result["failed_station"], "ICT")
+        self.assertEqual(result["rows"], [])
+        self.assertIn("unknown, not zero", result["reason"])
+
+    def test_routing_wip_does_not_hide_non_no_data_database_errors(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        class FakeDatabaseError(Exception):
+            pass
+
+        class FakeCursor:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def var(self, _data_type):
+                return SimpleNamespace(getvalue=lambda: None)
+
+            def callproc(self, _name, _params):
+                raise FakeDatabaseError("ORA-00942: table or view does not exist")
+
+        class FakeConnection:
+            call_timeout = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def cursor(self):
+                return FakeCursor()
+
+        class FakePool:
+            def acquire(self):
+                return FakeConnection()
+
+        fake_oracledb = SimpleNamespace(
+            DB_TYPE_NUMBER=object(),
+            CURSOR=object(),
+            DatabaseError=FakeDatabaseError,
+        )
+        with (
+            patch.dict(sys.modules, {"oracledb": fake_oracledb}),
+            patch("mes_mcp.connectors.oracle_mes.get_pool", return_value=FakePool()),
+        ):
+            with self.assertRaisesRegex(FakeDatabaseError, "ORA-00942"):
+                so_station_wip_by_routing("1030901", "5500157")
 
 
 if __name__ == "__main__":

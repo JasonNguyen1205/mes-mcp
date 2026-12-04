@@ -4,9 +4,23 @@ description: Reusable MES/MOM report orchestration with request interpretation, 
 version: 4
 ---
 
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
+
+This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
+
+- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
+- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
+- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
+- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
+- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
+- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
+
+
 ## CURRENT USER INSTRUCTION OVERRIDE — 2026-11-27
 
-Live SAP S/4HANA / @S4 queries are PAUSED until the user explicitly re-enables them. This supersedes older re-enablement statements later in this skill. Use indexed SAP ES evidence where relevant. MES read-only queries remain on the approved authenticated Local Cline MCP → unified MES MCP route.
+Current SAP facts MUST use live SAP S/4 read-only queries through authenticated Local Cline MCP → unified MES MCP. Discover unclear schema from live DDIC first. Never use ES mining as fallback; use it only for explicitly requested snapshot/history analysis. MES reads remain on the approved read-only route.
 
 Material Readiness is a pre-production gate during order preparation. If reliable MES evidence confirms an order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
 
@@ -81,7 +95,7 @@ The six report kinds are `traceability`, `production_order`, `production_health`
 - The tool returns unit-level rows and source envelopes for MES_INTERNAL_UID, LINK_BARCODE_PANEL, LINK_BARCODE_HOUSING, and current FINISHED_GOOD_PS. Exact joins are PCB_BARCODE = INTERNAL_UID, FRIWO_BARCODE = INTERNAL_UID, CUSTOMER_BARCODE = EXTERNAL_UID, and current FG INTERNAL_BARCODE = INTERNAL_UID plus BARCODE = EXTERNAL_UID.
 - Preserve every barcode verbatim, full BARCODE_BOX / BARCODE_PALETTE values, timestamps, source row counts, truncation and completeness flags. A missing current FG row is NOT_FOUND_IN_CURRENT_FINISHED_GOOD_PS; it is not proof of unpacked, scrapped or failed disposition.\n- When nested unit_traceability is PARTIAL, UNVERIFIED, AMBIGUOUS, ERROR or NOT_FOUND_IN_EXACT_UID_SCOPE, classify the semantic report source as PARTIAL and the overall report AT_RISK if other evidence is complete. A complete page is not complete genealogy; keep confidence at medium unless both identity chain and packaging are VERIFIED.
 - Do not scan FINISHED_GOOD_PS_HISTORY unless a selective approved access path is verified. Do not use a broad OR join across INTERNAL_UID, EXTERNAL_UID and CUSTOMER_UID; separate exact key lookups avoid the unindexed EXTERNAL_UID scan.
-- Do not interpret MES_INTERNAL_UID.CURRENT_LOCATION as actual current station evidence unless its update semantics and timestamp are verified; use exact per-unit station timelines. In the 353-unit validation sample it was uniformly PRINT-LABEL despite later High Voltage and Final Test events.
+- The user confirmed on 2026-12-02 that MES_INTERNAL_UID.CURRENT_LOCATION has not been updated upstream. Treat it as stale/non-maintained metadata and never as actual current station/WIP location; use exact per-unit timestamped station timelines.
 - Runtime activation was verified on 2026-11-25 after user-authorized restart: health_check=OK, MES MCP v0.3.0, and both unit-traceability/report tools were invoked through authenticated Local Cline MCP. Recheck the live descriptor after any later deployment/restart.
 - Unit traceability uses keyset pagination on exact INTERNAL_UID ordering. First call omits after_internal_uid; continue only when continuation.safe_to_continue=true, passing next_after_internal_uid unchanged. Keep each page raw rows and cursor. A terminal continuation page sets page_exhausted=true but scope_complete=false; the caller must reconcile all pages before declaring the SO population complete.
 - Linked source rows (Panel, Housing, current Finished Good) have a separate 1000-row safety cap per UID page. A saturated or failed linked source blocks UID continuation; never advance the cursor while linked source rows may have been omitted. limit controls UID rows (1–250), not linked source row count.
@@ -263,7 +277,7 @@ Before any MES/MOM process, production-order, routing, genealogy, quality, packa
 
 The unified brief consolidates order identity/date rules, panel/UID/customer barcode distinctions, Box/Pallet identity, many-to-many genealogy, route-layer boundaries, station/ICT semantics, current-FG versus historical disposition, Line Control freshness, FPY/OEE gates, Material Readiness lifecycle and evidence/pagination rules. It is subordinate to detailed canonical domain documents where they provide narrower verified rules.
 
-**Latest user instruction for this workstream:** do not query live SAP S/4HANA/@S4 until the user explicitly re-enables it. Use already-indexed SAP ES mining when relevant. This supersedes older repository wording that says live S/4 is globally re-enabled. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
+**Latest user instruction (2026-12-02):** use live SAP S/4 for current SAP facts through authenticated Local Cline MCP → unified MES MCP. Discover unclear structure from live DDIC first. Do not use SAP ES mining as a fallback; use only for explicitly requested snapshot/history analysis. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
 
 **Material Readiness lifecycle rule (user-confirmed):** check readiness during production-order preparation before production starts. If reliable MES execution evidence shows the order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
 

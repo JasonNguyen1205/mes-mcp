@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_case_learning
+event_date: "2026-10-14"
+---
+
 # Material Readiness Conversation Failure Learning — 2026-10-14
 
 Status: case-specific learning promoted with explicit evidence limits.

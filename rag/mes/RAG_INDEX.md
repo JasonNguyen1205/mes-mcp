@@ -1,4 +1,18 @@
+---
+is_current: true
+category: canonical_index
+---
+
 # MES RAG Memory Index
+
+## RAG freshness and source-validity contract (2026-12-01)
+
+- Curated Markdown may declare front-matter `is_current: true|false`, `category`, and optional `event_date`. A document without this metadata is `UNCLASSIFIED`; it is not certified current.
+- A mixed document may use `<!-- rag-status: current -->` and `<!-- rag-status: historical -->` section markers. `SAP_MATERIAL_READINESS.md` uses these markers to keep its current Admin Rule sections separate from dated investigation history.
+- MES MCP `mes_rag_search` excludes explicitly historical passages from ordinary/current-or-unspecified queries. Historical passages are returned only when the user explicitly asks for historical records/cases/events, or supplies an exact historical date. Historical queries prioritize historical passages.
+- Every retrieved passage returns `freshness_status`, `is_current`, `category`, and `event_date`. `UNCLASSIFIED` must never be presented as `CURRENT`.
+- Current production facts still require fresh approved MES/SAP evidence tools. RAG freshness metadata does not establish live production status, readiness, shortage, or OEE.
+- Known historical-only SAP sources are tagged at file level: `MR_CHECK_WORKFLOW_2026-10-25.md`, `MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md`, `MATERIAL_READINESS_CANONICAL_LEARNING_2026-10-22.md`, `MATERIAL_READINESS_WORKFLOW_DISCOVERY_2026-10-22.md`, `MES_MCP_KNOWLEDGE_UPDATE_MANIFEST_2026-10-30.md`, `SAP_MCP_LITELLM_AUTH_AND_MATERIAL_READINESS_TODO_2026-10-17.md`, `SAP_QUERY_VALIDATION_LEDGER_2026-10-17.md`, and `production_material_readiness_sap_mining_2026-10-03.md`.
 
 ## Mandatory terminology and presentation policy
 - [TERMINOLOGY_PRESENTATION_POLICY.md](TERMINOLOGY_PRESENTATION_POLICY.md): highest-priority rule for user-facing wording, legacy object-name masking, evidence tiers, and output sanitization.

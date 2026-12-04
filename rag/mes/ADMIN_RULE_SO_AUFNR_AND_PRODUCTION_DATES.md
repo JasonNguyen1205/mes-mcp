@@ -1,3 +1,8 @@
+---
+is_current: true
+category: admin_rule
+---
+
 # Admin Rule: SO/AUFNR Identity and Confirmed Production Dates
 
 **Effective date:** 2026-10-18

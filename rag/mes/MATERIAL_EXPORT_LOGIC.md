@@ -1,3 +1,10 @@
+---
+is_current: true
+category: operational_rule
+---
+
+<!-- rag-status: current -->
+
 ## Material export logic — required grain and traceability chain (administrator correction, 2026-10-04)
 
 - Material export is an event-level traceability export, not only a distinct component+lot summary and not a sum of repeated transfer rows.

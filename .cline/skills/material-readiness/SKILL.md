@@ -4,6 +4,20 @@ description: Multi-case evidence mining for MES/SAP material readiness using the
 version: 1
 ---
 
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
+
+This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
+
+- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
+- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
+- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
+- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
+- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
+- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
+
+
 ## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
 
 - User instruction re-enables live SAP S/4HANA and `@S4` queries across MES Anything through authenticated Local Cline MCP fixed-purpose tools. Use `sap_material_readiness_evidence` for one exact AUFNR (optional exact plant, max 200 RESB rows), `mes_intelligence_report` with `live_s4_enabled=true` only for exact-order `production_order`/`technical_process`, and `oracle_mes_read_only_query` for additional verified, allowlisted SELECT/WITH queries.
@@ -230,7 +244,7 @@ This dated checkpoint supersedes the 2026-10-28 note that continuous SAP-to-ES m
 ## SAP catalogue-driven Elasticsearch discovery (2026-10-30)
 
 - Before MR discovery, read `rag/sap/SAP_METADATA_CATALOGUE.md`, `rag/sap/SAP_METADATA_RELATIONSHIP_CATALOGUE.md`, and `rag/sap/MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md`. Pin catalogue version 1.0.0 and retain the workbook-only evidence status until verified.
-- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the automated MR discovery worker reads ES-indexed business data only through the registered MES MCP sap_query_mined_data tool and remains paused unless separately authorized. A separate coordinator-led live-S/4 evidence step is allowed through unified MES MCP when required by an approved evidence plan.
+- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the automated MR discovery worker reads ES-indexed business data only through the registered MES MCP sap_query_mined_data tool and remains paused unless separately authorized. Coordinator-led live S/4 evidence through unified MES MCP is mandatory for current SAP facts; discover unclear schema from live DDIC first. SAP ES is not a fallback and is reserved for explicitly requested snapshot/history analysis.
 - Capture and validate the exact registered tool schema, query modes, index/source provenance, pagination, sort/aggregation behavior, freshness and completeness before business-data discovery. Never guess arguments or substitute direct Oracle, SAP, Elasticsearch clients or unregistered wrappers.
 - Use the catalogue to plan candidate relationships, not to assume joins. Verify exact keys, client scope, grain, cardinality, duplicate/null/fan-out behavior and coverage. Keep all candidate paths unverified until evidence is complete.
 - No arbitrary discovery caps on orders, materials, tables or relationship candidates. Use deterministic keyset pagination and reconcile per-page and grouped totals. Never limit a base relation before a join where it can hide matches.

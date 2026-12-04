@@ -256,7 +256,7 @@ def _sap_mine_object(
 
 def _sap_query_mined_data(
     query_text: Optional[str] = None,
-    filters_json: str | None = None,
+    filters_json: str | dict[str, Any] | None = None,
     object_type: Optional[str] = None,
     sort_by: Optional[str] = None,
     size: int = 100,
@@ -267,7 +267,7 @@ def _sap_query_mined_data(
 
     Parameters:
         query_text: full-text search across indexed fields.
-        filters_json: JSON string of exact-match filters (e.g. '{"_scan_id": 42}').
+        filters_json: exact-match filters as a JSON string or object (e.g. '{"_scan_id": 42}').
         object_type: filter to a single SAP object type (optional).
         sort_by: optional indexed field to sort by.
         size: bounded page size (max 10,000 without a cursor; 1,000 with a cursor).
@@ -280,10 +280,18 @@ def _sap_query_mined_data(
     # Parse filters early so we can enforce scope before touching ES settings.
     parsed_filters: Dict[str, Any] = {}
     if filters_json:
-        try:
-            parsed_filters = json.loads(filters_json)
-        except (TypeError, ValueError) as exc:
-            return {"status": "INVALID_FILTERS", "error": str(exc)}
+        if isinstance(filters_json, str):
+            try:
+                parsed_filters = json.loads(filters_json)
+            except (TypeError, ValueError) as exc:
+                return {"status": "INVALID_FILTERS", "error": str(exc)}
+        elif isinstance(filters_json, dict):
+            parsed_filters = filters_json
+        else:
+            return {
+                "status": "INVALID_FILTERS",
+                "error": "filters_json must be a JSON string or object",
+            }
         if not isinstance(parsed_filters, dict):
             return {"status": "INVALID_FILTERS", "error": "filters_json must encode a JSON object"}
 
@@ -344,7 +352,7 @@ def build_mining_bundle() -> ToolBundle:
                        description="Read-only inventory of existing Elasticsearch mining indices, indexed timestamps, client/object coverage, and priority Material Readiness streams missing from the index. Does not query SAP or start a scan; missing index is not proof of missing source data.",
                        tags=["sap", "mining", "inventory", "coverage"]),
         ToolDescriptor(name="sap_query_mined_data", namespace="mining",
-                       description="Search mined SAP data in Elasticsearch with exact filters, explicit index/error status, sort direction, and bounded PIT/search_after pagination. Repeat the same query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.",
+                       description="Search mined SAP data in Elasticsearch with exact filters (JSON string or object), explicit index/error status, sort direction, and bounded PIT/search_after pagination. Repeat the same query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.",
                        tags=["sap", "mining", "search", "elasticsearch"]),
     )
 
@@ -361,10 +369,10 @@ def build_mining_bundle() -> ToolBundle:
         def _tool_sap_mining_inventory() -> dict:
             return _sap_mining_inventory()
 
-        @server.tool(name="sap_query_mined_data", description="Search indexed SAP data in Elasticsearch. Returns explicit ES/index status, hit totals, freshness and completeness metadata. Supports sort_order asc/desc and bounded PIT/search_after pagination; repeat query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.")
+        @server.tool(name="sap_query_mined_data", description="Search indexed SAP data in Elasticsearch. filters_json accepts a JSON string or object. Returns explicit ES/index status, hit totals, freshness and completeness metadata. Supports sort_order asc/desc and bounded PIT/search_after pagination; repeat query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.")
         def _tool_sap_query_mined_data(
             query_text: Optional[str] = None,
-            filters_json: str | None = None,
+            filters_json: str | dict[str, Any] | None = None,
             object_type: Optional[str] = None,
             sort_by: Optional[str] = None,
             size: int = 100,

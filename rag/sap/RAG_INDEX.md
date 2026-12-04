@@ -138,7 +138,7 @@ For every confirmed reusable finding, canonical RAG capture is only the first st
 
 ## Cross-agent current knowledge and code map — 2026-11-16
 - [../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md](../mes-anything/MES_ANYTHING_CURRENT_KNOWLEDGE_2026-11-16.md) — SAP/MES identity, Material Readiness evidence model, SAP object semantics, BOM reference boundaries and current mining architecture.
-- [../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md](../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md) — unified MES MCP ownership of SAP tools, strict SAP object allowlist, paused ES-only Material Readiness discovery worker, and separately approved coordinator-led live-S/4 evidence through unified MES MCP.
+- [../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md](../mes-anything/MES_MCP_CODE_MAP_2026-11-16.md) — unified MES MCP ownership of SAP tools, strict SAP object allowlist, paused Material Readiness discovery worker, and mandatory coordinator-led live-S/4 evidence for current SAP facts through unified MES MCP.
 
 
 ## Historical order-level Material Readiness case
@@ -163,3 +163,7 @@ For every confirmed reusable finding, canonical RAG capture is only the first st
 - [PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md](PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md) — approved direct-source page contract and final 180-order cohort evidence for the 2026-12-07 through 2026-12-13 basic-start-date window, including explicit semantic limitations.
 - [../mes/PROJECT_LANGUAGE_STANDARD.md](../mes/PROJECT_LANGUAGE_STANDARD.md) — mandatory English-only project authoring standard.
 - [../mes/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md](../mes/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md) — shared agent execution, evidence validation, knowledge capture and retrieval verification contract.
+
+
+## Current SAP live-query authority (2026-12-02)
+- [SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md](SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md): mandatory live S/4 query-first source policy, live-DDIC-first schema discovery, no SAP ES fallback, read-only controls, and the user-confirmed stale CURRENT_LOCATION rule. Supersedes older SAP live-query pause/mining-only instructions.

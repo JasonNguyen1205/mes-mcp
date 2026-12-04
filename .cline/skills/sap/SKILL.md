@@ -4,7 +4,13 @@ description: SAP skill router for S/4HANA, BOM, production orders, procurement, 
 version: 1
 ---
 
-## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy: read rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md before SAP research.
+Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis. Keep SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded pagination, timeouts and production-read-only controls. If live evidence is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport.
+
+
+## Current SAP/S4 access rule — live read-only query first (2026-12-02)
 
 - Live SAP S/4HANA / `@S4` queries are re-enabled by explicit user instruction across this project. The temporary 2026-11-25 hold is superseded.
 - When current SAP evidence is required, use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP. Enforce SELECT/WITH-only, verified active DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination, explicit timeouts and evidence provenance.

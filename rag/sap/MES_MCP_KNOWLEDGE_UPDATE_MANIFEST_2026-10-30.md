@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_manifest
+event_date: "2026-10-30"
+---
+
 # MES MCP Knowledge/Workflow Update Manifest
 
 **Date:** 2026-10-30  

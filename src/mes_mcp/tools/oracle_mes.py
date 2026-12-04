@@ -16,7 +16,7 @@ from ..connectors.oracle_mes import (
     oracle_mes_program_inventory, oracle_mes_source_search,
     find_orders_by_part, resolve_so_routing, resolve_so_genealogy,
     so_production_evidence, so_report, so_timeline, so_material_transfer_evidence,
-    so_quality_wip_material,
+    so_quality_wip_material, table_access_metadata,
     line_current_state, line_events, line_timeline, line_output, kanban_layout_evidence,
     customer_barcode_ict_failures, internal_barcode_traceability, so_unit_traceability,
     so_unit_station_evidence, box_traceability, pallet_traceability,
@@ -260,6 +260,9 @@ def build_oracle_mes_bundle() -> ToolBundle:
         ToolDescriptor(name="oracle_mes_line_output", namespace="oracle_mes",
                        description="Read Line Control actual/target PPH observations from LINECONTROL.V_LINE_OUTPUT.",
                        tags=["oracle", "mes", "line-control", "output", "pph"]),
+        ToolDescriptor(name="oracle_mes_table_access_metadata", namespace="oracle_mes",
+                       description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns index, constraint, and column metadata from ALL_INDEXES / ALL_IND_COLUMNS / ALL_IND_EXPRESSIONS / ALL_CONSTRAINTS / ALL_CONS_COLUMNS. No business-row SELECT.",
+                       tags=["oracle", "mes", "metadata", "dictionary", "readonly"]),
         ToolDescriptor(name="mes_report_evidence_validate", namespace="oracle_mes",
                        description="MANDATORY final evidence gate before delivering an MES report. For each material claim, provide retrieved knowledge source filenames and live Oracle source identifiers. Blocks claims missing required knowledge or Oracle provenance; does not replace human/agent semantic validation.",
                        tags=["mes", "report", "evidence", "validation", "gate"]),
@@ -677,6 +680,10 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 "complete": timeline["complete"],
                 "truncated": timeline["truncated"],
             }
+
+        @server.tool(name="oracle_mes_table_access_metadata", description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns index, constraint, and column metadata from ALL_INDEXES / ALL_IND_COLUMNS / ALL_IND_EXPRESSIONS / ALL_CONSTRAINTS / ALL_CONS_COLUMNS. No business-row SELECT.")
+        def oracle_mes_table_access_metadata() -> dict:
+            return table_access_metadata()
 
     return ToolBundle(name="oracle_mes", description="Read-only Oracle MES and SAP metadata/investigation tools.",
                       tools=tools, register=register)

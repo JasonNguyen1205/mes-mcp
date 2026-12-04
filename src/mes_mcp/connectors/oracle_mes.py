@@ -417,7 +417,10 @@ def columns(table_name: str, owner: str = "TRACE", remote: bool = False) -> list
             ORDER BY column_id""",
         {"owner": schema, "table_name": table}, 500,
     )
+
+
 def database_link_status() -> dict[str, Any]:
+
     checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
     try:
         rows = _rows(
@@ -3780,14 +3783,81 @@ def so_station_wip_by_routing(order_no: str, part_no: str) -> dict[str, Any]:
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", part):
         raise ValueError("part_no must be a 1..32 character alphanumeric identifier")
     import oracledb
+
+    source = [
+        "TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC",
+        "TRACE.TRS_ROUTING_PKG.GET_STATION_PRC",
+        "TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC",
+    ]
+
+    def _is_no_data_found(exc: Exception) -> bool:
+        message = str(exc).upper()
+        if "ORA-01403" in message or "NO DATA FOUND" in message:
+            return True
+        error = exc.args[0] if exc.args else None
+        return getattr(error, "code", None) == 1403
+
+    def _no_data_result(
+        step: str,
+        exc: Exception | None = None,
+        *,
+        revision: int | None = None,
+        routing: list[str] | None = None,
+        rows: list[dict[str, Any]] | None = None,
+        partial: bool = False,
+        failed_station: str | None = None,
+        reason: str | None = None,
+    ) -> dict[str, Any]:
+        current_rows = rows or []
+        return {
+            "order_no": order,
+            "part_no": part,
+            "revision": revision,
+            "routing": routing or [],
+            "rows": current_rows,
+            "status": "PARTIAL" if partial else "NOT_FOUND_IN_SCOPE",
+            "scope_complete": not partial,
+            "page_exhausted": not partial,
+            "returned_count": len(current_rows),
+            "not_found_at": step,
+            "failed_station": failed_station,
+            "reason": reason or (
+                f"{step} returned no data for the exact order/part scope; "
+                "this is not proof of zero WIP or physical unit location."
+            ),
+            "error_code": "ORA-01403" if exc is not None else None,
+            "error_message": str(exc) if exc is not None else None,
+            "source": source,
+            "evidence_status": (
+                "LIVE_ORACLE_PROCEDURE_PARTIAL" if partial
+                else "LIVE_ORACLE_PROCEDURE_NO_DATA"
+            ),
+            "wip_semantics": (
+                "Routing-bucket balance, not serial-level current-location proof; "
+                "negative deltas are preserved for investigation."
+            ),
+            "read_only": True,
+        }
+
     with get_pool().acquire() as conn:
         conn.call_timeout = 30_000
         with conn.cursor() as cur:
             rev_out = cur.var(oracledb.DB_TYPE_NUMBER)
-            cur.callproc("TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC", [order, rev_out])
+            try:
+                cur.callproc("TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC", [order, rev_out])
+            except oracledb.DatabaseError as exc:
+                if not _is_no_data_found(exc):
+                    raise
+                return _no_data_result("GET_CURRENT_ORDER_NO_REV_PRC", exc)
             revision = int(rev_out.getvalue() or 0)
+
             route_out = cur.var(oracledb.CURSOR)
-            cur.callproc("TRACE.TRS_ROUTING_PKG.GET_STATION_PRC", [1, part, revision, route_out])
+            try:
+                cur.callproc("TRACE.TRS_ROUTING_PKG.GET_STATION_PRC", [1, part, revision, route_out])
+            except oracledb.DatabaseError as exc:
+                if not _is_no_data_found(exc):
+                    raise
+                return _no_data_result("GET_STATION_PRC", exc, revision=revision)
             route_cur = route_out.getvalue()
             route_rows = route_cur.fetchall()
             route_cur.close()
@@ -3798,22 +3868,73 @@ def so_station_wip_by_routing(order_no: str, part_no: str) -> dict[str, Any]:
                 if not station or enabled != 1:
                     continue
                 count_out = cur.var(oracledb.CURSOR)
-                cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, station, count_out])
+                try:
+                    cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, station, count_out])
+                except oracledb.DatabaseError as exc:
+                    if not _is_no_data_found(exc):
+                        raise
+                    return _no_data_result(
+                        "COUNT_BY_ORDER_NO_PRC",
+                        exc,
+                        revision=revision,
+                        routing=[name for name, active in route if name and active == 1],
+                        rows=station_rows,
+                        partial=True,
+                        failed_station=station,
+                    )
                 count_cur = count_out.getvalue()
                 count_row = count_cur.fetchone()
-                counter = int((count_row[0] if count_row else 0) or 0)
                 count_cur.close()
+                if count_row is None:
+                    return _no_data_result(
+                        "COUNT_BY_ORDER_NO_PRC",
+                        revision=revision,
+                        routing=[name for name, active in route if name and active == 1],
+                        rows=station_rows,
+                        partial=True,
+                        failed_station=station,
+                        reason=(
+                            f"COUNT_BY_ORDER_NO_PRC returned no row for station {station}; "
+                            "the counter is unknown, not zero."
+                        ),
+                    )
+                counter = int((count_row[0] if count_row else 0) or 0)
                 waiting = (counter if previous is None else previous) - counter
                 station_rows.append({"station": station, "counter": counter,
                                      "waiting_qty": waiting,
                                      "rule": "previous_counter - current_station_counter"})
                 previous = counter
+
             scrap_out = cur.var(oracledb.CURSOR)
-            cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, "SCRAP", scrap_out])
+            try:
+                cur.callproc("TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC", [order, "SCRAP", scrap_out])
+            except oracledb.DatabaseError as exc:
+                if not _is_no_data_found(exc):
+                    raise
+                return _no_data_result(
+                    "COUNT_BY_ORDER_NO_PRC",
+                    exc,
+                    revision=revision,
+                    routing=[name for name, active in route if name and active == 1],
+                    rows=station_rows,
+                    partial=True,
+                    failed_station="SCRAP",
+                )
             scrap_cur = scrap_out.getvalue()
             scrap_row = scrap_cur.fetchone()
-            scrap_qty = int((scrap_row[0] if scrap_row else 0) or 0)
             scrap_cur.close()
+            if scrap_row is None:
+                return _no_data_result(
+                    "COUNT_BY_ORDER_NO_PRC",
+                    revision=revision,
+                    routing=[name for name, active in route if name and active == 1],
+                    rows=station_rows,
+                    partial=True,
+                    failed_station="SCRAP",
+                    reason="COUNT_BY_ORDER_NO_PRC returned no SCRAP row; scrap quantity is unknown, not zero.",
+                )
+            scrap_qty = int((scrap_row[0] if scrap_row else 0) or 0)
+
     if station_rows:
         station_rows.append({"station": "PACKED", "waiting_qty": station_rows[-1]["waiting_qty"],
                              "note": "Mirrors the current BB page code; verify whether this display label is intended."})
@@ -3821,10 +3942,12 @@ def so_station_wip_by_routing(order_no: str, part_no: str) -> dict[str, Any]:
                          "rule": "direct SCRAP counter"})
     return {"order_no": order, "part_no": part, "revision": revision,
             "routing": [name for name, enabled in route if name and enabled == 1],
-            "rows": station_rows, "source": [
-                "TRACE.TRS_ROUTING_PKG.GET_CURRENT_ORDER_NO_REV_PRC",
-                "TRACE.TRS_ROUTING_PKG.GET_STATION_PRC",
-                "TRACE.TRS_COMMON_PKG.COUNT_BY_ORDER_NO_PRC"],
+            "rows": station_rows,
+            "status": "OK",
+            "scope_complete": True,
+            "page_exhausted": True,
+            "returned_count": len(station_rows),
+            "source": source,
             "algorithm": "For each enabled route station, waiting_qty = previous station counter - current station counter; first station uses total quantity from the order-status row as its previous counter. Scrap is queried separately.",
             "evidence_status": "LIVE_ORACLE_PROCEDURE_CALLS; C# page algorithm mirrored",
             "wip_semantics": "Routing-bucket balance, not serial-level current-location proof; negative deltas are preserved for investigation.",
@@ -5919,3 +6042,117 @@ def line_timeline(
         "source": "LINECONTROL.V_TIMELINE_BY_LINE",
         "note": "State intervals are clipped to the requested window. Calendar-window productive share is not official planned-time availability until the shift calendar and planned downtime rules are validated.",
     }
+# ALL_INDEXES queries (lines 6050-6100)
+# Need to see them to identify which ones have OWNER = :t_owner
+
+
+
+# ---------------------------------------------------------------------------
+# Fixed-purpose metadata-only tool: TRACE.SHOP_ORDER_HISTORY
+# ---------------------------------------------------------------------------
+# UQ-004: oracle_mes_table_access_metadata — zero-arg, fixed-target tool
+# ---------------------------------------------------------------------------
+
+# Private closed key mapping for the five allowed dictionary queries.
+_TABLE_ACCESS_SQL: tuple[tuple[str, str], ...] = (
+    (
+        "ALL_INDEXES",
+        f"""SELECT OWNER, INDEX_NAME, INDEX_TYPE, TABLE_OWNER, TABLE_NAME,
+                UNIQUENESS, STATUS, BLEVEL, LEAF_BLOCKS, DISTINCT_KEYS,
+                NUM_ROWS, CLUSTERING_FACTOR, FUNCIDX_STATUS, VISIBILITY, COMPRESSION
+           FROM ALL_INDEXES
+          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
+          ORDER BY INDEX_NAME FETCH NEXT 100 ROWS ONLY""",
+    ),
+    (
+        "ALL_IND_COLUMNS",
+        f"""SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,
+                COLUMN_NAME, COLUMN_POSITION, COLUMN_LENGTH, CHAR_LENGTH,
+                DESCEND, COLLATION
+           FROM ALL_IND_COLUMNS
+          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
+          ORDER BY INDEX_NAME, COLUMN_POSITION""",
+    ),
+    (
+        "ALL_IND_EXPRESSIONS",
+        f"""SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,
+                COLUMN_EXPRESSION, COLUMN_POSITION
+           FROM ALL_IND_EXPRESSIONS
+          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
+          ORDER BY INDEX_NAME, COLUMN_POSITION""",
+    ),
+    (
+        "ALL_CONSTRAINTS",
+        f"""SELECT OWNER, CONSTRAINT_NAME, CONSTRAINT_TYPE, TABLE_NAME,
+                R_OWNER, R_CONSTRAINT_NAME, DELETE_RULE, STATUS, DEFERRABLE,
+                DEFERRED, VALIDATED, GENERATED, BAD, RELY, LAST_CHANGE,
+                INDEX_OWNER, INDEX_NAME, INVALID, VIEW_RELATED
+           FROM ALL_CONSTRAINTS
+          WHERE OWNER = :t_owner AND TABLE_NAME = :t_table
+          ORDER BY CONSTRAINT_TYPE, CONSTRAINT_NAME""",
+    ),
+    (
+        "ALL_CONS_COLUMNS",
+        f"""SELECT OWNER, CONSTRAINT_NAME, TABLE_NAME,
+                COLUMN_NAME, POSITION
+           FROM ALL_CONS_COLUMNS
+          WHERE OWNER = :t_owner AND TABLE_NAME = :t_table
+          ORDER BY CONSTRAINT_NAME, POSITION""",
+    ),
+)
+
+_TABLE_ACCESS_BINDS: dict[str, str] = {
+    "t_owner": "TRACE",
+    "t_table": "SHOP_ORDER_HISTORY",
+}
+
+
+def table_access_metadata() -> dict[str, Any]:
+    """Return dictionary-metadata for the fixed target TRACE.SHOP_ORDER_HISTORY.
+
+    Queries five read-only dictionary views via the private _rows helper:
+    - ALL_INDEXES            (index metadata)
+    - ALL_IND_COLUMNS       (indexed column position and length)
+    - ALL_IND_EXPRESSIONS   (function-based index expressions)
+    - ALL_CONSTRAINTS       (PK / UNIQUE / FK / C constraints)
+    - ALL_CONS_COLUMNS      (constraint-to-column mapping)
+
+    Fixed-purpose: zero inputs, fixed target TRACE.SHOP_ORDER_HISTORY.
+    No business-row SELECTs on the target table.  All queries use explicit
+    column projections, deterministic ordering, row cap <=100 and 30 s timeout.
+    """
+    result: dict[str, Any] = {
+        "owner": "TRACE",
+        "table": "SHOP_ORDER_HISTORY",
+        "metadata_sources": [],
+        "errors": [],
+    }
+
+    has_metadata = False
+    has_any_error = False
+
+    for source_name, sql in _TABLE_ACCESS_SQL:
+        rows: list[dict[str, Any]] = []
+        try:
+            rows = _rows(sql, _TABLE_ACCESS_BINDS, limit=100, timeout_ms=30_000) or []
+        except Exception as exc:  # noqa: BLE001
+            has_any_error = True
+            result["errors"].append(
+                {"source": source_name, "error": type(exc).__name__, "message": str(exc)[:240]}
+            )
+            continue
+
+        if rows:
+            has_metadata = True
+        result["metadata_sources"].append(
+            {
+                "source": source_name,
+                "status": "OK" if rows else "EMPTY",
+                "row_count": len(rows),
+                "rows": rows,
+            }
+        )
+
+    status = "OK" if has_metadata and not has_any_error else ("PARTIAL_ERROR" if has_any_error else "NO_METADATA_ROWS")
+    result["status"] = status
+    return result

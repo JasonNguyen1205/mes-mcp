@@ -1,3 +1,8 @@
+---
+is_current: true
+category: mixed_operational_policy_and_history
+---
+
 # Current Material Readiness Source Exclusions — 2026-10-17
 
 ## Active SAP/S4 live-read authorization — 2026-11-25
@@ -98,6 +103,8 @@ Always return shortage quantity, unit, need date, evidence timestamp, source and
 - production_material_readiness_sap_mining_2026-10-03.json
 - SAP_S4.md
 - SAP_SHIPMENT_TRACEABILITY.md
+
+<!-- rag-status: historical -->
 
 ## 2026-10-04 live MES staging readiness verification
 
@@ -296,11 +303,15 @@ Access gaps via S4 link remain: MKPF@S4 returns 0 rows (inaccessible), MSEG@S4 r
 ### Verdict for this lot
 **UNVERIFIED** — material was GR'd (BWART=109) and linked to SLoc 673D but no current stock exists; QM usage decision pending on inspection lot 170000117766. Cannot produce READY/SHORTAGE without current stock data or UD release.
 
+<!-- rag-status: current -->
+
 ## Material Readiness Admin Rule — evidence boundaries
 
 - **Actual material-issued quantities must use `TRACE.MV_MATERIAL_ISSUE`.** For SMT scope, use `TRACE.MV_MATERIAL_ISSUE_SMT` only where that scope applies.
 - Material-issued evidence alone does not establish BOM/component requirements, procurement allocation, plant stock, goods receipt, IQC eligibility, staging completion, MI completion, or overall readiness. Missing or unverified independent gates remain `UNVERIFIED`; do not infer `READY` or `SHORTAGE` from missing evidence or a zero-row result alone.
 ---
+
+<!-- rag-status: historical -->
 
 ## Cycle 9 — Bounded Live Discovery (2026-10-XX)
 
@@ -1397,7 +1408,7 @@ For SO `1029568`, client 500 / plant 6730, `20007335` and `1851960` both have `M
 
 The 360-day AFKO/PLAF candidate scopes and PR/PO-item scopes returned no rows for both materials. The 365-day MATDOC slices were verified empty in the exact material/plant/date windows listed in the cross-tool checkpoint. MARD/MCHB and QM evidence remains scoped and incomplete. The `1851960` BOM `00007849` alt `01` has no active material-component row and parent item `POSTP=N`, while the production order still has a residual RESB demand of 2,500 ST. MES staging flags also indicate missing warning/transfer for this material. Investigate BOM/order lineage; do not drop the RESB demand or declare shortage.
 
-The miner now pages MATDOC in contiguous 90-day windows with durable keyset checkpoints and a composite cursor that preserves complementary MDOC/MDOC_CP records. Scope-status indexing is intended to persist material/date-addressable empty scopes; however, post-deployment ES-only verification found zero scope-status hits for snapshot `20261028T210140Z` despite the local runner reporting indexing success. This retrieval/mapping discrepancy is not yet diagnosed; ES persistence remains unverified until a bounded query confirms actual indexed fields. Discovery must read ES only and must not fall back to live SAP queries.
+The miner now pages MATDOC in contiguous 90-day windows with durable keyset checkpoints and a composite cursor that preserves complementary MDOC/MDOC_CP records. Scope-status indexing is intended to persist material/date-addressable empty scopes; however, post-deployment ES-only verification found zero scope-status hits for snapshot `20261028T210140Z` despite the local runner reporting indexing success. This retrieval/mapping discrepancy is not yet diagnosed; ES persistence remains unverified until a bounded query confirms actual indexed fields. This historical sentence applies only to the automated ES-index discovery worker's index-retrieval stage. It does not govern coordinator research for current SAP facts: under the 2026-12-02 user instruction, current facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP, with live DDIC-first schema discovery. ES must never substitute for unavailable or unclear live evidence.
 
 Latest recorded full test suite: 472 passed, 1 skipped; py_compile and git diff --check passed. This validates the local test suite, not the unverified end-to-end ES retrieval. Overall Material Readiness remains `UNVERIFIED`; no `READY_FOR_RELEASE` or formal `SHORTAGE` verdict.
 

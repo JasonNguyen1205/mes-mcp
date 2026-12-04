@@ -1,3 +1,8 @@
+---
+is_current: true
+category: admin_rule
+---
+
 # MES/MOM Administrator-Confirmed Process Rules
 Updated: 2026-11-16
 Authority: MES process-owner / administrator statements in project conversation.

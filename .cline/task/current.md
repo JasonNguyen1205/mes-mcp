@@ -1,8 +1,14 @@
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical SAP policy: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
+Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join/cardinality semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis or a separate live-vs-snapshot comparison. If live access is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport. Preserve SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded deterministic pagination, timeouts and production-read-only controls. The background MR worker/miner remains paused; this does not restrict coordinator-led live S/4 reads. UQ-005 is closed: upstream has not updated MES_INTERNAL_UID.CURRENT_LOCATION; it is stale and not current WIP/station location.
+
+
 ## 2026-12-01 — User-requested pause and task closure
 
 The user requested that the current MES Anything work be committed and current tasks closed. A live Local Cline MCP check on FVN-ML-001 confirmed: zero queued tasks, zero running tasks, zero running plans, and zero draft plans. All four registered ChatGPT automations are already disabled. No MES/MOM or Material Readiness miner/worker process was found. No task or plan cancellation was necessary.
 
-The MES Anything workspace is now paused at this checkpoint. Do not create or resume Cline tasks, plans, miners, or scheduled runs until the user explicitly requests continuation. Historical task and plan records remain intact.
+This dated pause checkpoint is historical and superseded by the user's explicit 2026-12-01 roadmap resumption and latest instruction: query when evidence is needed. Continue bounded roadmap tasks; live SAP S/4 read-only queries and Material Readiness mining may be used on demand through approved authenticated MCP workflows. Keep production read-only; no direct DB clients, raw Elasticsearch or alternate transports.
 
 ## 2026-11-25 — Superseding project execution directive
 
@@ -1655,3 +1661,120 @@ Await authorization to (a) extend probe coverage to additional W1 orders, or (b)
 - Ruff is not installed in the project environment; no package installation was attempted.
 - No live queries were made in this code-hardening task. No production writes, service restarts, worker starts, deployment, commit/push or knowledge publication occurred.
 - W1 remains PARTIAL for Work Center-to-production-level mapping, station-name resolution, SO-specific route revision/effectivity and the 1030248 evidence cohort.
+
+
+## Coordinator checkpoint — blocker authorization and recovery — 2026-12-01 03:47 +07
+
+The user authorized processing the previously identified blockers. This authorization permits the scoped ES snapshot/restore acceptance and chatbot proxy recovery performed below; it does not authorize MES/SAP production writes or arbitrary data/config changes.
+
+### Completed coordinator actions
+- P0 ES snapshot: created and verified filesystem repository `mes_anything_p0_20261201` outside the live data path; snapshot `mes-anything-p0-20261201` completed SUCCESS with 42/42 shards, 0 failures, 42 indices, `include_global_state=false`.
+- P0 ES restore: full restore succeeded in a temporary isolated Elasticsearch 8.17.0 container after adjusting disk watermarks only on that test cluster. All 42 restored indices green; `mining_afpo` count=54 and a sample search returned one document. Temporary test container/volume removed. Source cluster remains green 42/42.
+- Persistent ES snapshot path configured in `/home/jason_nguyen/mes-anything/elasticsearch/docker-compose.yml`; repository stored at `/home/jason_nguyen/es-snapshots`. Same-host failure domain; off-host DR and retention remain open. Host disk usage remains ~93%.
+- P4 chatbot proxy started on port 3002 (listener PID 662815; `chatbot-app/server.pid` corrected). `/api/health` and `/` HTTP 200; health `ok=true`, AnythingLLM connected, MES MCP true. Test suite 182 passed + 2 subtests; compile checks passed.
+- P4 live streaming smoke passed with exact token/completion match, evaluation metadata, five sources and strict checks for private reasoning/restricted token. Live workspace retrieval returned exact PPDS source path `sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` in three source records. Existing sync manifest confirms consolidated MES/SAP/MES-SAP docs verified and retrieval-verified.
+- Reports: `/home/jason_nguyen/mes-anything/outputs/mes-anything-roadmap/2026-12-01/P0/p0-es-snapshot-restore-acceptance.md` and updated `/home/jason_nguyen/mes-anything/outputs/mes-anything-roadmap/2026-12-01/P4/p4-acceptance.md`.
+
+### Remaining blockers / active work
+- P0 off-host DR, snapshot retention/rotation and host-disk headroom remain OPEN.
+- P4 Qdrant backend collection identity, automatic publisher trigger lifecycle, full browser/session E2E and systemd/boot-time persistence remain OPEN. Proxy is currently manually launched.
+- P1 reports exist for UID lifecycle, MI acceptance, Work Center classification and SO route effectivity; 97/353 UID disposition remains unresolved; MI acceptance and SAP Work Center master mapping remain UNVERIFIED.
+- P2 router-regression worker is still active; existing `p2-acceptance.md` remains PARTIAL/AT_RISK; expected `p2-router-regression-execution.md` not present at this checkpoint.
+- P3 PO/status report exists; all ten orders remain UNVERIFIED. GR/QM worker is active; stock/UOM report is absent and no matching active process was observed. Do not mark P3 complete.
+- P5 not started; keep release gated until P1–P4 evidence is independently reviewed.
+
+Production MES/SAP data remained read-only. No secrets/config.json/AnythingLLM database credentials were inspected. No Git cleanup/staging/commit/push occurred. The ES compose change is uncommitted and must be preserved.
+
+
+### P2/P3 task-state reconciliation — 2026-12-01 03:50 +07
+- P2 `task-5935f86a2b59`: COMPLETED, return_code=0. `p2-router-regression-execution.md` exists. Added 65 focused tests and a docstring-only clarification. Coordinator reran 12 report/orchestrator/execution/agent test files: 254 passed, 1 skipped; `git diff --check` passed. Router regression gate PASS; global report acceptance remains PARTIAL/AT_RISK due P1 dependencies.
+- P3C `task-02bc43f5b0d7`: COMPLETED, return_code=0; PO/status report exists. All ten orders remain UNVERIFIED; JEST/JSTO/TJ02T/TJ30T remain not allowlisted.
+- P3A `task-8334a510b31e`: FAILED due tool-policy block on `mes-mcp__sap_query_mined_data` (not allowlisted), after repeated MARD DB-link timeouts. No stock/UOM report exists. Do not use indexed SAP mining as fallback for this live-stock task.
+- P3B `task-0fdd3608e56f`: RUNNING at last check; latest recorded call is a bounded MATDOC single-material query with 180s timeout; previous DPY-4011 DB-link closures reported. Monitor and avoid overlapping GR/QM queries.
+
+
+### P4/P3 evidence update — 2026-12-01 03:53 +07
+- P4 session lifecycle and request validation are now verified through the live proxy: session create/list/read/delete returned 201/200/200/200, deleted session then 404; empty chat message and invalid limit returned 400. Source metadata is present in live SSE. Browser rendering remains open.
+- P3A blocker report: `outputs/mes-anything-roadmap/2026-12-01/P3/material-readiness-stock-uom-blocker.md`. Invalid MANDT bind discarded; correctly scoped MARD queries timed out/cancelled; no stock/UOM conclusion. Indexed SAP fallback was policy-blocked and not executed.
+- P3B remains RUNNING. Latest verified evidence: QALS returned a 200-row truncated page with some cohort material candidates; one QAVE record for PRUEFLOS 010000000023 (`VCODE=AUTO`, `VDATUM=20240301`, `VNAME=SAP_WFRT`). This does not close the GR/QM gate. MATDOC remains unresolved.
+
+
+### P4 systemd hardening — 2026-12-01 03:56 +07
+- Added `chatbot-app/launcher.py` (loads only the required token via the existing shared-knowledge helper) and `systemd/mes-anything-chatbot.service`; user unit linked/enabled under `default.target`, `Linger=yes`, active/running PID 1021934, `server.pid` matches.
+- Post-systemd regression: 182 passed, 2 subtests; live stream HTTP 200, five sources, evaluation metadata, exact token/completion match, no private reasoning marker or restricted legacy ERP token. Session CRUD and input validation also passed.
+- Reboot was not performed; boot persistence configured but not empirically tested. Qdrant backend identity, publisher trigger lifecycle and browser rendering remain OPEN.
+
+
+## Runtime recovery checkpoint — 2026-12-02 21:50 +07
+
+- User explicitly authorized changes/restarts for Local Cline MCP and MES MCP. Coordinator restarted only `local-cline-mcp.service` and `mes-mcp-http.service` at 21:43:33 +07. Both remain active/running; ExecMainStatus=0; NRestarts=0. No LiteLLM, Docker, PostgreSQL, AnythingLLM, Elasticsearch, Qdrant, storage or production data service was restarted or modified.
+- Authenticated Local Cline `runner_status`: readiness=true, auth_enabled=true, provider allowlist=[litellm]; all model routes remain through LiteLLM. LiteLLM `/health/liveliness` returned HTTP 200. Recent LiteLLM logs repeatedly report missing `semantic_router`; semantic-routing hook is degraded and was not modified.
+- Task queue reconciled after restart: 0 queued, 0 running. All previously observed failed domain plans/tasks remain terminal; completed UQ-001 and UQ-007/UQ-012 evidence was reused, not recreated.
+- Bounded post-restart MES MCP smoke completed via authenticated Local Cline MCP: `mes-mcp__list_library_tools`, `mes-mcp__health_check`, and `mes-mcp__get_library_manifest` all executed successfully. Health reports version 0.3.0 / status=ok / production environment; tool catalogue 136 tools / 10 bundles; manifest write_policy=approval_required. This is service/tool-catalogue evidence only, not live business-data readiness.
+- Durable report: `outputs/mes-anything-teams/2026-12-02/runtime-recovery-smoke-20261202.md`. Final report task `task-a6df77851b86` completed (return_code=0). Three parent attempts failed only on progressively corrected task allowlists; exact blocked tool names are recorded in the report.
+- Host/storage caveat from the 21:42 check: `/data` was not mounted; root filesystem was 95% used with approximately 46 GB free. No mount, fsck, Docker, storage cleanup or migration action was taken. Off-host DR and storage recovery remain open.
+- Worktree state was inspected read-only in both repositories. Numerous pre-existing dirty/untracked/deleted files remain; none were cleaned, reset, stashed, staged, committed or pushed by this recovery. Only this checkpoint and the new runtime report were authored.
+
+### Next bounded action
+Resume the exact UQ-002 status=0 UID from `outputs/mes-anything-teams/2026-12-02/mes-uq002-status0-uid-20007381-0000427.md`. Query current `TRACE.FINISHED_GOOD_PS` using the exact `INTERNAL_BARCODE` key and verified identity filters only (no OR across barcode aliases); do not expand to the other 13 UIDs. Verify the selective access path before any history query. Keep disposition UNVERIFIED unless authoritative evidence proves it. Continue only one Local Cline task at a time and inspect task events immediately after dispatch.
+
+
+## UQ-002 current finished-good evidence — 2026-12-02 22:00 +07
+
+- Continued the exact single-UID UQ-002 case for CONTRACT 7 / ORDER_NO 1030247 / PART_NO 20003377 / INTERNAL_BARCODE 20007381-0000427-1030248-101. The prior report's two DATA_FINAL_TEST rows with raw STATUS=0 remain raw observations only.
+- Authenticated Local Cline MCP → unified MES MCP executed one bounded read-only query against current TRACE.FINISHED_GOOD_PS (verification event 10034506 at 2026-12-02 21:55:13.809 +07). The agent explicitly reported 0 rows for the exact internal-barcode and identity scope. Classification is NOT_FOUND_IN_THIS_SCOPE only.
+- The exact SQL text and result metadata (result_status, page_exhausted, scope_complete, page_may_be_incomplete) were not recoverable from the durable event output. These fields are recorded UNAVAILABLE/UNVERIFIED in the report; do not promote this to global absence or disposition.
+- FINISHED_GOOD_PS_HISTORY was not queried because its selective access path remains unverified. No other UID, SAP/DDIC object or sap_query_mined_data call was made. No final disposition was inferred.
+- Durable report: `outputs/mes-anything-teams/2026-12-02/mes-uq002-status0-current-fg-20261202.md`. The report was written by the coordinator because the query task failed on a missing report-write tool allowlist; a later report-recovery task was cancelled while it was looping on parent event retrieval. No second production query was issued.
+- Next: identify the authoritative lifecycle/disposition source and owner for this UID; validate the history access path before any history query. Keep UQ-002 and overall UQ-001 disposition UNVERIFIED.
+
+
+## UQ-001 enumeration completion — 2026-12-02 22:10 +07
+
+- Audited `mes-uq001-no-final-test.md`: its headline count was 83 but its rendered table stopped at row #64. This was a report-rendering omission; do not treat the old table as the full list.
+- Recovered the exact current live list through one bounded `mes-mcp__oracle_mes_read_only_query` call, task `task-e598273f7c72`, tool event 10037712 at 2026-12-02T15:06:42.544656Z. Scope: MES_INTERNAL_UID ORDER_NO_FA='1030247' / PART_NO_FA='20003377', anti-joined to DATA_FINAL_TEST on exact BARCODE=INTERNAL_UID and matching ORDER_NO/PART_NO.
+- Returned 83 rows / 83 distinct INTERNAL_UID values; page_limit=150; result_status=VERIFIED; page_exhausted=true; scope_complete=false. Preserve the raw scope_complete=false flag. The returned list is count-reconciled against independent live counts 353 MES_INTERNAL_UID rows − 270 distinct DATA_FINAL_TEST barcodes = 83.
+- Full list and exact SQL/binds are in `outputs/mes-anything-teams/2026-12-02/mes-uq001-uid-list-completion-20261202.md`. The original UQ-001 report now contains a cross-reference addendum. No canonical RAG or dynamic memory promotion was performed.
+- UQ-001 UID enumeration is closed; physical disposition of all 83 UIDs remains UNVERIFIED. Continue only the unresolved lifecycle/owner questions. Do not use MES_INTERNAL_UID.CURRENT_LOCATION.
+
+
+## W4 reviewer execution — 2026-12-02 22:22 +07
+
+- A pre-existing read-only W4 audit task `task-6acdf2ceb8a3` (parent `task-d783724e6bdf`) started at 15:17:14Z and executed the one approved `mes-mcp__list_pending_workspace_writes(status='applied')` check, then failed before code inspection because `editor` was not allowlisted. No source changes or additional approval queries occurred.
+- Corrected child `task-c7d259440758` (parent `task-6acdf2ceb8a3`) is now the sole active Local Cline task. Its allowlist includes `editor` for read-only file inspection and task-log retrieval; the parent approval query must be recovered from logs and must not be repeated.
+- Do not dispatch any other Local Cline task until `task-c7d259440758` is terminal. The UQ-002/UQ-003 exact 14-UID cohort task has not been created; its corrected dispatch is awaiting client review and must not be approved/launched while W4 is active.
+- W4 remains PARTIAL pending exact code-path evidence; no trigger, publisher, ingestion, retrieval or consumer action has been invoked.
+
+
+## W4 MES MCP-side audit complete; companion audit active — 2026-12-02 22:38 +07
+
+- Read-only MES MCP audit report: `outputs/mes-anything-teams/2026-12-02/mes-w4-post-write-trigger-audit-20261202.md` (task `task-6651a3f3d102`).
+- Verified within inspected MES MCP code: workspace-write approvals live in process-local `_APPROVALS`; audit events append to `.mes_mcp/audit.jsonl`; `edit_workspace_file` and `apply_patch_workspace` have no post-write sync callback; `promote_to_rag` is the only automatic sync trigger found within the inspected MES MCP learning subsystem; the sync event records target/hash/run/trigger but does not link the workspace-write approval ID.
+- Important boundary: the separate Local Cline MCP trigger-side `approval_reference` implementation and MES Anything consumer/publisher tests were not inspected in the first report. The parent approval-query task `task-6acdf2ceb8a3` was cleaned from runner state; its exact args/results are unrecoverable, so no matching applied approval record is verified.
+- Corrected companion audit task `task-63c7f196777a` (parent `task-6651a3f3d102`) is the sole active Local Cline task. It inspects absolute paths under `/home/jason_nguyen/local-cline-mcp` and `/home/jason_nguyen/mes-anything`; no overlapping task may be launched until it is terminal.
+- W4 remains PARTIAL; W6 remains UNVERIFIED. No source code/config/test changes, trigger execution, publisher execution, ingestion or retrieval occurred.
+
+
+## Runtime, worktree and W4 audit checkpoint — 2026-12-02 22:52 +07
+
+### Runtime
+- Authenticated Local Cline client status: status=ok, readiness=true, transport streamable-http, host 10.100.10.156:8765, auth enabled.
+- All five execution routes (local/cloud/sql/architecture/simple_fix) resolve to provider litellm, model group agent; all ten profiles use provider litellm; allowed provider list is exactly [litellm]. No direct Ollama fallback configured in runner status.
+- Agent task executions after service recovery have completed through the configured route. This establishes usable task inference via LiteLLM; no separate direct HTTP/provider probe was run.
+- MES MCP library health: ok; 136 registered tools across 10 bundles.
+
+### Worktree preservation audit
+Read-only git status and git diff --check across all three repositories; all diff checks PASS. No stage/commit/push/reset/clean/stash/checkout operations were performed.
+- mes-mcp: branch main, HEAD 73938450, 49 tracked modified, 7 untracked; ahead of origin/main by 1. Existing dirty files preserved. This run appended only durable checkpoint/report content under .cline/task/current.md, roadmap and the dated UQ/W4 outputs.
+- local-cline-mcp: branch master, HEAD ea00226, 11 tracked modified, 8 untracked; preserved.
+- mes-anything: branch master, HEAD fbeecd0, 96 tracked modified, 659 tracked deleted, 880 untracked; includes extensive Elasticsearch data-file deletions/untracked artifacts. This is a critical pre-existing dirty state. Do not clean, restore, prune, migrate, restart Elasticsearch/Docker, or otherwise touch these paths without a separately approved recovery plan.
+
+### W4 status
+- MES MCP-side read-only audit is documented in outputs/mes-anything-teams/2026-12-02/mes-w4-post-write-trigger-audit-20261202.md. Findings apply only to inspected MES MCP files: process-local _APPROVALS; JSONL audit append; no post-write hook on edit/patch tools; promote_to_rag is the only automatic sync trigger found in the inspected subsystem; sync events do not link workspace-write approval IDs.
+- The separate Local Cline/MES Anything companion audit has not run. The first attempt task-63c7f196777a failed before inspection because mes-mcp__get_thinking_session was not allowlisted. A corrected dispatch is awaiting client safety review. Do not launch or approve the separate UQ-002/UQ-003 task while this W4 companion audit is outstanding.
+- Original parent approval-query task task-6acdf2ceb8a3 was cleaned from runner state. Its exact args/results are unrecoverable; do not repeat list_pending_workspace_writes. No exact matching applied approval record is currently verified.
+
+### Next gate
+1. Obtain client review approval for the corrected W4 companion audit dispatch, inspect absolute paths in Local Cline MCP and MES Anything, and complete the W4 report.
+2. Only after W4 task is terminal, dispatch the bounded UQ-002/UQ-003 14-UID live cohort query. Preserve the pending task-review guard and do not run concurrent tasks.
+3. Keep W4 PARTIAL, W6 UNVERIFIED and W7 NO-GO until exact-source ingestion/retrieval and E2E acceptance are independently evidenced.

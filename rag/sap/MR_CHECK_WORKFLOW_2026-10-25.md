@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_investigation
+event_date: "2026-10-25"
+---
+
 # MR Check Workflow — 2026-10-25
 
 Status: initial workflow drafted from live SAP/MES MCP investigation. Current verdict for order 000001030275 remains UNVERIFIED.

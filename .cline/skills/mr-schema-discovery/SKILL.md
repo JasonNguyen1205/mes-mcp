@@ -4,6 +4,12 @@ description: Evidence-gated schema, column, key, and relationship discovery for 
 version: 1
 ---
 
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy: read rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md before SAP research.
+Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis. Keep SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded pagination, timeouts and production-read-only controls. If live evidence is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport.
+
+
 # MR Schema Discovery
 
 ## Purpose
@@ -44,7 +50,7 @@ Produce a schema coverage matrix with object, verified fields, candidate keys, c
 - Treat workbook key markers, check tables and reference fields as declarations/hypotheses, not proof of complete unique keys, foreign keys or business joins.
 - Verify deployed object/field metadata, full key, client handling and row grain through the approved metadata-only workflow. For MATDOC, prove the full row key and stable cursor; never paginate on MANDT or an incomplete document-key subset.
 - Candidate paths remain `CANDIDATE` until exact fields, grain, cardinality, nulls, duplicates, fan-out, coverage and scope are measured against indexed evidence. Record positive/negative examples and Learning Cycle state.
-- Keep metadata validation separate from business-data discovery. MR business rows must be read from ES only through the exact registered `sap_query_mined_data` schema; if the registered tool contract or index provenance is unavailable, stop that branch rather than switching to Oracle/SAP/direct ES clients.
+- Keep metadata validation separate from business-data discovery. Current MR SAP business rows MUST be read from live S/4 through authenticated Local Cline MCP → unified MES MCP after live DDIC verification. Do not use ES mining as fallback. Use sap_query_mined_data only for explicitly requested historical/snapshot analysis; if live access is unavailable, report BLOCKED/UNVERIFIED rather than switching source.
 - Preserve deterministic pagination, complete grouped counts and the rule that missing/incomplete ES evidence is not proof of global absence.
 
 

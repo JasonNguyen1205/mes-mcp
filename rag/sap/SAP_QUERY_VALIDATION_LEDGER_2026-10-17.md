@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_validation_ledger
+event_date: "2026-10-17"
+---
+
 # SAP Query Validation Ledger — 2026-10-17
 
 ## Purpose and evidence rules

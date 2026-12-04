@@ -25,7 +25,11 @@ from ..orchestrator import ChainPlan, ChainStep, StepStatus
 
 
 def _map_step_to_profile(tool_ref: str) -> SourceProfile:
-    """Map only explicitly recognized tool families to source profiles."""
+    """Map only explicitly recognized tool families to source profiles.
+
+    Recognizes the canonical oracle_mes_ prefix and the __oracle_mes_ substring
+    used by the mes-mcp__ namespace in the unified MES MCP tool registry.
+    """
     if tool_ref.startswith("oracle_mes_") or "__oracle_mes_" in tool_ref:
         return SourceProfile.LIVE_MES
     if tool_ref in {"sap_query_mined_data", "mes-mcp__sap_query_mined_data"}:

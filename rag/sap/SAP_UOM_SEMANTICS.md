@@ -1,3 +1,8 @@
+---
+is_current: true
+category: terminology_rule
+---
+
 # SAP Units of Measure — Standards, Material Conversions, and Plant Conventions
 
 Status: External SAP Help documentation was researched in prior pass. Plant conventions ST=1 piece, ST3=1,000 pieces, G=gram are user-provided; live SAP T006/T006A/MARA/MARM values remain UNVERIFIED because the bounded query returned no result and was cancelled after >6 minutes on 2026-10-14.

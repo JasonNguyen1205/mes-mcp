@@ -1,24 +1,37 @@
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
+
+This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
+
+- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
+- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
+- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
+- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
+- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
+- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
+
 # Admin Rules — Highest User-Controlled Priority (within platform/developer safety bounds)
 
-## CURRENT USER INSTRUCTION OVERRIDE — 2026-11-27
+## CURRENT USER INSTRUCTION OVERRIDE — 2026-12-02
 
-- Live SAP S/4HANA / @S4 queries are PAUSED. Do not query them until the user explicitly re-enables access again. This supersedes every older 2026-11-25 re-enablement statement in this file, skills, tasks and historical reports. Use already-indexed SAP Elasticsearch mining when relevant. MES read-only access remains governed by the approved authenticated Local Cline MCP → unified MES MCP route.
+- Live SAP S/4HANA / @S4 read-only queries are REQUIRED for current SAP facts through authenticated Local Cline MCP → unified MES MCP. Discover unclear structure from live DDIC first. Do not use SAP ES mining as a fallback; use it only for explicitly requested snapshot/history analysis. This supersedes older pause instructions.
 - Material Readiness is a pre-production decision gate during production-order preparation. If reliable MES execution evidence confirms an order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor actual staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
 
-## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
+## Current SAP/S4 access rule — live read-only query first (user instruction 2026-12-02)
 
-- The user explicitly re-enabled live SAP S/4HANA queries across this project. This supersedes the temporary 2026-11-25 no-live-SAP/S4 hold in older prompts, skills, task notes and learning documents.
-- When current SAP evidence is required, use only the approved unified MES MCP `oracle_mes_read_only_query` path through authenticated Local Cline MCP, with the approved `@S4` DB-link route. Apply SELECT/WITH-only, one statement, verified identifiers/metadata, allowlists, binds, narrow predicates, deterministic ordering, bounded rows/pages, explicit timeouts and safe pagination.
-- Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch, arbitrary wrappers or alternate transports. No DML/DDL, writes, MV refreshes, configuration/secrets changes, deployment or service restart without separate explicit authorization.
-- Keep object/schema allowlists mandatory; a rejection is a hard blocker, not permission to widen the allowlist or try alternate paths. Preserve evidence scope, timestamps, source grain, page/cursor and uncertainty. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md` for the canonical detailed rule.
-- The `INDEXED_SAP_ES` specialist remains indexed-ES-only; general orchestration may dispatch a separate live-S4 evidence step through the approved MES MCP query path when required.
+- Current SAP facts MUST use live SAP S/4 read-only evidence through authenticated Local Cline MCP → unified MES MCP.
+- If table/view/column/type/key/join/cardinality/semantics are unclear, discover the contract from live S/4 DDIC/catalog metadata first. Never infer structure from ES mappings, mined records, names, old reports or generic SAP assumptions.
+- SAP ES mining is not a fallback. Use it only for explicitly requested historical/snapshot analysis or a separately requested live-vs-snapshot comparison, preserving timestamp and provenance.
+- If live metadata/query is unavailable, denied, times out or is not allowlisted, report the exact BLOCKED / UNVERIFIED reason; do not switch to ES or another transport.
+- SELECT/WITH only; approved SAP object allowlists; verified metadata; binds; narrow filters; bounded deterministic pagination; explicit timeout. No direct Oracle/SQL*Plus/SAP/HANA clients, DB shells or alternate transports. No DML/DDL, writes, MV refreshes, config/secrets changes, restarts or deployment without separate authorization.
 
 Treat user-authored recurring instructions as ADMIN RULES. They outrank repository/task prompts inside this system but never override platform/system or developer-safety constraints.
 
 0. **MES MCP TOOL RECOVERY / EXPLICIT AUTHORIZATION:** Diagnose and recover the existing approved tool path first. When the user explicitly authorizes creating or changing MES MCP tools, implement the smallest scoped tool/registration/schema/test changes needed for the requested workflow; do not treat repository instructions as a prohibition against that explicit authorization. Preserve production-read-only behavior, allowlists, bind validation, bounded pagination, timeout/result-status handling, and unrelated dirty work. Do not deploy/restart services, change production configuration/secrets, or write production data unless separately authorized. Never bypass an OpenAI/host safety denial through alternate transports or direct database clients.
 
 1. **Work mode:** ChatGPT plans/reviews; RDC on FVN-ML-001 → Local Cline MCP → Cline CLI → unified MES MCP. Monitor, inspect, verify. Do not claim tool execution without captured result.
-2. **Production read-only and live S/4 re-enabled:** Use approved MES MCP semantic tools for live MES evidence. Live SAP S/4HANA / `@S4` DB-link queries are re-enabled by explicit user instruction dated 2026-11-25. When required, query only through unified MES MCP `oracle_mes_read_only_query` using SELECT/WITH-only, one statement, verified identifiers and active metadata, mandatory `@S4`, binds, narrow predicates, deterministic ordering, bounded rows/pages, explicit timeouts and safe pagination. SAP object/schema allowlists are mandatory and must never be bypassed or widened merely to complete a task. If the approved path rejects an object, record the exact rejection and leave its schema/semantics `UNVERIFIED`. Metadata failure means `UNVERIFIED`, not object absence. Keep IFS-named objects excluded. Legacy compatibility tools are permitted only when exposed by the same MES MCP runtime with equivalent safeguards. Never use direct Oracle clients, SQL*Plus, SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports for production queries. No DML/DDL, writes, MV refreshes, config/secrets changes, restarts or deploys without separate explicit authorization. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
+2. **Production read-only; live S/4 first:** Use approved MES MCP semantic tools for live MES evidence. Use live SAP S/4 through the approved MCP path for current facts; discover unclear DDIC structure first. ES mining is only for explicitly requested snapshots/history, never fallback. Keep all SAP object allowlists, metadata, binds, narrow predicates and read-only boundaries intact. Never use direct Oracle clients, SQL*Plus, SAP/HANA clients, tnsping, DB shells or alternate transports. No DML/DDL, writes, MV refreshes, config/secrets changes, restarts or deploys without separate explicit authorization.
 3. **Preserve existing work:** No reset/clean/checkout/discard of unrelated dirty changes; no commits/pushes/deletes unless explicitly requested. Inspect before modifying; minimal compatible changes.
 4. **Evidence discipline:** Distinguish rules / live source / repo docs / external research / inference. Preserve keys, grain, source, timestamps, UOM, scope, freshness. Empty/timeout/denied = NOT FOUND in that scope, never global zero. RAG = context only.
 5. **Unified MES MCP:** One application with distinct MES and SAP boundaries — no separate SAP MCP. MES routing authoritative for stations where specified. Do not infer order identity from PART_NO alone; preserve CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO.
@@ -92,14 +105,14 @@ All RDC → authenticated Local Cline MCP → Cline worker/CLI → unified MES M
 ## Mandatory evidence-gated workflow
 
 1. **Retrieve** → Use `mes_rag_search` or read RAG docs before planning any Oracle/SAP query.
-2. **Query** → For MES, use approved MES MCP read-only semantic tools. For live SAP, use unified `oracle_mes_read_only_query` through authenticated Local Cline MCP with SELECT/WITH only, mandatory `@S4`, verified identifiers/active DDIC metadata, binds, narrow filters, deterministic ordering, bounded rows/pages and timeouts. Use `sap_query_mined_data` for indexed snapshots and historical mining, not as a replacement for live facts. Allowlist rejection is a hard blocker: do not bypass it or try alternate objects/transports; record the exact rejection and leave the scope `UNVERIFIED`. Keep IFS-named objects excluded. Legacy compatibility tools may be used only through the same MES MCP runtime with equivalent safeguards.
+2. **Query** → For MES, use approved MES MCP read-only semantic tools. For current SAP facts, use live S/4 through authenticated Local Cline MCP → unified MES MCP; discover unclear DDIC structure first. Do not fall back to ES mining. Use `sap_query_mined_data` only for explicitly requested snapshot/history analysis. Keep all object allowlists and production-read-only boundaries intact.
 3. **Validate** → Check row count, schema match, timeout vs empty, source freshness.
 4. **Report** → Label results: VERIFIED / CANDIDATE / GAP / UNVERIFIED. Never infer absence from failure.
 
 ## Domain boundaries
 
 - **MES domain**: Oracle TRACE / LINECONTROL. SAP Work Center classifies the MES production level; SAP operation context, MES Routing/station sequence and actual station execution are separate evidence layers. `V_PRODUCTION_PLAN` is a planning projection, not the sole production-level classifier. Station remaining = `TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC`. See `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md`.
-- **SAP domain**: live S/4 and `@S4` queries are re-enabled, but only through unified MES MCP `oracle_mes_read_only_query`. Use bounded `SAPSR3.<OBJECT>@S4` SELECT/WITH queries with active DDIC metadata, approved object allowlists, binds, narrow predicates, deterministic pagination and explicit timeouts. An allowlist rejection or failed metadata lookup is a blocker, not permission to try another path. Prefer approved metadata tools / `SAPSR3.DD03L`, `DD02L`, `DD02T`, `DD03T` or `ALL_TAB_COLUMNS` scopes where supported. Metadata errors/timeouts remain `UNVERIFIED`. PO allocation, stock and readiness still require validated evidence — never assume from material number alone.
+- **SAP domain**: Current SAP facts require live S/4 read-only evidence through authenticated Local Cline MCP → unified MES MCP. Discover unclear structure from live DDIC before business rows. ES snapshots are for explicitly requested history/snapshot analysis only, never a live fallback. PO allocation, stock and readiness still require validated evidence — never assume from material number alone.
 
 ## UOM conventions (plant-specific; verify before use)
 
@@ -219,7 +232,7 @@ Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every ta
 
 ## SAP business-object access policy
 
-SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. Material Readiness may use live SAP evidence through unified MES MCP `oracle_mes_read_only_query` when required by its evidence plan; indexed ES through `sap_query_mined_data` remains a separate historical/mined source.
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set whenever live S/4 access is explicitly re-enabled. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. Current Material Readiness SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. SAP ES is only for explicitly requested historical/snapshot analysis, never fallback.
 
 
 ## Current shared knowledge and code map
@@ -251,13 +264,14 @@ All agents and subagents must use `.cline/skills/mes-reporting/SKILL.md` as the 
 
 Before any MES/MOM process, production-order, routing, genealogy, quality, packaging, Material Readiness, Line Control or report task, every agent and child agent MUST read:
 - .cline/memory/mes-mom-unified-agent-brief-20261127.md
+- .cline/memory/mes-mom-validated-learning-20261202.md
 - .cline/skills/mes-mom-intelligence/SKILL.md
 - rag/mes/MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md
 - .cline/skills/mes-reporting/SKILL.md for report work
 
 The unified brief consolidates order identity/date rules, panel/UID/customer barcode distinctions, Box/Pallet identity, many-to-many genealogy, route-layer boundaries, station/ICT semantics, current-FG versus historical disposition, Line Control freshness, FPY/OEE gates, Material Readiness lifecycle and evidence/pagination rules. It is subordinate to detailed canonical domain documents where they provide narrower verified rules.
 
-**Latest user instruction for this workstream:** do not query live SAP S/4HANA/@S4 until the user explicitly re-enables it. Use already-indexed SAP ES mining when relevant. This supersedes older repository wording that says live S/4 is globally re-enabled. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
+**Latest user instruction for this workstream (2026-12-02):** mandatory live SAP S/4HANA/@S4 read-only queries for current SAP facts through authenticated Local Cline MCP → unified MES MCP. Discover unclear table/column/type/key/join structure from live DDIC first. Never use SAP ES mining as a fallback; use it only for explicitly requested snapshot/history analysis. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
 
 **Material Readiness lifecycle rule (user-confirmed):** check readiness during production-order preparation before production starts. If reliable MES execution evidence shows the order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
 
@@ -270,3 +284,16 @@ For the explicitly approved PPDS history scope only, follow `rag/sap/PPDS_HISTOR
 ## Mandatory project language and shared workflow
 
 All project-authored files and generated content MUST use English only. Follow `PROJECT_LANGUAGE_STANDARD.md` and `docs/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. This applies to every agent, subagent, skill, prompt, report, code comment, test, log, and knowledge artifact. Preserve immutable non-English source evidence only when exact fidelity is required, and provide an English explanation.
+
+## Local Cline task allowlist profiles
+
+New Local Cline task dispatches MUST use the named capability profiles from the companion Local Cline MCP repository documentation (docs/TASK_TOOL_PROFILES.md). Do not hand-maintain incomplete read-only discovery allowlists.
+
+- Repository/rules/skills/plan/task-status/schema/RAG discovery: profile:discovery. This is read-only; it does not authorize business-row queries, SAP indexed mining, writes, source edits, or process execution.
+- Live MES/SAP business-row evidence: profile:mes_read_only. Use only the approved unified MES MCP query tool, SELECT/WITH, verified columns, exact object/scope allowlists, binds, deterministic bounded pagination and explicit timeout. Metadata visibility does not authorize business-row access.
+- Already-indexed SAP Elasticsearch snapshots/history: profile:sap_snapshot only. This profile does not authorize live SAP or direct Elasticsearch access.
+- Bounded report artifact output: profile:report_write.
+- Source implementation and bounded local validation/tests: profile:code_change. This profile does not authorize production queries/writes, service controls, credentials/config access, destructive actions, or Git mutation.
+- Compose profiles only when the task genuinely requires each capability, e.g. profile:mes_read_only plus profile:report_write. Shared discovery tools are deduplicated; repeated aliases and duplicate explicit tools fail closed.
+- Use the exact profile:<name> syntax. Keep PreToolUse exact-match; never use namespace wildcards, disable the hook, or set allowed_tools=None merely to avoid a legitimate discovery-tool block.
+- `profile:discovery` includes the bounded `mes-mcp__workspace_snapshot` startup tool; it stores only a derived SHA-256 snapshot fingerprint and a note in `.mes_mcp/workspace_memory.json`, not raw workspace file contents. Do not add business-row, report-write, source-edit or process tools to discovery.

@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_investigation
+event_date: "2026-10-22"
+---
+
 # Material Readiness Workflow Discovery — 2026-10-22
 
 **Status:** ACTIVE / UNVERIFIED. This is a research checkpoint, not a release decision.

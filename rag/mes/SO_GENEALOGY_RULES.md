@@ -1,3 +1,8 @@
+---
+is_current: true
+category: canonical_relationship_rule
+---
+
 # Production-order genealogy and join rules
 
 Status: administrator-confirmed N:N order relationship; physical mappings remain evidence-gated.

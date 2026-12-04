@@ -851,6 +851,9 @@ def order_component_requirements(
     required for identity. Production-order date milestones are independently
     read from TRACE.MV_PP_ORDER (GSTRP, GLTRP, GSTRS, GLTRS). All reads use the
     unified MES read-only query path; demand and date evidence remain separate.
+    Preserve RESB.MATNR as sap_matnr; COMP_PART_NO is LTRIM display-only. Group
+    by raw MATNR + plant + UOM, and never reconstruct a missing raw key from the
+    display value.
     """
     if order_no is None or not str(order_no).strip() or len(str(order_no).strip()) > 40:
         raise ValueError("order_no must be a non-empty MES SO identifier")
@@ -995,7 +998,9 @@ def order_component_requirements(
             allocation_status = "NO_DIRECT_PROCUREMENT_REFERENCE_IN_RESB"
         procurement_references.append({
             "aufnr": row.get("AUFNR"), "reservation": row.get("RSNUM"),
-            "reservation_item": row.get("RSPOS"), "component_material": row.get("COMP_PART_NO"),
+            "reservation_item": row.get("RSPOS"),
+            "sap_matnr": str(row.get("MATNR") or "").strip() or None,
+            "component_material": row.get("COMP_PART_NO"),
             "plant": row.get("PLANT"), "required_qty": row.get("REQUIRED_QTY"),
             "uom": row.get("UOM"), "purchase_order": po_no or None,
             "purchase_order_item": po_item or None, "purchase_requisition": pr_no or None,
@@ -1003,25 +1008,46 @@ def order_component_requirements(
             "storage_location": row.get("LGORT"), "special_stock": row.get("SOBKZ"),
             "planned_order": row.get("PLNUM"), "evidence_status": allocation_status,
         })
-    summaries: dict[tuple[str, str, str], dict[str, Any]] = {}
+    summaries: dict[tuple[Any, ...], dict[str, Any]] = {}
     totals_by_uom: dict[str, dict[str, float]] = {}
+    missing_raw_key_rows = 0
     for row in active:
         material = str(row.get("COMP_PART_NO") or "").strip()
+        sap_matnr = str(row.get("MATNR") or "").strip() or None
         row_plant = str(row.get("PLANT") or "").strip()
         uom = str(row.get("UOM") or "UNSPECIFIED").strip() or "UNSPECIFIED"
-        key = (material, row_plant, uom)
+        if sap_matnr:
+            key = (sap_matnr, row_plant, uom)
+        else:
+            # Keep rows with missing SAP identity separate; never group them by
+            # the display-only component code or silently reconstruct the key.
+            missing_raw_key_rows += 1
+            key = (None, row_plant, uom, str(row.get("RSNUM") or ""), str(row.get("RSPOS") or ""))
         item = summaries.setdefault(key, {
-            "component_material": material, "plant": row_plant, "uom": uom,
-            "reservation_rows": 0, "production_orders": [],
-            "required_qty": 0.0, "withdrawn_qty": 0.0, "open_qty": 0.0,
+            "sap_matnr": sap_matnr,
+            "raw_material_key_status": "VERIFIED_RAW_KEY" if sap_matnr else "UNVERIFIED_MISSING_RAW_KEY",
+            "component_material": material or None,
+            "plant": row_plant,
+            "uom": uom,
+            "reservation_rows": 0,
+            "production_orders": [],
+            "required_qty": 0.0,
+            "withdrawn_qty": 0.0,
+            "open_qty": 0.0,
             "quantity_rows_complete": True,
         })
         item["reservation_rows"] += 1
         row_aufnr = str(row.get("AUFNR") or aufnr).strip()
         if row_aufnr and row_aufnr not in item["production_orders"]:
             item["production_orders"].append(row_aufnr)
-        bucket = totals_by_uom.setdefault(uom, {"required_qty": 0.0, "withdrawn_qty": 0.0, "open_qty": 0.0})
-        for field, total_field in (("REQUIRED_QTY", "required_qty"), ("WITHDRAWN_QTY", "withdrawn_qty"), ("OPEN_QTY", "open_qty")):
+        bucket = totals_by_uom.setdefault(
+            uom, {"required_qty": 0.0, "withdrawn_qty": 0.0, "open_qty": 0.0}
+        )
+        for field, total_field in (
+            ("REQUIRED_QTY", "required_qty"),
+            ("WITHDRAWN_QTY", "withdrawn_qty"),
+            ("OPEN_QTY", "open_qty"),
+        ):
             try:
                 value = float(row.get(field) or 0)
             except (TypeError, ValueError):
@@ -1029,7 +1055,15 @@ def order_component_requirements(
                 continue
             item[total_field] += value
             bucket[total_field] += value
-    component_summary = sorted(summaries.values(), key=lambda item: (item["component_material"], item["plant"], item["uom"]))
+    component_summary = sorted(
+        summaries.values(),
+        key=lambda item: (
+            item["sap_matnr"] or "",
+            item["plant"],
+            item["uom"],
+            item["component_material"] or "",
+        ),
+    )
     for item in component_summary:
         item["production_orders"].sort()
     return {
@@ -1047,6 +1081,9 @@ def order_component_requirements(
         "pagination_page_size": page_size,
         "evidence_status": "VERIFIED_LIVE_RESB_ROWS" if rows and pagination_complete else "VERIFIED_QUERY_NO_ROWS" if pagination_complete else "UNVERIFIED_INCOMPLETE_PAGINATION",
         "component_demand_summary": component_summary,
+        "raw_material_key_complete": bool(active) and missing_raw_key_rows == 0,
+        "raw_material_key_missing_rows": missing_raw_key_rows,
+        "raw_material_key_semantics": "MATNR is the exact SAP source key; COMP_PART_NO is LTRIM display-only and is never used as a substitute lookup/group key.",
         "procurement_references": procurement_references,
         "procurement_reference_summary": {
             "direct_po_item_references": sum(item["evidence_status"] == "DIRECT_PO_ITEM_REFERENCE" for item in procurement_references),
@@ -3162,6 +3199,8 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
     Resolve plant from SAP RESB component-demand rows when a single plant is
     evidenced. A caller-supplied plant is only a fallback when demand rows do not
     establish a plant; it never establishes order/component allocation by itself.
+    Procurement lookup keys are derived only from raw RESB.MATNR. Display-only
+    COMP_PART_NO values are retained for presentation and never used as keys.
     """
     demand = order_component_requirements(order_no, limit=limit)
     demand_rows = demand.get("rows", [])
@@ -3174,14 +3213,42 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
                         "UNVERIFIED_MULTIPLE_ORDER_PLANTS" if len(order_plants) > 1 else
                         "caller_fallback" if requested_plant else "UNVERIFIED_NO_PLANT")
     plant_mismatch = bool(order_plant and requested_plant and order_plant != requested_plant)
-    materials = sorted({str(r.get("COMP_PART_NO")).strip() for r in demand_rows if r.get("COMP_PART_NO")})
-    material_origins: dict[str, list[str]] = {}
-    for original in materials:
-        material_origins.setdefault(_sap_matnr_lookup(original), []).append(original)
+    material_origins: dict[str, list[dict[str, str | None]]] = {}
+    unresolved_material_key_rows: list[dict[str, Any]] = []
+    for row in demand_rows:
+        raw_matnr = str(row.get("MATNR") or "").strip()
+        display_material = str(row.get("COMP_PART_NO") or "").strip()
+        if not raw_matnr:
+            unresolved_material_key_rows.append({
+                "aufnr": row.get("AUFNR"),
+                "reservation": row.get("RSNUM"),
+                "reservation_item": row.get("RSPOS"),
+                "component_material": display_material or None,
+                "status": "UNVERIFIED_MISSING_RAW_MATNR",
+            })
+            continue
+        sap_key = _sap_matnr_lookup(raw_matnr)
+        if not sap_key:
+            unresolved_material_key_rows.append({
+                "aufnr": row.get("AUFNR"),
+                "reservation": row.get("RSNUM"),
+                "reservation_item": row.get("RSPOS"),
+                "component_material": display_material or None,
+                "status": "UNVERIFIED_INVALID_RAW_MATNR",
+            })
+            continue
+        origins = material_origins.setdefault(sap_key, [])
+        origin = {
+            "sap_matnr": raw_matnr,
+            "component_material_code_original": display_material or None,
+        }
+        if origin not in origins:
+            origins.append(origin)
+    for origins in material_origins.values():
+        origins.sort(key=lambda item: (item["sap_matnr"] or "", item["component_material_code_original"] or ""))
     # Do not impose a global material-key ceiling: query every normalized key in
     # bounded batches. Each request stays within the shared 500-row safety cap.
     selected_keys = sorted(material_origins)
-    selected_originals = sorted({original for key in selected_keys for original in material_origins[key]})
     procurement_rows: list[dict[str, Any]] = []
     procurement_status = "UNVERIFIED_NO_COMPONENT_KEYS" if not selected_keys else "UNVERIFIED_NO_PLANT"
     procurement_batches = 0
@@ -3216,8 +3283,15 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
             procurement_batches += 1
             for row in batch_rows:
                 sap_key = str(row.get("MATERIALNO", "")).strip()
-                row["component_material_codes_original"] = material_origins.get(sap_key, [])
-                row["material_key_normalized"] = sap_key
+                origins = material_origins.get(sap_key, [])
+                row["component_material_codes_original"] = sorted({
+                    item["component_material_code_original"]
+                    for item in origins
+                    if item["component_material_code_original"]
+                })
+                row["sap_matnr"] = sap_key or None
+                row["sap_matnr_lookup"] = sap_key or None
+                row["material_key_normalized"] = sap_key  # backward-compatible alias
             procurement_rows.extend(batch_rows)
             if len(batch_rows) >= query_limit:
                 procurement_truncated = True
@@ -3229,10 +3303,13 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
     # excluded from this Material Readiness evidence path by current Admin Rules.
     reconciliation = []
     for row in demand_rows:
-        original = str(row.get("COMP_PART_NO", "")).strip()
+        original = str(row.get("COMP_PART_NO") or "").strip()
+        raw_matnr = str(row.get("MATNR") or "").strip()
         reconciliation.append({
-            "component_material": original,
-            "sap_matnr": str(row.get("MATNR", "")).strip(),
+            "component_material": original or None,
+            "sap_matnr": raw_matnr or None,
+            "sap_matnr_lookup": _sap_matnr_lookup(raw_matnr) if raw_matnr else None,
+            "raw_material_key_status": "VERIFIED_RAW_KEY" if raw_matnr else "UNVERIFIED_MISSING_RAW_MATNR",
             "required_qty": row.get("REQUIRED_QTY"),
             "sap_withdrawn_qty": row.get("WITHDRAWN_QTY"),
             "sap_open_qty": row.get("OPEN_QTY"),
@@ -3264,14 +3341,30 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
             "requested_plant": requested_plant, "requested_plant_differs_from_order": plant_mismatch,
             "status": ("QUERIED" if procurement_status == "QUERIED_ALL_KEY_BATCHES" else procurement_status),
             "rows": procurement_rows, "returned": len(procurement_rows),
-            "materials_searched": len(selected_originals), "normalized_keys_searched": len(selected_keys),
+            "materials_searched": len(selected_keys), "normalized_keys_searched": len(selected_keys),
             "truncated_material_count": 0,
-            "material_key_mapping": [{"component_material_code_original": original,
-                "sap_matnr_normalized": _sap_matnr_lookup(original)} for original in selected_originals],
+            "raw_material_key_complete": bool(demand_rows) and not unresolved_material_key_rows,
+            "unresolved_material_key_rows": unresolved_material_key_rows,
+            "material_key_mapping": [
+                {
+                    "component_material_code_original": item["component_material_code_original"],
+                    "sap_matnr": item["sap_matnr"],
+                    "sap_matnr_lookup": sap_key,
+                    "sap_matnr_normalized": sap_key,
+                }
+                for sap_key, origins in sorted(material_origins.items())
+                for item in origins
+            ],
             "batch_count": procurement_batches,
             "batch_size": 100,
-            "coverage_complete": bool(selected_keys and resolved_plant and not procurement_truncated
-                                      and not procurement_errors and procurement_status == "QUERIED_ALL_KEY_BATCHES"),
+            "coverage_complete": bool(
+                selected_keys
+                and resolved_plant
+                and not unresolved_material_key_rows
+                and not procurement_truncated
+                and not procurement_errors
+                and procurement_status == "QUERIED_ALL_KEY_BATCHES"
+            ),
             "truncated_or_limited": procurement_truncated,
             "errors": procurement_errors,
             "date_semantics": "WANTEDDATE is not validated ETD/ETA",
@@ -3289,9 +3382,11 @@ def material_readiness_evidence(order_no: str, plant: str | None = None, limit: 
                                 else "UNVERIFIED"),
             "plant_resolution": plant_resolution,
             "component_key_coverage": {
-                "total_component_materials": len(materials),
+                "total_component_materials": len(selected_keys),
                 "normalized_keys": len(selected_keys),
-                "all_keys_considered": len(selected_keys) == len(material_origins),
+                "raw_sap_matnr_values": sum(len(origins) for origins in material_origins.values()),
+                "unresolved_raw_key_rows": len(unresolved_material_key_rows),
+                "all_keys_considered": bool(demand_rows) and not unresolved_material_key_rows,
                 "truncated_material_count": 0,
             },
             "procurement_coverage": procurement_status,

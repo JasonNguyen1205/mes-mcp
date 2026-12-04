@@ -1,3 +1,16 @@
+## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+
+Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
+
+This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
+
+- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
+- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
+- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
+- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
+- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
+- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
+
 # GitHub Copilot instructions for MES MCP and Material Readiness
 
 ## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
@@ -57,7 +70,7 @@ Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every ta
 
 ## SAP business-object access policy
 
-SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit a separate coordinator-led live SAP S/4 read-only evidence step when required by an approved evidence plan; use only authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots.
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains paused unless separately authorized. This worker boundary does not restrict coordinator-led live SAP S/4 read-only queries, which are mandatory for current SAP facts; use only authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots.
 
 
 ## Current shared knowledge and code map
@@ -69,8 +82,8 @@ For cross-domain business context, read `rag/mes-anything/MES_ANYTHING_CURRENT_K
 - Follow `.cline/skills/mes-reporting/SKILL.md` as the common workflow contract and `docs/MES_AGENT_MODULE_CATALOG.md` for logical role boundaries.
 - Use `mes_intelligence_report` for the six governed report families; do not create parallel report logic in agent prompts.
 - Use `rag/mes/MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md` and `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md` for process semantics. Preserve candidate vs verified status and all unresolved evidence gaps.
-- Live SAP S/4 / @S4 read-only access is re-enabled project-wide under the top-level policy. The automated Material Readiness discovery worker remains ES-only and paused; a separate coordinator-led live-S4 evidence step is allowed when required by the approved evidence plan. Live MES reads remain approved read-only MCP only.
+- Live SAP S/4 / @S4 read-only access is mandatory project-wide for current SAP facts under the top-level policy. The automated Material Readiness discovery worker remains paused; coordinator-led live-S4 evidence is required whenever current SAP facts are needed. Discover unclear schema from live DDIC first; do not use ES mining as fallback. Live MES reads remain approved read-only MCP only.
 
 ## PPDS history paging — accepted implementation (2026-11-30)
 
-For an explicitly authorized `SAPSR3.ZTB_PPDS_HISTORY@S4` scope, follow `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` and use `src/mes_mcp/ppds_pagination.py`. This narrow approval does not globally re-enable live S/4. Use current live-DDIC-verified projection, explicit `MANDT`/`ORDNO` binds, page size 25 and strict keyset `(CREATE_DATE, CREATE_TIME, ITEM)` through authenticated Local Cline MCP → unified MES MCP. No `SELECT *`, OFFSET, ROWNUM, direct DB clients or ES substitution. Persist with the existing durable worker/checkpoint path; failed/incomplete pages never advance.
+For an explicitly authorized `SAPSR3.ZTB_PPDS_HISTORY@S4` scope, follow `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` and use `src/mes_mcp/ppds_pagination.py`. The 2026-12-02 project-wide live-query instruction supersedes the former one-off authorization boundary; the PPDS-specific cursor and projection constraints remain in force. Use current live-DDIC-verified projection, explicit `MANDT`/`ORDNO` binds, page size 25 and strict keyset `(CREATE_DATE, CREATE_TIME, ITEM)` through authenticated Local Cline MCP → unified MES MCP. No `SELECT *`, OFFSET, ROWNUM, direct DB clients or ES substitution. Persist with the existing durable worker/checkpoint path; failed/incomplete pages never advance.

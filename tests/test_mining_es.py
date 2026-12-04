@@ -9,6 +9,7 @@ Requires a running Elasticsearch 8.x instance at MES_MCP_ES_URL
 from __future__ import annotations
 
 import asyncio
+import json
 import os
 import sys
 from typing import Any, Dict, List
@@ -586,3 +587,49 @@ class TestResolveIndexFilling:
         fake = self.FakeClient(exists=set(), doc_counts={})
         with pytest.raises(NOT_FOUND_IN_INDEX_SCOPE):
             asyncio.run(self._client(monkeypatch, fake)._resolve_index("AFPO"))
+
+
+class TestMinedDataFilterCompatibility:
+    """Accept JSON filter payloads before and after client-side decoding."""
+
+    @staticmethod
+    def _run_search(monkeypatch, filters_json):
+        from mes_mcp.tools import mining
+
+        captured = {}
+        monkeypatch.setattr(mining, "_es_settings_or_none", lambda: object())
+
+        async def fake_search_mined_data_async(**kwargs):
+            captured.update(kwargs)
+            return {"status": "OK", "hits": []}
+
+        monkeypatch.setattr(mining, "_search_mined_data_async", fake_search_mined_data_async)
+        monkeypatch.setattr(mining, "_run_async_safely", lambda awaitable: asyncio.run(awaitable))
+        result = mining._sap_query_mined_data(
+            query_text="000001030901",
+            object_type="AFPO",
+            filters_json=filters_json,
+            size=10,
+        )
+        return result, captured
+
+    def test_accepts_already_decoded_filter_object(self, monkeypatch):
+        filters = {"AUFNR": "000001030901"}
+        result, captured = self._run_search(monkeypatch, filters)
+
+        assert result["status"] == "OK"
+        assert result["filters"] == filters
+        assert captured["filters"] == filters
+
+    def test_accepts_json_string_filter_for_backward_compatibility(self, monkeypatch):
+        filters = {"AUFNR": "000001030901"}
+        result, captured = self._run_search(monkeypatch, json.dumps(filters))
+
+        assert result["status"] == "OK"
+        assert result["filters"] == filters
+        assert captured["filters"] == filters
+
+    def test_rejects_non_object_filter_payload(self, monkeypatch):
+        result, _ = self._run_search(monkeypatch, ["not", "an", "object"])
+
+        assert result["status"] == "INVALID_FILTERS"

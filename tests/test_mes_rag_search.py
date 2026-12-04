@@ -28,11 +28,11 @@ class MesRagSearchTests(unittest.TestCase):
 
     def test_operational_documents_are_retrievable(self):
         cases = {
-            "MATERIAL_EXPORT_LOGIC.md": "material batch lot event ledger",
+            "MATERIAL_EXPORT_LOGIC.md": "MATERIAL_EXPORT_LOGIC material export batch lot event ledger",
             "REPORTING_EVIDENCE_RULES.md": "evidence verified not found scope",
             "MES_ROUTING_AND_STATION_LOGIC.md": "MES routing station revision ICT",
             "FPY_PASS_FAIL_LOGIC.md": "FPY FIRST_TIME STATUS denominator",
-            "SO_GENEALOGY_RULES.md": "production order relationships many-to-many genealogy",
+            "MES_SAP_ORDER_IDENTITY_ROUTING_GENEALOGY_RULES_2026-10-19.md": "production order relationships many-to-many genealogy",
             "ORACLE_SQL_PLSQL_ENGINEERING.md": "Oracle PL SQL schema metadata query optimization execution plan",
         }
         for expected_source, query in cases.items():
@@ -64,7 +64,7 @@ class MesRagSearchTests(unittest.TestCase):
 
     def test_material_readiness_case_and_policy_are_retrievable(self):
         result = _mes_rag_search(
-            "47 requirement rows 37 components issue quantity zero PO projection UNVERIFIED",
+            "historical case 47 requirement rows 37 components issue quantity zero PO projection UNVERIFIED",
             limit=20,
         )
         sources = {item["source"] for item in result["results"]}
@@ -73,6 +73,57 @@ class MesRagSearchTests(unittest.TestCase):
         policy = _mes_rag_search("restricted historical ERP naming previous ERP output sanitizer", limit=20)
         policy_sources = {item["source"] for item in policy["results"]}
         self.assertIn("TERMINOLOGY_PRESENTATION_POLICY.md", policy_sources)
+
+    def test_historical_only_documents_are_hidden_from_current_queries(self):
+        current = _mes_rag_search(
+            "47 requirement rows 37 components issue quantity zero PO projection UNVERIFIED",
+            limit=20,
+        )
+        historical = _mes_rag_search(
+            "historical case 47 requirement rows 37 components issue quantity zero PO projection UNVERIFIED",
+            limit=20,
+        )
+        current_sources = {item["source"] for item in current["results"]}
+        historical_sources = {item["source"] for item in historical["results"]}
+        self.assertNotIn("sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md", current_sources)
+        self.assertIn("sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md", historical_sources)
+        historical_hit = next(
+            item for item in historical["results"]
+            if item["source"] == "sap/MATERIAL_READINESS_CHAT_FAILURE_LEARNING_2026-10-14.md"
+        )
+        self.assertEqual(historical_hit["freshness_status"], "HISTORICAL")
+        self.assertFalse(historical_hit["is_current"])
+        self.assertEqual(historical_hit["event_date"], "2026-10-14")
+        self.assertEqual(current["query_intent"], "current_or_unspecified")
+        self.assertEqual(historical["query_intent"], "historical")
+
+    def test_mixed_material_readiness_source_excludes_dated_logs_from_current_query(self):
+        current = _mes_rag_search(
+            "current material readiness source exclusions admin rule actual material issue evidence boundaries",
+            limit=20,
+        )
+        historical = _mes_rag_search(
+            "historical source projection EINDT 20261006 WANTEDDATE 20261013",
+            limit=20,
+        )
+        current_hits = [item for item in current["results"] if item["source"] == "sap/SAP_MATERIAL_READINESS.md"]
+        historical_hits = [item for item in historical["results"] if item["source"] == "sap/SAP_MATERIAL_READINESS.md"]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+        self.assertTrue(historical_hits)
+        self.assertTrue(any(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+
+    def test_unclassified_sources_are_not_claimed_current(self):
+        result = _mes_rag_search("material batch lot event ledger", limit=20)
+        self.assertTrue(result["results"])
+        self.assertTrue(all(
+            item["freshness_status"] in {"CURRENT", "UNCLASSIFIED", "HISTORICAL"}
+            for item in result["results"]
+        ))
+        self.assertTrue(any(
+            item["freshness_status"] == "UNCLASSIFIED" and item["is_current"] is None
+            for item in result["results"]
+        ))
 
     def test_public_knowledge_masks_restricted_token_inside_identifier(self):
         token = ''.join(chr(code) for code in (73, 70, 83))

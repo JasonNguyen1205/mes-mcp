@@ -1,3 +1,8 @@
+---
+is_current: true
+category: admin_rule
+---
+
 # Production Order Population and MES Part Mapping — 2026-11-17
 
 **Authority:** User-confirmed project clarification, aligned with Admin Rule SO/AUFNR and MV_PP_ORDER dates.  

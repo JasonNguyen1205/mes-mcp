@@ -1,6 +1,6 @@
 # MES Anything Agent Module Catalog
 
-**Updated:** 2026-10-17
+**Updated:** 2026-12-02
 **Status:** architecture/catalog; not a claim that every role is implemented as an autonomous runtime agent.
 **Canonical runtime:** unified MES MCP in /home/jason_nguyen/mes-mcp. SAP domain tools are part of this server, not a separate SAP MCP server.
 **Source of truth:** live operational facts come from approved read-only semantic tools and their provenance; RAG and memory are context, not production truth.
@@ -120,7 +120,7 @@ Before any MES/MOM process, production-order, routing, genealogy, quality, packa
 
 The unified brief consolidates order identity/date rules, panel/UID/customer barcode distinctions, Box/Pallet identity, many-to-many genealogy, route-layer boundaries, station/ICT semantics, current-FG versus historical disposition, Line Control freshness, FPY/OEE gates, Material Readiness lifecycle and evidence/pagination rules. It is subordinate to detailed canonical domain documents where they provide narrower verified rules.
 
-**Latest user instruction for this workstream:** do not query live SAP S/4HANA/@S4 until the user explicitly re-enables it. Use already-indexed SAP ES mining when relevant. This supersedes older repository wording that says live S/4 is globally re-enabled. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
+**Latest user instruction (2026-12-02):** mandatory live SAP S/4HANA/@S4 read-only queries for current SAP facts through authenticated Local Cline MCP → unified MES MCP. Discover unclear structure from live DDIC first. Do not use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis. Keep MES read-only access on the approved authenticated Local Cline MCP → unified MES MCP route.
 
 **Material Readiness lifecycle rule (user-confirmed):** check readiness during production-order preparation before production starts. If reliable MES execution evidence shows the order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
 

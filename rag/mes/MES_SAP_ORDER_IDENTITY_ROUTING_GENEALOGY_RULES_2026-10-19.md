@@ -1,3 +1,8 @@
+---
+is_current: true
+category: admin_rule
+---
+
 # MES/SAP Order Identity, Genealogy, and Routing — Admin Correction
 
 **Updated:** 2026-11-26

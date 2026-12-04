@@ -1,3 +1,8 @@
+---
+is_current: true
+category: routing_rule
+---
+
 # MES / SAP Production-Level, Routing and Execution Model
 
 **Canonical status:** User-confirmed business rule + evidence-gated implementation contract  

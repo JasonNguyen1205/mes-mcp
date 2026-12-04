@@ -371,11 +371,11 @@ def test_normalized_order_six_prefix_is_detectable_without_mutating_raw_key() ->
     [
         (
             "MES MOM report contracts traceability genealogy",
-            "RAG_INDEX.md",
+            "MES_MOM_REPORT_ROUTER_AND_EXACT_ENTITY_TRACEABILITY_2026-11-27.md",
         ),
         (
             "MES MOM process catalogue routing execution",
-            "RAG_INDEX.md",
+            "MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md",
         ),
     ],
 )
@@ -384,5 +384,6 @@ def test_mes_rag_search_retrieves_new_canonical_documents(
 ) -> None:
     result = _mes_rag_search(query=query, limit=20)
     sources = {item["source"] for item in result["results"]}
-    assert result["retrieval"] == "lexical_keyword"
+    assert result["retrieval"] == "lexical_keyword_with_freshness_classification"
     assert expected_source in sources
+    assert all("freshness_status" in item and "is_current" in item for item in result["results"])

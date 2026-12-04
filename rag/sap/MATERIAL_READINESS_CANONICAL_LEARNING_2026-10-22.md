@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_case_learning
+event_date: "2026-10-22"
+---
+
 # Material Readiness — Canonical Learning Summary
 
 **Knowledge date:** 2026-10-22

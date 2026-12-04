@@ -535,6 +535,9 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertEqual(result["production_order_dates"]["scheduled_start_date"], "20261021")
         self.assertEqual(result["production_order_dates"]["scheduled_finish_date"], "20261121")
         self.assertEqual(result["component_demand_summary"][0]["open_qty"], 38400)
+        self.assertEqual(result["component_demand_summary"][0]["sap_matnr"], "000000000020000712")
+        self.assertEqual(result["component_demand_summary"][0]["component_material"], "20000712")
+        self.assertEqual(result["procurement_references"][0]["sap_matnr"], "000000000020000712")
 
     def test_component_requirements_does_not_require_bridge_row_for_demand(self):
         with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]), \
@@ -577,7 +580,7 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertIn("no PO-to-order allocation by material number alone", result["excluded_claims"])
 
     def test_readiness_uses_production_order_plant_when_caller_plant_mismatches(self):
-        demand = {"rows": [{"COMP_PART_NO": "MAT-1", "PLANT": "6710"}], "order_no": "1020001",
+        demand = {"rows": [{"MATNR": "MAT-1", "COMP_PART_NO": "MAT-1", "PLANT": "6710"}], "order_no": "1020001",
                   "sap_aufnrs": ["000001020001"], "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR"}
         with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=demand), \
              patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]) as rows, \
@@ -599,9 +602,9 @@ class SapMcpAllowlistTests(unittest.TestCase):
 
     def test_readiness_uses_normalized_keys_and_retains_original_material_code(self):
         demand_rows = [
-            {"COMP_PART_NO": "01825591"},
-            {"COMP_PART_NO": "01847650"},
-            {"COMP_PART_NO": "MAT-1"},
+            {"MATNR": "000000000001825591", "COMP_PART_NO": "01825591"},
+            {"MATNR": "000000000001847650", "COMP_PART_NO": "01847650"},
+            {"MATNR": "MAT-1", "COMP_PART_NO": "MAT-1"},
         ]
         po_row = {"MATERIALNO": "000000000001825591", "PURCHASENO": "4500094400", "ITEM": "00010"}
         with patch("mes_mcp.connectors.sap_oracle.order_component_requirements",
@@ -620,8 +623,74 @@ class SapMcpAllowlistTests(unittest.TestCase):
         self.assertEqual(result["candidate_procurement"]["rows"][0]["component_material_codes_original"], ["01825591"])
         self.assertEqual(result["candidate_procurement"]["rows"][0]["material_key_normalized"], "000000000001825591")
         mapping = result["candidate_procurement"]["material_key_mapping"]
-        self.assertIn({"component_material_code_original": "01825591", "sap_matnr_normalized": "000000000001825591"}, mapping)
+        self.assertTrue(any(
+            item["component_material_code_original"] == "01825591"
+            and item["sap_matnr"] == "000000000001825591"
+            and item["sap_matnr_normalized"] == "000000000001825591"
+            for item in mapping
+        ))
+        self.assertTrue(result["candidate_procurement"]["raw_material_key_complete"])
         self.assertEqual(result["overall_material_readiness"], "UNVERIFIED")
+
+    def test_component_summary_groups_by_raw_matnr_not_display_material(self):
+        resb = [
+            {"AUFNR": "000001027475", "RSNUM": "1", "RSPOS": "10",
+             "MATNR": "RAW-MATNR-A", "COMP_PART_NO": "DISPLAY-X",
+             "PLANT": "6730", "UOM": "ST", "REQUIRED_QTY": 10,
+             "WITHDRAWN_QTY": 0, "OPEN_QTY": 10, "DELETION_FLAG": None},
+            {"AUFNR": "000001027475", "RSNUM": "1", "RSPOS": "20",
+             "MATNR": "RAW-MATNR-B", "COMP_PART_NO": "DISPLAY-X",
+             "PLANT": "6730", "UOM": "ST", "REQUIRED_QTY": 20,
+             "WITHDRAWN_QTY": 0, "OPEN_QTY": 20, "DELETION_FLAG": None},
+        ]
+        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=resb):
+            result = order_component_requirements("1027475")
+
+        summary = result["component_demand_summary"]
+        self.assertEqual(len(summary), 2)
+        self.assertEqual({item["sap_matnr"] for item in summary}, {"RAW-MATNR-A", "RAW-MATNR-B"})
+        self.assertEqual({item["component_material"] for item in summary}, {"DISPLAY-X"})
+        self.assertTrue(all(item["raw_material_key_status"] == "VERIFIED_RAW_KEY" for item in summary))
+
+    def test_component_summary_keeps_missing_raw_key_unverified(self):
+        resb = [{
+            "AUFNR": "000001027475", "RSNUM": "1", "RSPOS": "10",
+            "MATNR": None, "COMP_PART_NO": "01825591", "PLANT": "6730",
+            "UOM": "ST", "REQUIRED_QTY": 10, "WITHDRAWN_QTY": 0,
+            "OPEN_QTY": 10, "DELETION_FLAG": None,
+        }]
+        with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[]), \
+             patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=resb):
+            result = order_component_requirements("1027475")
+
+        summary = result["component_demand_summary"]
+        self.assertEqual(len(summary), 1)
+        self.assertIsNone(summary[0]["sap_matnr"])
+        self.assertEqual(summary[0]["component_material"], "01825591")
+        self.assertEqual(summary[0]["raw_material_key_status"], "UNVERIFIED_MISSING_RAW_KEY")
+        self.assertFalse(result["raw_material_key_complete"])
+        self.assertEqual(result["raw_material_key_missing_rows"], 1)
+
+    def test_missing_raw_matnr_is_not_reconstructed_from_display_code(self):
+        demand = {
+            "rows": [{"AUFNR": "000001029957", "RSNUM": "1", "RSPOS": "10",
+                      "MATNR": None, "COMP_PART_NO": "01825591", "PLANT": "6730"}],
+            "order_no": "1029957",
+            "sap_aufnrs": ["000001029957"],
+            "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",
+        }
+        with patch("mes_mcp.connectors.sap_oracle.order_component_requirements", return_value=demand), \
+             patch("mes_mcp.connectors.sap_oracle._rows") as rows:
+            result = material_readiness_evidence("1029957")
+
+        rows.assert_not_called()
+        procurement = result["candidate_procurement"]
+        self.assertEqual(procurement["normalized_keys_searched"], 0)
+        self.assertFalse(procurement["coverage_complete"])
+        self.assertEqual(procurement["unresolved_material_key_rows"][0]["component_material"], "01825591")
+        self.assertIsNone(result["component_reconciliation"][0]["sap_matnr"])
+        self.assertEqual(result["component_reconciliation"][0]["raw_material_key_status"], "UNVERIFIED_MISSING_RAW_MATNR")
 
     def test_staging_readiness_reads_custom_fulfillment_views_but_stays_unverified(self):
         with patch("mes_mcp.connectors.sap_oracle._rows", return_value=[
@@ -694,7 +763,8 @@ class SapRowsHelperTests(unittest.TestCase):
 
 class MaterialReadinessWorkflowTests(unittest.TestCase):
     def test_all_component_keys_over_100_are_searched_in_bounded_batches(self):
-        demand_rows = [{"COMP_PART_NO": f"MAT-{i:03d}", "REQUIRED_QTY": 1, "PLANT": "6730"} for i in range(101)]
+        demand_rows = [{"MATNR": f"MAT-{i:03d}", "COMP_PART_NO": f"MAT-{i:03d}",
+                        "REQUIRED_QTY": 1, "PLANT": "6730"} for i in range(101)]
         demand = {
             "rows": demand_rows, "evidence_status": "VERIFIED_LIVE_RESB_ROWS",
             "truncated_or_limited": False, "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",

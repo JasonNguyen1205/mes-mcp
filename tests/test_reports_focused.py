@@ -35,6 +35,7 @@ from mes_mcp.reports.contracts import (
     validate_request,
     build_source_policy,
     normalize_filter_name,
+    ReportKind,
 )
 
 # ---------- orchestrator -------------------------------------------------------
@@ -685,3 +686,121 @@ def test_blocked_step_without_rows_is_blocked():
         status=StepStatus.BLOCKED, result={"row_count": 0},
     )
     assert _classify_evidence(step) == EvidenceStatus.BLOCKED
+
+
+# ---------------------------------------------------------------------------
+# P2 additional gates — entity routing, evidence semantics, pagination, MI vs FA
+# ---------------------------------------------------------------------------
+
+# Local imports for the P2 test section
+from mes_mcp.reports.execution import _tool_arguments  # noqa: F401 (used below)
+from mes_mcp.reports.runtime import _envelope  # noqa: F401 (used in truncated test)
+
+
+def test_all_entity_filters_resolve_to_canonical_columns():
+    """Every filter alias in the acceptance matrix resolves to its canonical name."""
+    from mes_mcp.reports.contracts import normalize_filter_name as nf
+    expected = {
+        "order_no": "ORDER_NO", "order": "ORDER_NO", "so": "ORDER_NO", "aufnr": "ORDER_NO",
+        "part_no": "PART_NO", "partno": "PART_NO", "part number": "PART_NO",
+        "material": "MATERIAL", "matnr": "MATERIAL",
+        "customer_barcode": "CUSTOMER_BARCODE", "barcode": "CUSTOMER_BARCODE",
+        "internal_barcode": "INTERNAL_BARCODE", "internal uid": "INTERNAL_BARCODE",
+        "box": "BARCODE_BOX", "barcode_box": "BARCODE_BOX", "box_barcode": "BARCODE_BOX",
+        "pallet": "BARCODE_PALETTE", "barcode_palette": "BARCODE_PALETTE", "pallet_barcode": "BARCODE_PALETTE",
+        "line": "LINE_DESCRIPTION", "line_id": "LINE_ID",
+        "station": "STATION_CODE",
+        "process": "PROCESS_CODE",
+    }
+    for alias, expected_canonical in expected.items():
+        canon, _ = nf(alias)
+        assert canon == expected_canonical, f"alias={alias!r} returned {canon!r} != {expected_canonical!r}"
+
+
+def test_tool_arguments_maps_customer_barcode_to_barcode_key():
+    args = _tool_arguments({"CUSTOMER_BARCODE": "GSID-0001", "limit": 100})
+    assert args["barcode"] == "GSID-0001"
+    assert "customer_barcode" not in args
+
+
+def test_tool_arguments_maps_internal_barcode_to_barcode_key():
+    args = _tool_arguments({"INTERNAL_BARCODE": "UID-0001", "limit": 100})
+    assert args["barcode"] == "UID-0001"
+    assert "internal_barcode" not in args
+
+
+def test_tool_arguments_maps_box_to_box_barcode_key():
+    args = _tool_arguments({"BARCODE_BOX": "BOX-001", "limit": 250})
+    assert args["box_barcode"] == "BOX-001"
+
+
+def test_tool_arguments_maps_pallet_to_pallet_barcode_key():
+    args = _tool_arguments({"BARCODE_PALETTE": "PAL-001", "limit": 250})
+    assert args["pallet_barcode"] == "PAL-001"
+
+
+def test_so_order_chain_preserves_routing_and_production_evidence_as_separate_steps():
+    req = build_report_request(
+        objective="SO status", entity_type=ReportEntityType.SO_ORDER,
+        filters=[("order_no", "1030247"), ("part_no", "20003377")],
+    )
+    plan = plan_report_chain(req)
+    tool_refs = {s.tool_reference for s in plan.steps}
+    assert "oracle_mes_resolve_so_routing" in tool_refs
+    assert "oracle_mes_so_production_evidence" in tool_refs
+
+
+def test_traceability_plan_has_genealogy_and_timeline_steps():
+    req = build_report_request(
+        objective="Trace SO", entity_type=ReportEntityType.SO_ORDER,
+        filters=[("order_no", "1030247"), ("part_no", "20003377")],
+        report_kind=ReportKind.TRACEABILITY,
+    )
+    plan = plan_report_chain(req)
+    step_ids = {s.step_id for s in plan.steps}
+    # Traceability with a report_kind uses semantic_order_report + build_timeline
+    assert "semantic_order_report" in step_ids
+    assert "build_timeline" in step_ids
+
+
+def test_continuous_improvement_uses_fpy_trend_tool():
+    req = build_report_request(
+        objective="CI trend", entity_type=ReportEntityType.PART_MATERIAL,
+        filters=[("part_no", "20003377"), ("station", "TEST-1")],
+        report_kind=ReportKind.CONTINUOUS_IMPROVEMENT,
+    )
+    plan = plan_report_chain(req)
+    tool_refs = {s.tool_reference for s in plan.steps}
+    assert "oracle_mes_part_station_fpy_trend" in tool_refs
+
+
+def test_no_sources_remains_unverified():
+    req = build_report_request(
+        objective="No sources", entity_type=ReportEntityType.SO_ORDER,
+        filters=[("order_no", "SO-EMPTY")],
+    )
+    plan = ChainPlan(chain_id="empty-chain", objective=req.objective, steps=tuple())
+    result = assemble_report_result(req, plan)
+    assert result.status.value == "unverified"
+
+
+def test_error_without_rows_classified_as_error_not_gap():
+    step = ChainStep(step_id="fail", title="Fail", tool_reference="oracle_mes_test",
+                     status=StepStatus.FAILED, result={"row_count": 0}, error="TIMEOUT")
+    ev = _classify_evidence(step)
+    assert ev.value == "error"
+
+
+def test_partial_source_with_rows_remains_partial():
+    step = ChainStep(step_id="partial", title="Partial", tool_reference="oracle_mes_test",
+                     status=StepStatus.COMPLETED, result={"row_count": 5, "page_exhausted": False})
+    ev = _classify_evidence(step)
+    assert ev.value == "partial"
+
+
+def test_truncated_flag_forces_page_exhausted_false_in_envelope():
+    """_envelope must force page_exhausted=False when the source sets truncated=True."""
+    result = {"rows": [{"id": 1}, {"id": 2}], "row_count": 2,
+              "page_exhausted": True, "truncated": True}
+    env = _envelope("oracle_mes_test", result)
+    assert env["page_exhausted"] is False
