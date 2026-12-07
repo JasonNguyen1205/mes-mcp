@@ -43,27 +43,73 @@ def _iter_rag_documents(rag_root: Path) -> list[tuple[str, Path]]:
     ]
 
 
+_RAG_STATUS_MARKER = re.compile(r"<!--\s*rag-status:\s*(current|historical)\s*-->", re.IGNORECASE)
+_RAG_DATE = re.compile(r"\b(20\d{2}-\d{2}-\d{2})\b")
+
+
+def _rag_query_intent(query: str) -> str:
+    terms = {term.lower() for term in re.findall(r"[A-Za-z0-9_]+", query)}
+    if terms & {"historical", "history", "snapshot", "previous", "prior", "archived", "dated"}:
+        return "historical"
+    if terms & {"current", "currently", "latest", "live", "active", "today"}:
+        return "current"
+    return "current_or_unspecified"
+
+
+def _rag_document_metadata(path: Path, text: str) -> tuple[str, str | None]:
+    # Read explicit YAML-frontmatter freshness metadata without guessing from file age.
+    frontmatter = ""
+    if text.startswith("---"):
+        parts = text.split("---", 2)
+        if len(parts) == 3:
+            frontmatter = parts[1]
+    current_match = re.search(r"(?im)^is_current:\s*(true|false)\s*$", frontmatter)
+    category_match = re.search(r"(?im)^category:\s*[\"']?([^\r\n\"']+)", frontmatter)
+    date_match = re.search(r"(?im)^event_date:\s*[\"']?(20\d{2}-\d{2}-\d{2})", frontmatter)
+    if current_match:
+        status = "CURRENT" if current_match.group(1).lower() == "true" else "HISTORICAL"
+    elif category_match and "historical" in category_match.group(1).lower():
+        status = "HISTORICAL"
+    else:
+        status = "UNCLASSIFIED"
+    event_date = date_match.group(1) if date_match else None
+    if event_date is None:
+        filename_date = _RAG_DATE.search(path.name)
+        event_date = filename_date.group(1) if filename_date else None
+    return status, event_date
+
+
 def _mes_rag_search(query: str, limit: int = 8) -> dict:
-    """Lexically retrieve bounded MES and approved cross-domain SAP knowledge passages."""
+    # Retrieve bounded curated passages with explicit freshness classification.
     if not query.strip():
         raise ValueError("query is required")
     if not 1 <= limit <= 20:
         raise ValueError("limit must be between 1 and 20")
     rag_root = Path(__file__).resolve().parents[3] / "rag"
-    # Discover all curated Markdown knowledge dynamically; new approved documents become searchable without code edits.
-    # Runtime outputs, raw JSON/SQL probes and non-curated folders are intentionally excluded.
+    # Discover curated Markdown dynamically; never infer freshness from file modification time.
     documents = _iter_rag_documents(rag_root)
     terms = {term.lower() for term in re.findall(r"[A-Za-z0-9_]+", query) if len(term) > 1}
+    query_intent = _rag_query_intent(query)
     hits = []
     for domain, path in documents:
-        text = path.read_text(encoding="utf-8")
+        document_text = path.read_text(encoding="utf-8")
+        document_status, document_date = _rag_document_metadata(path, document_text)
+        passage_status = document_status
         section = "Document introduction"
-        for paragraph in re.split(r"\n\s*\n", text):
-            headings = re.findall(r"(?m)^#{1,6}\s+(.+)$", paragraph)
+        for paragraph in re.split(r"\n\s*\n", document_text):
+            markers = _RAG_STATUS_MARKER.findall(paragraph)
+            if markers:
+                passage_status = markers[-1].upper()
+            clean_paragraph = _RAG_STATUS_MARKER.sub("", paragraph)
+            headings = re.findall(r"(?m)^#{1,6}\s+(.+)$", clean_paragraph)
             if headings:
                 section = headings[0].strip()
-            normalized = " ".join(paragraph.split())
+            normalized = " ".join(clean_paragraph.split())
             if not normalized:
+                continue
+            if query_intent != "historical" and passage_status == "HISTORICAL":
+                continue
+            if query_intent == "historical" and passage_status == "CURRENT":
                 continue
             safe_text = _sanitize_public_knowledge(normalized)
             safe_section = _sanitize_public_knowledge(section)
@@ -75,25 +121,30 @@ def _mes_rag_search(query: str, limit: int = 8) -> dict:
                 identity_paragraph = "AUFNR" in safe_text.upper() and bool(identity_terms)
                 date_paragraph = "MV_PP_ORDER" in safe_text.upper() and bool(date_terms)
                 if identity_paragraph or date_paragraph:
-                    score += 12  # current Admin Rule outranks conflicting historical notes
+                    score += 12
             if score:
                 relative = path.relative_to(rag_root / domain).as_posix()
                 source = relative if domain == "mes" else f"sap/{relative}"
+                event_date_match = _RAG_DATE.search(section) or _RAG_DATE.search(normalized)
+                event_date = event_date_match.group(1) if event_date_match else document_date
                 hits.append({
                     "source": source,
                     "section": safe_section,
                     "score": score,
                     "text": safe_text[:1800],
+                    "freshness_status": passage_status,
+                    "is_current": True if passage_status == "CURRENT" else False if passage_status == "HISTORICAL" else None,
+                    "event_date": event_date,
                 })
     hits.sort(key=lambda item: (-item["score"], item["source"]))
     return {
         "query": query,
+        "query_intent": query_intent,
         "count": min(limit, len(hits)),
         "results": hits[:limit],
-        "retrieval": "lexical_keyword",
+        "retrieval": "lexical_keyword_with_freshness_classification",
         "note": "RAG context is guidance/evidence; re-query live MES for current production status.",
     }
-
 
 
 def _validate_mes_report_evidence(

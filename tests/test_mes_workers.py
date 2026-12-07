@@ -971,3 +971,222 @@ def test_kanban_evidence_collector_keeps_incomplete_resb_scope_unverified():
     )
     assert result["status"] == "unverified"
     assert result["worker_input"]["source_evidence"]["component_demand"]["scope_complete"] is False
+
+def test_worker_run_store_lists_stale_runs_without_mutating_them(tmp_path):
+    from mes_mcp.workers.store import WorkerRunStore
+
+    store = WorkerRunStore(tmp_path / "worker-runs.sqlite3")
+    claim = store.begin("material_readiness", None, {"order_no": "TEST-1"})
+    store.checkpoint(claim["run_id"], 0, "stage_started", {"stage": "collect"})
+    now = 10_000.0
+    with store._connect() as db:
+        db.execute(
+            "UPDATE worker_runs SET updated_at=? WHERE run_id=?",
+            (now - 900, claim["run_id"]),
+        )
+
+    stale = store.stale_runs(300, now=now)
+    assert len(stale) == 1
+    assert stale[0]["run_id"] == claim["run_id"]
+    assert stale[0]["checkpoint_count"] == 1
+    assert stale[0]["age_seconds"] == 900
+    assert stale[0]["recovery_action"] == "OPERATOR_REVIEW_REQUIRED"
+    with store._connect() as db:
+        row = db.execute(
+            "SELECT status FROM worker_runs WHERE run_id=?", (claim["run_id"],)
+        ).fetchone()
+    assert row["status"] == "RUNNING"
+
+
+def test_worker_run_store_requires_operator_confirmation_to_abandon_stale_run(tmp_path):
+    import pytest
+
+    from mes_mcp.workers.store import WorkerRunStore
+
+    store = WorkerRunStore(tmp_path / "worker-runs.sqlite3")
+    claim = store.begin("material_readiness", "stale-1", {"order_no": "TEST-1"})
+    now = 20_000.0
+    with store._connect() as db:
+        db.execute(
+            "UPDATE worker_runs SET updated_at=? WHERE run_id=?",
+            (now - 900, claim["run_id"]),
+        )
+
+    with pytest.raises(ValueError, match="operator confirmation"):
+        store.reconcile_orphaned_run(
+            claim["run_id"], confirmed_orphaned=False, reason="service restarted",
+            stale_after_seconds=300, now=now,
+        )
+    with pytest.raises(ValueError, match="stale threshold"):
+        store.reconcile_orphaned_run(
+            claim["run_id"], confirmed_orphaned=True, reason="service restarted",
+            stale_after_seconds=1200, now=now,
+        )
+
+    result = store.reconcile_orphaned_run(
+        claim["run_id"], confirmed_orphaned=True, reason="verified prior service process exited",
+        stale_after_seconds=300, now=now,
+    )
+    assert result["previous_status"] == "RUNNING"
+    assert result["status"] == "ABANDONED"
+    with store._connect() as db:
+        row = db.execute(
+            "SELECT status, error FROM worker_runs WHERE run_id=?", (claim["run_id"],)
+        ).fetchone()
+    assert row["status"] == "ABANDONED"
+    assert "verified prior service process exited" in row["error"]
+
+def test_worker_run_store_resumes_keyset_pages_without_gaps_or_duplicates(tmp_path):
+    import time
+    import pytest
+
+    from mes_mcp.pagination import KeysetCheckpoint, run_keyset_research
+    from mes_mcp.workers.store import WorkerRunStore
+
+    store = WorkerRunStore(tmp_path / "worker-runs.sqlite3")
+    claim = store.begin("test_collector", "page-resume-1", {"scope": "scope-A"})
+    run_id = claim["run_id"]
+    source = "SYNTHETIC_FIXED_SCOPE"
+    scope_id = "order=TEST-1|plant=6730"
+    cursor_before = None
+
+    def commit_page(rows, state):
+        nonlocal cursor_before
+        store.checkpoint_page(
+            run_id,
+            source=source,
+            scope_id=scope_id,
+            page_number=state.pages_completed,
+            cursor_before=cursor_before,
+            cursor_after=state.after_values,
+            rows=[dict(row) for row in rows],
+            scope_complete=state.scope_complete,
+        )
+        cursor_before = state.after_values
+
+    calls = 0
+
+    def interrupted_fetch(cursor, page_size):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return {
+                "rows": [{"ID": 1}, {"ID": 2}],
+                "count": 2,
+                "page_may_be_incomplete": True,
+                "page_exhausted": False,
+            }
+        raise RuntimeError("simulated interruption after first committed page")
+
+    with pytest.raises(RuntimeError, match="simulated interruption"):
+        run_keyset_research(
+            interrupted_fetch,
+            scope_id=scope_id,
+            cursor_columns=("ID",),
+            page_size=2,
+            commit_page=commit_page,
+        )
+
+    now = time.time() + 1000
+    with store._connect() as db:
+        db.execute(
+            "UPDATE worker_runs SET updated_at=? WHERE run_id=?",
+            (now - 900, run_id),
+        )
+    resume_claim = store.claim_resume(
+        run_id,
+        confirmed_orphaned=True,
+        stale_after_seconds=300,
+        now=now,
+    )
+    assert resume_claim["status"] == "RESUMING"
+
+    saved = store.resume_pages(run_id, source=source, scope_id=scope_id)
+    assert saved["pages_completed"] == 1
+    assert saved["rows"] == [{"ID": 1}, {"ID": 2}]
+    checkpoint = KeysetCheckpoint(
+        cursor_columns=("ID",),
+        scope_id=scope_id,
+        cursor_directions=("ASC",),
+        after_values=tuple(saved["after_values"]),
+        pages_completed=saved["pages_completed"],
+        rows_seen=saved["rows_seen"],
+        scope_complete=saved["scope_complete"],
+    )
+    cursor_before = checkpoint.after_values
+
+    def resumed_fetch(cursor, page_size):
+        if cursor == (2,):
+            return {
+                "rows": [{"ID": 3}, {"ID": 4}],
+                "count": 2,
+                "page_may_be_incomplete": True,
+                "page_exhausted": False,
+            }
+        if cursor == (4,):
+            return {
+                "rows": [{"ID": 5}],
+                "count": 1,
+                "page_may_be_incomplete": False,
+                "page_exhausted": True,
+            }
+        raise AssertionError(f"unexpected resume cursor: {cursor!r}")
+
+    result = run_keyset_research(
+        resumed_fetch,
+        scope_id=scope_id,
+        cursor_columns=("ID",),
+        page_size=2,
+        cursor_directions=("ASC",),
+        checkpoint=checkpoint,
+        commit_page=commit_page,
+    )
+    saved_after = store.resume_pages(run_id, source=source, scope_id=scope_id)
+    assert result.scope_complete is True
+    assert saved_after["pages_completed"] == 3
+    assert saved_after["rows_seen"] == 5
+    assert [row["ID"] for row in saved_after["rows"]] == [1, 2, 3, 4, 5]
+    store.complete(run_id, {"scope_complete": True, "rows_seen": 5})
+
+
+def test_worker_run_store_page_checkpoints_reject_cursor_gaps_and_incomplete_pages(tmp_path):
+    import pytest
+
+    from mes_mcp.workers.store import WorkerRunStore
+
+    store = WorkerRunStore(tmp_path / "worker-runs.sqlite3")
+    claim = store.begin("test_collector", None, {"scope": "scope-A"})
+    run_id = claim["run_id"]
+    store.checkpoint_page(
+        run_id,
+        source="SYNTHETIC",
+        scope_id="scope-A",
+        page_number=1,
+        cursor_before=None,
+        cursor_after=[2],
+        rows=[{"ID": 1}, {"ID": 2}],
+        scope_complete=False,
+    )
+    with pytest.raises(ValueError, match="cursor does not continue"):
+        store.checkpoint_page(
+            run_id,
+            source="SYNTHETIC",
+            scope_id="scope-A",
+            page_number=2,
+            cursor_before=[1],
+            cursor_after=[3],
+            rows=[{"ID": 3}],
+            scope_complete=True,
+        )
+    with pytest.raises(ValueError, match="advance its cursor"):
+        store.checkpoint_page(
+            run_id,
+            source="SYNTHETIC",
+            scope_id="scope-A",
+            page_number=2,
+            cursor_before=[2],
+            cursor_after=[2],
+            rows=[{"ID": 3}],
+            scope_complete=False,
+        )
+

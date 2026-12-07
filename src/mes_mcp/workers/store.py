@@ -106,7 +106,7 @@ class WorkerRunStore:
                 if row is not None:
                     if row["request_hash"] != request_hash:
                         raise WorkerRunConflict("request_id was already used with a different worker payload")
-                    state = {"COMPLETED": "REPLAY", "RUNNING": "IN_PROGRESS"}.get(row["status"], "BLOCKED")
+                    state = {"COMPLETED": "REPLAY", "RUNNING": "IN_PROGRESS", "RESUMING": "IN_PROGRESS"}.get(row["status"], "BLOCKED")
                     db.commit()
                     return {
                         "state": state,
@@ -139,8 +139,8 @@ class WorkerRunStore:
         try:
             db.execute("BEGIN IMMEDIATE")
             run = db.execute("SELECT status FROM worker_runs WHERE run_id=?", (run_id,)).fetchone()
-            if run is None or run["status"] != "RUNNING":
-                raise ValueError("checkpoint requires an existing RUNNING worker execution")
+            if run is None or run["status"] not in {"RUNNING", "RESUMING"}:
+                raise ValueError("checkpoint requires an active RUNNING or RESUMING execution")
             existing = db.execute(
                 "SELECT checkpoint_key,payload_hash FROM worker_checkpoints WHERE run_id=? AND ordinal=?",
                 (run_id, ordinal),
@@ -156,10 +156,15 @@ class WorkerRunStore:
             ).fetchone()["last_ordinal"]
             if ordinal != last + 1:
                 raise ValueError("checkpoint ordinals must be committed contiguously")
+            committed_at = time.time()
             db.execute(
                 "INSERT INTO worker_checkpoints(run_id,ordinal,checkpoint_key,payload_json,payload_hash,committed_at) "
                 "VALUES(?,?,?,?,?,?)",
-                (run_id, ordinal, checkpoint_key, payload_json, payload_hash, time.time()),
+                (run_id, ordinal, checkpoint_key, payload_json, payload_hash, committed_at),
+            )
+            db.execute(
+                "UPDATE worker_runs SET updated_at=? WHERE run_id=? AND status='RUNNING'",
+                (committed_at, run_id),
             )
             db.commit()
         except BaseException:
@@ -180,12 +185,243 @@ class WorkerRunStore:
             for row in rows
         ]
 
+    def stale_runs(self, stale_after_seconds: float, *, now: float | None = None) -> list[dict[str, Any]]:
+        """List stale RUNNING candidates without changing their durable state."""
+        if isinstance(stale_after_seconds, bool) or stale_after_seconds <= 0:
+            raise ValueError("stale_after_seconds must be positive")
+        observed_at = time.time() if now is None else now
+        cutoff = observed_at - stale_after_seconds
+        with closing(self._connect()) as db:
+            rows = db.execute(
+                """
+                SELECT r.run_id, r.worker, r.request_id, r.status, r.created_at, r.updated_at,
+                       COUNT(c.ordinal) AS checkpoint_count, MAX(c.committed_at) AS last_checkpoint_at
+                FROM worker_runs AS r
+                LEFT JOIN worker_checkpoints AS c ON c.run_id = r.run_id
+                WHERE r.status IN ('RUNNING', 'RESUMING') AND r.updated_at <= ?
+                GROUP BY r.run_id
+                ORDER BY r.created_at
+                """,
+                (cutoff,),
+            ).fetchall()
+        return [
+            {
+                "run_id": row["run_id"],
+                "worker": row["worker"],
+                "request_id": row["request_id"],
+                "status": row["status"],
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+                "age_seconds": max(0.0, observed_at - row["updated_at"]),
+                "checkpoint_count": row["checkpoint_count"],
+                "last_checkpoint_at": row["last_checkpoint_at"],
+                "recovery_action": "OPERATOR_REVIEW_REQUIRED",
+            }
+            for row in rows
+        ]
+
+    def reconcile_orphaned_run(
+        self,
+        run_id: str,
+        *,
+        confirmed_orphaned: bool,
+        reason: str,
+        stale_after_seconds: float,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """Mark a verified orphan as ABANDONED; never auto-retry or auto-reconcile."""
+        if confirmed_orphaned is not True:
+            raise ValueError("explicit operator confirmation is required")
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("a non-empty reconciliation reason is required")
+        if isinstance(stale_after_seconds, bool) or stale_after_seconds <= 0:
+            raise ValueError("stale_after_seconds must be positive")
+        observed_at = time.time() if now is None else now
+        cutoff = observed_at - stale_after_seconds
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT run_id, worker, status, updated_at FROM worker_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("worker execution does not exist")
+            if row["status"] not in {"RUNNING", "RESUMING"}:
+                raise ValueError("only active or resuming executions can be reconciled")
+            if row["updated_at"] > cutoff:
+                raise ValueError("worker execution has not exceeded the stale threshold")
+            error = f"ABANDONED after operator review: {reason.strip()}"[:2000]
+            cursor = db.execute(
+                "UPDATE worker_runs SET status='ABANDONED', updated_at=?, error=? "
+                "WHERE run_id=? AND status IN ('RUNNING', 'RESUMING') AND updated_at=?",
+                (observed_at, error, run_id, row["updated_at"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("worker execution changed during reconciliation")
+            db.commit()
+            return {
+                "run_id": row["run_id"],
+                "worker": row["worker"],
+                "previous_status": "RUNNING",
+                "status": "ABANDONED",
+                "reason": reason.strip(),
+            }
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
+    def checkpoint_page(
+        self,
+        run_id: str,
+        *,
+        source: str,
+        scope_id: str,
+        page_number: int,
+        cursor_before: list[Any] | tuple[Any, ...] | None,
+        cursor_after: list[Any] | tuple[Any, ...] | None,
+        rows: list[dict[str, Any]],
+        scope_complete: bool,
+    ) -> None:
+        """Persist one validated, complete page and its continuation state."""
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("page source must be a non-empty string")
+        if not isinstance(scope_id, str) or not scope_id.strip():
+            raise ValueError("page scope_id must be a non-empty string")
+        if isinstance(page_number, bool) or not isinstance(page_number, int) or page_number < 1:
+            raise ValueError("page_number must be a positive integer")
+        if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
+            raise ValueError("page rows must be a list of mappings")
+        if not isinstance(scope_complete, bool):
+            raise ValueError("scope_complete must be boolean")
+        before = list(cursor_before) if cursor_before is not None else None
+        after = list(cursor_after) if cursor_after is not None else None
+        if not scope_complete and rows and after == before:
+            raise ValueError("non-terminal page must advance its cursor")
+        existing_pages = [
+            item for item in self.checkpoints(run_id)
+            if item["payload"].get("event") == "page_committed"
+            and item["payload"].get("source") == source
+            and item["payload"].get("scope_id") == scope_id
+        ]
+        expected_page = len(existing_pages) + 1
+        if page_number != expected_page:
+            raise ValueError("page numbers must be committed contiguously")
+        if existing_pages:
+            previous = existing_pages[-1]["payload"]
+            if previous.get("scope_complete") is True:
+                raise ValueError("cannot append a page after scope completion")
+            if before != previous.get("cursor_after"):
+                raise ValueError("page cursor does not continue from the previous committed page")
+        elif before is not None:
+            raise ValueError("first page must start without a cursor")
+        payload = {
+            "event": "page_committed",
+            "source": source,
+            "scope_id": scope_id,
+            "page_number": page_number,
+            "cursor_before": before,
+            "cursor_after": after,
+            "row_count": len(rows),
+            "rows": rows,
+            "scope_complete": scope_complete,
+        }
+        self.checkpoint(
+            run_id,
+            len(self.checkpoints(run_id)),
+            f"page:{source}:{scope_id}:{page_number}",
+            payload,
+        )
+
+    def resume_pages(self, run_id: str, *, source: str, scope_id: str) -> dict[str, Any]:
+        """Rehydrate only committed pages for an exact source and scope."""
+        pages = [
+            item["payload"] for item in self.checkpoints(run_id)
+            if item["payload"].get("event") == "page_committed"
+            and item["payload"].get("source") == source
+            and item["payload"].get("scope_id") == scope_id
+        ]
+        pages.sort(key=lambda item: item["page_number"])
+        rows: list[dict[str, Any]] = []
+        previous_cursor = None
+        for expected, page in enumerate(pages, start=1):
+            if page.get("page_number") != expected:
+                raise WorkerRunConflict("persisted page sequence is not contiguous")
+            if page.get("cursor_before") != previous_cursor:
+                raise WorkerRunConflict("persisted page cursor chain is inconsistent")
+            page_rows = page.get("rows")
+            if not isinstance(page_rows, list) or len(page_rows) != page.get("row_count"):
+                raise WorkerRunConflict("persisted page row payload is incomplete")
+            rows.extend(page_rows)
+            previous_cursor = page.get("cursor_after")
+        complete = bool(pages and pages[-1].get("scope_complete") is True)
+        return {
+            "source": source,
+            "scope_id": scope_id,
+            "pages_completed": len(pages),
+            "rows_seen": len(rows),
+            "rows": rows,
+            "after_values": previous_cursor,
+            "scope_complete": complete,
+        }
+
+    def claim_resume(
+        self,
+        run_id: str,
+        *,
+        confirmed_orphaned: bool,
+        stale_after_seconds: float,
+        now: float | None = None,
+    ) -> dict[str, Any]:
+        """Acquire an explicit operator-approved resume claim for an orphaned run."""
+        if confirmed_orphaned is not True:
+            raise ValueError("explicit operator confirmation is required before resume")
+        if isinstance(stale_after_seconds, bool) or stale_after_seconds <= 0:
+            raise ValueError("stale_after_seconds must be positive")
+        observed_at = time.time() if now is None else now
+        cutoff = observed_at - stale_after_seconds
+        db = self._connect()
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute(
+                "SELECT run_id, worker, status, updated_at FROM worker_runs WHERE run_id=?",
+                (run_id,),
+            ).fetchone()
+            if row is None:
+                raise ValueError("worker execution does not exist")
+            if row["status"] not in {"RUNNING", "RESUMING"}:
+                raise ValueError("only active orphaned executions can be resumed")
+            if row["updated_at"] > cutoff:
+                raise ValueError("worker execution has not exceeded the stale threshold")
+            cursor = db.execute(
+                "UPDATE worker_runs SET status='RESUMING', updated_at=? "
+                "WHERE run_id=? AND status IN ('RUNNING', 'RESUMING') AND updated_at=?",
+                (observed_at, run_id, row["updated_at"]),
+            )
+            if cursor.rowcount != 1:
+                raise ValueError("worker execution changed during resume claim")
+            db.commit()
+            return {
+                "run_id": row["run_id"],
+                "worker": row["worker"],
+                "previous_status": row["status"],
+                "status": "RESUMING",
+                "resume_confirmed": True,
+            }
+        except BaseException:
+            db.rollback()
+            raise
+        finally:
+            db.close()
+
     def complete(self, run_id: str, result: dict[str, Any]) -> None:
         encoded = self._encode(result)
         with closing(self._connect()) as db:
             cursor = db.execute(
                 "UPDATE worker_runs SET status='COMPLETED',updated_at=?,result_json=?,error=NULL "
-                "WHERE run_id=? AND status='RUNNING'",
+                "WHERE run_id=? AND status IN ('RUNNING', 'RESUMING')",
                 (time.time(), encoded, run_id),
             )
             if cursor.rowcount != 1:
@@ -195,7 +431,7 @@ class WorkerRunStore:
         with closing(self._connect()) as db:
             db.execute(
                 "UPDATE worker_runs SET status='FAILED',updated_at=?,error=? "
-                "WHERE run_id=? AND status='RUNNING'",
+                "WHERE run_id=? AND status IN ('RUNNING', 'RESUMING')",
                 (time.time(), str(error)[:2000], run_id),
             )
 

@@ -70,3 +70,8 @@ Keep candidate, evidence-validated, approved and promoted knowledge separate. Ca
 ## 8. Required closeout
 
 Report exact files/policies/skills read, tools used, requested scope, files changed, tests and evidence, diff/worktree review, limitations and blockers. Distinguish queued/running/completed/failed, source verification, runtime activation, deployment and consumer sync states. Never infer completion from a successful process exit alone.
+
+
+## Mandatory English-only project authoring
+
+Follow `PROJECT_LANGUAGE_STANDARD.md`: English is the only authoring language for project instructions, prompts, comments, reports, logs, tests and reusable knowledge. Preserve non-English source evidence only when exact fidelity is required, with an English explanation.
