@@ -443,6 +443,7 @@ def execute_persisted(
     request_id: str | None,
     request: dict[str, Any],
     execute: Callable[[], dict[str, Any]],
+    execute_checkpointed: Callable[[Callable[[str, dict[str, Any]], None]], dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Run once per request id; replay terminal results and reject in-flight retries."""
     claim = store.begin(worker, request_id, request)
@@ -477,7 +478,23 @@ def execute_persisted(
             run_id, 0, "execution_started",
             {"event": "execution_started", "worker": worker},
         )
-        result = dict(execute())
+        def record_stage(checkpoint_key: str, payload: dict[str, Any]) -> None:
+            if not isinstance(checkpoint_key, str) or not checkpoint_key.startswith("stage:"):
+                raise ValueError("collector checkpoints must use a stage: key")
+            if not isinstance(payload, dict):
+                raise ValueError("stage checkpoint payload must be a mapping")
+            store.checkpoint(
+                run_id,
+                len(store.checkpoints(run_id)),
+                checkpoint_key,
+                payload,
+            )
+
+        result = dict(
+            execute_checkpointed(record_stage)
+            if execute_checkpointed is not None
+            else execute()
+        )
         result["execution_id"] = run_id
         result["durable_run_id"] = run_id
         result["durable_run_status"] = "COMPLETED"

@@ -250,6 +250,9 @@ def build_workers_bundle() -> ToolBundle:
                 request_id=request_id,
                 request=request,
                 execute=lambda: kanban_collector.collect(**request),
+                execute_checkpointed=lambda record: kanban_collector.collect(
+                    **request, checkpoint=record
+                ),
             )
 
         @server.tool(
@@ -269,6 +272,9 @@ def build_workers_bundle() -> ToolBundle:
                 request_id=request_id,
                 request=request,
                 execute=lambda: kanban_layout_collector.collect(**request),
+                execute_checkpointed=lambda record: kanban_layout_collector.collect(
+                    **request, checkpoint=record
+                ),
             )
 
         @server.tool(
@@ -288,6 +294,9 @@ def build_workers_bundle() -> ToolBundle:
                 request_id=request_id,
                 request=request,
                 execute=lambda: readiness_collector.collect(**request),
+                execute_checkpointed=lambda record: readiness_collector.collect(
+                    **request, checkpoint=record
+                ),
             )
 
     return ToolBundle(

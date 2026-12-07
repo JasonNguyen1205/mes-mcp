@@ -9,6 +9,13 @@ from ..mining.local_cline_dispatch import AuthenticatedLocalClineFixedPurposeCal
 from .material_readiness import REQUIRED_GATES
 
 
+def _normalized_order_identifier(value: Any) -> str | None:
+    text = str(value or "").strip()
+    if not re.fullmatch(r"\d{1,12}", text):
+        return None
+    return text.lstrip("0") or "0"
+
+
 class MaterialReadinessEvidenceCollector:
     """Collect bounded exact-order SAP evidence through approved Local Cline bridges."""
 
@@ -24,6 +31,7 @@ class MaterialReadinessEvidenceCollector:
         order_no: str,
         plant: str | None = None,
         limit: int = 200,
+        checkpoint: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         exact_order = str(order_no or "").strip()
         if not re.fullmatch(r"\d{7,12}", exact_order):
@@ -60,6 +68,14 @@ class MaterialReadinessEvidenceCollector:
         procurement = procurement if isinstance(procurement, Mapping) else {}
 
         demand_source = str(demand.get("source") or "")
+        requested_order_identity = _normalized_order_identifier(exact_order)
+        identity_mismatch_count = sum(
+            1
+            for row in demand_rows
+            if not isinstance(row, Mapping)
+            or _normalized_order_identifier(row.get("AUFNR")) != requested_order_identity
+        )
+        demand_identity_matches = identity_mismatch_count == 0
         collected_at = datetime.now(UTC).isoformat()
         resolved_plant = str(procurement.get("plant") or "").strip()
         requested_plant = str(plant or "").strip()
@@ -74,7 +90,24 @@ class MaterialReadinessEvidenceCollector:
             and demand.get("pagination_complete") is True
             and demand.get("truncated_or_limited") is False
             and demand.get("identifier_resolution") == "VERIFIED_NORMALIZED_AUFNR"
+            and demand_identity_matches
         )
+
+        if checkpoint is not None:
+            checkpoint(
+                "stage:material_readiness_source_complete",
+                {
+                    "stage": "material_readiness_source_complete",
+                    "source": demand_source,
+                    "scope_id": demand_scope_id,
+                    "observed_at": collected_at,
+                    "row_count": len(demand_rows),
+                    "pagination_pages": demand.get("pagination_pages"),
+                    "pagination_page_size": demand.get("pagination_page_size"),
+                    "scope_complete": demand_complete,
+                    "pagination_mode": "fixed_purpose_bridge_internal_keyset",
+                },
+            )
 
         gates = {
             gate: {
@@ -91,6 +124,8 @@ class MaterialReadinessEvidenceCollector:
             for gate in REQUIRED_GATES
         ]
         blockers.append("fixed_purpose_sap_source_does_not_prove_all_readiness_gates")
+        if not demand_identity_matches:
+            blockers.append("component_demand_order_identity_mismatch")
 
         return {
             "collector": "material_readiness_evidence",
@@ -125,6 +160,8 @@ class MaterialReadinessEvidenceCollector:
                     "error": None,
                     "source_coverage_status": demand_coverage,
                     "source_complete": so_calculation.get("complete") is True,
+                    "order_identity_matches": demand_identity_matches,
+                    "identity_mismatch_count": identity_mismatch_count,
                     "rows_returned": len(demand_rows),
                     "evidence": dict(demand),
                 },
@@ -212,6 +249,7 @@ class KanbanLayoutEvidenceCollector:
         order_no: str,
         part_no: str,
         limit: int = 500,
+        checkpoint: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         exact_order = str(order_no or "").strip()
         exact_part = str(part_no or "").strip()
@@ -267,6 +305,23 @@ class KanbanLayoutEvidenceCollector:
             f"TRACE.SI_EQUIPMENT_PLAN|{scope_context}",
             collected_at,
         )
+        if checkpoint is not None:
+            for stage_name, evidence in (
+                ("line_layout_source_complete", line_layout),
+                ("equipment_plan_source_complete", equipment_plan),
+            ):
+                checkpoint(
+                    f"stage:{stage_name}",
+                    {
+                        "stage": stage_name,
+                        "source": evidence["source"],
+                        "scope_id": evidence["scope_id"],
+                        "observed_at": evidence["observed_at"],
+                        "row_count": evidence["row_count"],
+                        "scope_complete": evidence["scope_complete"],
+                        "pagination_mode": "bounded_single_page_without_cursor",
+                    },
+                )
         complete = line_layout["scope_complete"] and equipment_plan["scope_complete"]
         return {
             "collector": "kanban_layout_evidence",
@@ -334,6 +389,7 @@ class KanbanEvidenceCollector:
         sequence_no: str | None = None,
         demand_limit: int = 200,
         layout_limit: int = 500,
+        checkpoint: Callable[[str, dict[str, Any]], None] | None = None,
     ) -> dict[str, Any]:
         exact_contract = str(contract or "").strip()
         exact_order = str(order_no or "").strip()
@@ -345,11 +401,13 @@ class KanbanEvidenceCollector:
             order_no=exact_order,
             plant=plant,
             limit=demand_limit,
+            checkpoint=checkpoint,
         )
         layout = KanbanLayoutEvidenceCollector(self._caller).collect(
             order_no=exact_order,
             part_no=exact_part,
             limit=layout_limit,
+            checkpoint=checkpoint,
         )
 
         demand_evidence = demand["source_evidence"]["component_demand"]
@@ -423,6 +481,19 @@ class KanbanEvidenceCollector:
             demand_evidence.get("scope_complete") is True
             and layout_evidence.get("scope_complete") is True
         )
+        if checkpoint is not None:
+            checkpoint(
+                "stage:kanban_worker_input_assembled",
+                {
+                    "stage": "kanban_worker_input_assembled",
+                    "scope_id": f"CONTRACT={exact_contract}|ORDER_NO={exact_order}|PART_NO={exact_part}",
+                    "observed_at": datetime.now(UTC).isoformat(),
+                    "demand_row_count": len(demand_rows),
+                    "layout_row_count": len(layout_rows),
+                    "material_requirement_count": len(requirements),
+                    "scope_complete": source_complete,
+                },
+            )
         return {
             "collector": "kanban_evidence",
             "status": "verified" if source_complete else "unverified",
