@@ -110,7 +110,11 @@ class AuthenticatedLocalClineToolCaller:
         client_factory: Callable[..., Any] | None = None,
         max_events: int = 20000,
     ) -> None:
-        self._endpoint = (endpoint or os.environ.get("CLINE_MCP_URL", "http://10.100.10.156:8765/mcp")).strip()
+        raw_endpoint = (endpoint or os.environ.get("CLINE_MCP_URL", "http://10.100.10.156:8765/mcp")).strip()
+        parsed_endpoint = urlparse(raw_endpoint)
+        if parsed_endpoint.path.rstrip("/").endswith("/mcp"):
+            raw_endpoint = parsed_endpoint._replace(path=parsed_endpoint.path.rstrip("/") + "/").geturl()
+        self._endpoint = raw_endpoint
         self._token = (token if token is not None else os.environ.get("CLINE_MCP_TOKEN", "")).strip()
         self._workspace = Path(workspace or os.environ.get("MR_MINING_LOCAL_CLINE_WORKSPACE", Path(__file__).resolve().parents[2])).expanduser().resolve()
         self._client_factory = client_factory
@@ -312,7 +316,7 @@ class AuthenticatedLocalClineToolCaller:
 
 
 class AuthenticatedLocalClineBridgeCaller(AuthenticatedLocalClineToolCaller):
-    """Synchronous mining adapter using the authenticated Local Cline read-only bridge."""
+    """Synchronous mining adapter using LiteLLM -> authenticated Local Cline read-only bridge."""
 
     authenticated_dispatch_ready = True
 
@@ -349,14 +353,14 @@ class AuthenticatedLocalClineBridgeCaller(AuthenticatedLocalClineToolCaller):
         )
 
     async def _dispatch(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Call the fixed Local Cline bridge tool; never create an LLM task per page."""
+        """Call the registered Local Cline bridge through LiteLLM; never create an LLM task per page."""
         client = self._make_bridge_client(arguments["timeout_ms"])
         transport_deadline = (
             arguments["timeout_ms"] / 1000 + TRANSPORT_CLEANUP_MARGIN_SECONDS
         )
         try:
             response = await asyncio.wait_for(
-                client.call("mes_read_only_query", arguments),
+                client.call("local_cline-mes_read_only_query", arguments),
                 timeout=transport_deadline,
             )
         except asyncio.TimeoutError as exc:
@@ -385,3 +389,158 @@ class AuthenticatedLocalClineBridgeCaller(AuthenticatedLocalClineToolCaller):
                 "Local Cline bridge response did not identify the registered read-only query result"
             )
         return _decode_tool_output(response["result"])
+
+
+def _load_litellm_master_key() -> str:
+    """Load the proxy key from env or an owner-only credential file."""
+    token = os.environ.get("LITELLM_MASTER_KEY", "").strip()
+    if token:
+        return token
+    token_file = Path(
+        os.environ.get(
+            "LITELLM_MASTER_KEY_FILE",
+            str(Path.home() / ".config" / "litellm" / "litellm.env"),
+        )
+    ).expanduser()
+    try:
+        metadata = token_file.stat()
+        if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+            return ""
+        lines = token_file.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        key, separator, value = line.strip().partition("=")
+        if separator and key.strip() == "LITELLM_MASTER_KEY":
+            value = value.strip()
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in {"'", '"'}:
+                value = value[1:-1]
+            return value.strip()
+    return ""
+
+
+class AuthenticatedLocalClineFixedPurposeCaller(AuthenticatedLocalClineBridgeCaller):
+    """Call only the already-registered fixed-purpose SAP/MES evidence bridges through LiteLLM."""
+
+    authenticated_dispatch_ready = True
+    _BRIDGE_TOOLS = {
+        "sap_material_readiness_evidence": "local_cline-sap_material_readiness_evidence",
+        "sap_order_material_staging_readiness": "local_cline-sap_order_material_staging_readiness",
+        "oracle_mes_kanban_layout_evidence": "local_cline-mes_kanban_layout_evidence",
+    }
+
+    def __init__(
+        self,
+        endpoint: str | None = None,
+        token: str | None = None,
+        client_factory: Callable[..., Any] | None = None,
+    ) -> None:
+        super().__init__(
+            endpoint=endpoint or os.environ.get(
+                "LITELLM_MCP_URL", "http://127.0.0.1:4000/mcp"
+            ),
+            token=token if token is not None else _load_litellm_master_key(),
+            client_factory=client_factory,
+        )
+
+    def __call__(self, tool_name: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
+        if tool_name not in self._BRIDGE_TOOLS:
+            raise PaginationContractError(
+                "fixed-purpose Local Cline caller rejected a tool outside its exact allowlist"
+            )
+        if not isinstance(arguments, Mapping):
+            raise PaginationContractError("fixed-purpose bridge arguments must be an object")
+        args = dict(arguments)
+        order_no = args.get("order_no")
+        if not isinstance(order_no, str) or not re.fullmatch(r"\d{7,12}", order_no.strip()):
+            raise PaginationContractError("order_no must be an exact 7- to 12-digit production order")
+
+        if tool_name == "oracle_mes_kanban_layout_evidence":
+            default_limit = max_limit = 500
+        elif tool_name == "sap_material_readiness_evidence":
+            default_limit = max_limit = 200
+        else:
+            default_limit = max_limit = 300
+        limit = args.get("limit", default_limit)
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= max_limit:
+            raise PaginationContractError(f"limit must be between 1 and {max_limit}")
+
+        expected_keys = {"order_no", "limit"}
+        if tool_name == "sap_material_readiness_evidence" and args.get("plant") is not None:
+            plant = args["plant"]
+            if not isinstance(plant, str) or not re.fullmatch(r"\d{4}", plant.strip()):
+                raise PaginationContractError("plant must be an exact four-digit SAP plant")
+            args["plant"] = plant.strip()
+            expected_keys.add("plant")
+        if tool_name == "oracle_mes_kanban_layout_evidence":
+            part_no = args.get("part_no")
+            if (
+                not isinstance(part_no, str)
+                or not re.fullmatch(r"[0-9A-Za-z_.-]{1,80}", part_no.strip())
+            ):
+                raise PaginationContractError(
+                    "part_no must contain 1 to 80 supported identifier characters"
+                )
+            args["part_no"] = part_no.strip()
+            expected_keys.add("part_no")
+        if set(args) != expected_keys:
+            raise PaginationContractError("fixed-purpose bridge received unexpected arguments")
+        args["order_no"] = order_no.strip()
+        timeout_ms = (
+            130_000
+            if tool_name
+            in {"sap_material_readiness_evidence", "oracle_mes_kanban_layout_evidence"}
+            else 75_000
+        )
+        if not self._token:
+            raise PaginationContractError(
+                "LiteLLM credentials are unavailable; refusing unauthenticated fixed-purpose dispatch"
+            )
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return asyncio.run(self._dispatch_fixed(tool_name, args, timeout_ms))
+        raise PaginationContractError(
+            "fixed-purpose bridge caller cannot run synchronously inside an active event loop"
+        )
+
+    async def _dispatch_fixed(
+        self, tool_name: str, arguments: dict[str, Any], timeout_ms: int
+    ) -> dict[str, Any]:
+        client = self._make_bridge_client(timeout_ms)
+        bridge_tool = self._BRIDGE_TOOLS[tool_name]
+        deadline = timeout_ms / 1000 + TRANSPORT_CLEANUP_MARGIN_SECONDS
+        try:
+            response = await asyncio.wait_for(
+                client.call(bridge_tool, arguments),
+                timeout=deadline,
+            )
+        except asyncio.TimeoutError as exc:
+            raise PaginationContractError(
+                "fixed-purpose Local Cline bridge exceeded its bounded transport deadline"
+            ) from exc
+        except Exception as exc:
+            logger.exception(
+                "Authenticated fixed-purpose Local Cline bridge failed; tool=%s type=%s",
+                tool_name,
+                type(exc).__name__,
+            )
+            raise PaginationContractError(
+                f"authenticated fixed-purpose Local Cline bridge failed: {type(exc).__name__}"
+            ) from exc
+        if not isinstance(response, Mapping):
+            raise PaginationContractError("fixed-purpose Local Cline bridge returned no structured response")
+        if (
+            response.get("result_type") != tool_name
+            or response.get("source_tool") != tool_name
+            or not isinstance(response.get("result"), Mapping)
+        ):
+            raise PaginationContractError(
+                "fixed-purpose bridge response did not match the requested registered tool"
+            )
+        return {
+            "schema_version": str(response.get("schema_version") or "1.0"),
+            "result_type": tool_name,
+            "source_tool": tool_name,
+            "result": dict(response["result"]),
+        }

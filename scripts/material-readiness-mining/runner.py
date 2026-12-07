@@ -15,8 +15,6 @@ import json
 import logging
 import os
 import sys
-import urllib.error
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Mapping, Sequence
@@ -44,7 +42,7 @@ MARD_STOCK_FIELDS = ("LABST", "INSME", "SPEME", "UMLME", "EINME", "RETME")
 MCHB_STOCK_FIELDS = ("CLABS", "CINSM", "CSPEM", "CUMLM", "CEINM", "CRETM")
 MATDOC_WINDOW_DAYS = 90
 MATDOC_LOOKBACK_DAYS = 365
-CLINE_MCP_ENDPOINT = os.environ.get("CLINE_MCP_URL", "http://10.100.10.156:8765/mcp")
+LITELLM_MCP_ENDPOINT = os.environ.get("LITELLM_MCP_URL", "http://127.0.0.1:4000/mcp")
 RUNNER_UNIFIED_QUERY_ONLY = True  # every production source read now uses oracle_mes_read_only_query.
 
 
@@ -55,9 +53,7 @@ def _require_unified_or_blocked(tool_name: str) -> None:
             f"BLOCKED: non-unified tool '{tool_name}' called — not yet migrated to oracle_mes_read_only_query"
         )
 
-OLLAMA_ENDPOINT = os.environ.get("MR_MINING_OLLAMA_URL", "http://127.0.0.1:11434")
-OLLAMA_MODEL = os.environ.get("MR_MINING_MODEL", "qwen3.6:27b")
-OLLAMA_ENABLED = os.environ.get("MR_MINING_LLM_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
+INFERENCE_PROVIDER = "local_cline_litellm"
 CACHE_DIR = Path(os.environ.get("MR_MINING_CACHE_DIR", str(Path.home() / ".cache/mes-mcp/material-readiness")))
 REPORT_DIR = Path(os.environ.get("MR_MINING_REPORT_DIR", "/home/jason_nguyen/mes-anything/outputs/knowledge-discovery/material-readiness-live-mining"))
 STORE_PATH = CACHE_DIR / "snapshots.sqlite"
@@ -67,10 +63,6 @@ QUEUE_LOCK_PATH = CACHE_DIR / "zp01-queue-state.lock"
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("mr_mining")
 
-
-def _check_auth_enabled() -> bool:
-    """Return True when authenticated dispatch is enabled."""
-    return os.environ.get("MR_MINING_AUTH_ENABLED", "true").strip().lower() in {"1", "true", "yes", "on"}
 
 
 class SyncESIndexer:
@@ -182,24 +174,30 @@ async def _authenticated_mcp_client(*, timeout: float):
     yield _AuthenticatedLocalClineSession(caller)
 
 
-def _load_cline_mcp_token() -> str:
-    """Read only the Local Cline bearer token, without importing unrelated secrets."""
-    token = os.environ.get("CLINE_MCP_TOKEN", "").strip()
+def _load_litellm_master_key() -> str:
+    """Load only the LiteLLM proxy key from its owner-only environment file."""
+    token = os.environ.get("LITELLM_MASTER_KEY", "").strip()
     if token:
         return token
-    token_file = Path(os.environ.get(
-        "CLINE_MCP_TOKEN_FILE",
-        str(Path.home() / "local-cline-mcp" / ".env"),
-    )).expanduser()
+    token_file = Path(
+        os.environ.get(
+            "LITELLM_MASTER_KEY_FILE",
+            str(Path.home() / ".config/litellm/litellm.env"),
+        )
+    ).expanduser()
     try:
+        metadata = token_file.stat()
+        if metadata.st_uid != os.getuid() or metadata.st_mode & 0o077:
+            logger.error("LiteLLM credential file must be owned by the worker user and mode 0600")
+            return ""
         lines = token_file.read_text(encoding="utf-8").splitlines()
     except OSError:
         return ""
     for line in lines:
         key, separator, value = line.strip().partition("=")
-        if separator and key.strip() == "CLINE_MCP_TOKEN":
+        if separator and key.strip() == "LITELLM_MASTER_KEY":
             value = value.strip()
-            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\\\"":
+            if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
                 value = value[1:-1]
             return value.strip()
     return ""
@@ -207,14 +205,14 @@ def _load_cline_mcp_token() -> str:
 
 def _get_authenticated_tool_caller() -> LocalUnifiedMcpToolCaller:
     _require_authenticated_dispatch()
-    token = _load_cline_mcp_token()
+    token = _load_litellm_master_key()
     if not token:
         raise AuthenticatedDispatchUnavailable(
-            "CLINE_MCP_TOKEN is missing from the environment and configured token file; refusing unauthenticated dispatch."
+            "LITELLM_MASTER_KEY is missing from the environment and owner-only credential file; refusing unauthenticated proxy dispatch."
         )
     try:
         return LocalUnifiedMcpToolCaller(
-            endpoint=CLINE_MCP_ENDPOINT,
+            endpoint=LITELLM_MCP_ENDPOINT,
             token=token,
             workspace=ROOT,
         )
@@ -282,15 +280,44 @@ MV_PP_ORDER_CANDIDATE_COLUMNS = (
 MV_PP_ORDER_CANDIDATE_QUERY_TEMPLATE = (
     "SELECT AUFNR, OBJNR, AUART, ERDAT, DISPO, FEVOR, GAMNG, GMEIN, "
     "ZZ_BA_ST, GSTRP, GLTRP, GSTRS, GLTRS, AUFPL "
-    "FROM TRACE.MV_PP_ORDER WHERE AUART = :auart ORDER BY AUFNR ASC"
+    "FROM TRACE.MV_PP_ORDER WHERE AUART = :auart "
+    "AND ERDAT >= :date_from AND ERDAT <= :date_to ORDER BY AUFNR ASC"
 )
 
 
-def _build_mv_pp_order_candidate_query(after: tuple[Any, ...] | None, size: int) -> tuple[str, Mapping[str, Any]]:
-    """Build an ascending AUFNR keyset page from the approved MV_PP_ORDER source."""
+def _order_candidate_date_bounds(
+    *, today: date | None = None, lookback_days: int | None = None,
+) -> tuple[str, str, int]:
+    """Return a validated inclusive ERDAT window for automatic ZP01 discovery."""
+    if lookback_days is None:
+        raw = os.environ.get("MR_MINING_ORDER_LOOKBACK_DAYS", str(MATDOC_LOOKBACK_DAYS)).strip()
+        try:
+            lookback_days = int(raw)
+        except ValueError as exc:
+            raise ValueError("MR_MINING_ORDER_LOOKBACK_DAYS must be an integer") from exc
+    if isinstance(lookback_days, bool) or not isinstance(lookback_days, int) or not 1 <= lookback_days <= 3650:
+        raise ValueError("MR_MINING_ORDER_LOOKBACK_DAYS must be in [1, 3650]")
+    end_date = today or datetime.now(timezone.utc).date()
+    start_date = end_date - timedelta(days=lookback_days - 1)
+    return start_date.strftime("%Y%m%d"), end_date.strftime("%Y%m%d"), lookback_days
+
+
+def _build_mv_pp_order_candidate_query(
+    after: tuple[Any, ...] | None,
+    size: int,
+    *,
+    date_from: str | None = None,
+    date_to: str | None = None,
+) -> tuple[str, Mapping[str, Any]]:
+    """Build a date-bounded ascending AUFNR keyset page from MV_PP_ORDER."""
     if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= PAGE_SIZE:
         raise ValueError(f"page size must be in [1, {PAGE_SIZE}]")
-    binds: dict[str, Any] = {"auart": "ZP01"}
+    if date_from is None or date_to is None:
+        date_from, date_to, _ = _order_candidate_date_bounds()
+    if (len(date_from) != 8 or not date_from.isdigit() or len(date_to) != 8
+            or not date_to.isdigit() or date_from > date_to):
+        raise ValueError("MV_PP_ORDER candidate date bounds must be valid ordered YYYYMMDD values")
+    binds: dict[str, Any] = {"auart": "ZP01", "date_from": date_from, "date_to": date_to}
     keyset = ""
     if after is not None:
         if len(after) != 1:
@@ -300,7 +327,8 @@ def _build_mv_pp_order_candidate_query(after: tuple[Any, ...] | None, size: int)
     sql = (
         "SELECT AUFNR, OBJNR, AUART, ERDAT, DISPO, FEVOR, GAMNG, GMEIN, "
         "ZZ_BA_ST, GSTRP, GLTRP, GSTRS, GLTRS, AUFPL "
-        "FROM TRACE.MV_PP_ORDER WHERE AUART = :auart"
+        "FROM TRACE.MV_PP_ORDER WHERE AUART = :auart "
+        "AND ERDAT >= :date_from AND ERDAT <= :date_to"
         + keyset + " ORDER BY AUFNR ASC"
     )
     return sql, binds
@@ -363,21 +391,30 @@ def choose_verified_order_candidate(
 
 
 async def _discover_verified_order_candidates() -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """Exhaust MV_PP_ORDER ZP01 rows, then cross-check order type, plant and deletion state in AUFK."""
+    """Exhaust date-bounded MV_PP_ORDER ZP01 rows, then cross-check AUFK identity."""
     _require_authenticated_dispatch()
-    schema_id = "TRACE.MV_PP_ORDER verified projection: " + ",".join(MV_PP_ORDER_CANDIDATE_COLUMNS) + "; ZP01; AUFNR keyset"
+    date_from, date_to, lookback_days = _order_candidate_date_bounds()
+    schema_id = (
+        "TRACE.MV_PP_ORDER verified projection: " + ",".join(MV_PP_ORDER_CANDIDATE_COLUMNS)
+        + f"; ZP01; ERDAT {date_from}..{date_to}; AUFNR keyset"
+    )
     base_scope = make_scope_id(
         source=MV_PP_ORDER_SOURCE, query_template=MV_PP_ORDER_CANDIDATE_QUERY_TEMPLATE,
-        base_binds={"auart": "ZP01"}, cursor_columns=("AUFNR",),
-        cursor_directions=("ASC",), schema_evidence_id=schema_id,
+        base_binds={"auart": "ZP01", "date_from": date_from, "date_to": date_to},
+        cursor_columns=("AUFNR",), cursor_directions=("ASC",), schema_evidence_id=schema_id,
     )
     scope_id = f"{base_scope}:hour={datetime.now(timezone.utc).strftime('%Y%m%dT%H')}"
     store = DurablePaginationStore(STORE_PATH)
     checkpoint = store.load_checkpoint(scope_id)
     caller = _get_authenticated_tool_caller()
+    def candidate_builder(after: tuple[Any, ...] | None, size: int):
+        return _build_mv_pp_order_candidate_query(
+            after, size, date_from=date_from, date_to=date_to,
+        )
+
     fetcher = make_fetcher(
         caller, source=MV_PP_ORDER_SOURCE, columns=("AUFNR",), directions=("ASC",),
-        schema_id=schema_id, builder=_build_mv_pp_order_candidate_query,
+        schema_id=schema_id, builder=candidate_builder,
         page_size=PAGE_SIZE, expressions=("AUFNR",),
     )
     try:
@@ -535,6 +572,10 @@ def select_order_no() -> str:
         "eligible_candidate_count": eligible_count,
         "excluded_deletion_flagged_candidate_count": deleted_candidate_count,
         "candidate_discovery_complete": True,
+        "candidate_date_field": "ERDAT",
+        "candidate_date_from": _order_candidate_date_bounds()[0],
+        "candidate_date_to": _order_candidate_date_bounds()[1],
+        "candidate_lookback_days": _order_candidate_date_bounds()[2],
         "client": MANDT,
         "plant": PLANT,
         "order_type": "ZP01",
@@ -2283,98 +2324,22 @@ def build_report(snapshot: dict[str, Any]) -> str:
 
 
 def run_local_model_inference(snapshot: dict[str, Any]) -> dict[str, Any]:
-    """Add an advisory local-model synthesis without allowing it to decide readiness."""
-    if not OLLAMA_ENABLED:
-        return {"status": "DISABLED", "model": OLLAMA_MODEL}
-    try:
-        probe = urllib.request.Request(OLLAMA_ENDPOINT.rstrip("/") + "/api/ps", method="GET")
-        with urllib.request.urlopen(probe, timeout=3) as response:
-            active = json.loads(response.read().decode("utf-8"))
-        running = active.get("models", []) if isinstance(active, dict) else []
-        if running:
-            return {
-                "status": "SKIPPED_MODEL_BUSY",
-                "model": OLLAMA_MODEL,
-                "reason": "Ollama already has an active model; skipped to avoid competing with user inference.",
-            }
-    except Exception as exc:
-        return {"status": "UNAVAILABLE", "model": OLLAMA_MODEL, "reason": f"Ollama /api/ps unavailable: {type(exc).__name__}: {str(exc)[:200]}"}
+    """Keep optional synthesis fail-closed outside the Local Cline → LiteLLM path.
 
-    component_summary = []
-    for item in snapshot.get("open_components", []):
-        component_summary.append({
-            key: item.get(key) for key in (
-                "material_no", "uom", "open_qty", "need_dates", "mara_rows", "marc_rows",
-                "material_type_code", "mrp_type_description", "mrp_type_text_status", "procurement_type_code", "procurement_strategy", "inhouse_output_order_status", "inhouse_output_order_count",
-                "planned_order_status", "planned_order_count",
-                "mard_rows", "mard_stock_category_totals", "mchb_rows", "mchb_stock_category_totals",
-                "base_uom", "uom_evidence_status", "alternative_uoms", "global_unit_status",
-                "pr_candidate_rows", "po_candidate_rows", "procurement_rows", "procurement_status",
-                "matdoc_rows", "matdoc_status", "matdoc_lookback_days", "qm_lots",
-                "mes_line_staging",
-            ) if key in item
-        })
-    bom = snapshot.get("streams", {}).get("BOM", {})
-    payload = {
-        "order_no": snapshot.get("order_no"),
-        "plant": snapshot.get("plant"),
-        "order_plan_summary": snapshot.get("order_plan_summary", {}),
-        "order_dates": snapshot.get("order_dates", {}),
-        "deterministic_inference": snapshot.get("inference", {}),
-        "open_components": component_summary,
-        "po_candidate_followup_counts": snapshot.get("streams", {}).get("PO_CANDIDATE_FOLLOWUP_COUNTS", {}),
-        "bom_summary": {
-            "status": bom.get("status"),
-            "material_no": bom.get("material_no"),
-            "items_returned": sum(int(group.get("items_returned", 0)) for group in bom.get("bom_evidence", []) if isinstance(group, dict)),
-            "selection_nodes_limited": (snapshot.get("streams", {}).get("BOM_INDEX_COUNTS", {}) or {}).get("selection_nodes_truncated_or_limited", False),
-            "production_version_evidence": snapshot.get("streams", {}).get("PRODUCTION_VERSION", {}),
-            "production_version_alignment": bom.get("production_version_alignment", {}),
-        },
-        "source_errors": snapshot.get("source_errors", []),
-        "incomplete_streams": snapshot.get("incomplete_streams", []),
+    The standalone miner is a deterministic evidence collector. It must not call
+    Ollama or any model-provider endpoint directly. If advisory synthesis is
+    required, dispatch it as a Local Cline task whose model route is LiteLLM.
+    """
+    del snapshot  # Evidence remains in the deterministic report; no model call here.
+    return {
+        "status": "DISABLED_BY_POLICY",
+        "provider": INFERENCE_PROVIDER,
+        "reason": (
+            "The standalone miner does not issue model requests. Optional advisory "
+            "synthesis must be dispatched by Local Cline MCP through LiteLLM."
+        ),
+        "readiness_verdict": "UNVERIFIED",
     }
-    prompt = (
-        "You are an industrial Material Readiness analyst. Analyze only the supplied JSON evidence. "
-        "Return one JSON object with keys assessment (string), signals (array of strings), unknowns (array of strings), "
-        "next_checks (array of strings), and confidence (low/medium/high). Never claim READY_FOR_RELEASE or formal SHORTAGE. "
-        "Zero rows mean only no evidence in the exact query scope, not global absence. Candidate POs are not order allocation. "
-        "Keep quantities separated by UOM. Do not invent fields, dates, stock or procurement links.\n\nEVIDENCE:\n"
-        + json.dumps(payload, sort_keys=True, default=str)
-    )
-    request_body = json.dumps({
-        "model": OLLAMA_MODEL,
-        "prompt": prompt,
-        "stream": False,
-        "format": "json",
-        "think": False,
-        "keep_alive": "0s",
-        "options": {"temperature": 0, "num_predict": 1024},
-    }).encode("utf-8")
-    request = urllib.request.Request(
-        OLLAMA_ENDPOINT.rstrip("/") + "/api/generate",
-        data=request_body,
-        headers={"Content-Type": "application/json"},
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(request, timeout=180) as response:
-            envelope = json.loads(response.read().decode("utf-8"))
-        raw = envelope.get("response", "")
-        parsed = json.loads(raw) if isinstance(raw, str) else raw
-        if not isinstance(parsed, dict):
-            raise ValueError("model response was not a JSON object")
-        for key in ("assessment", "signals", "unknowns", "next_checks"):
-            if key not in parsed:
-                raise ValueError(f"model response omitted {key}")
-        # The model is advisory only; the deterministic gate remains authoritative.
-        parsed["status"] = "ADVISORY_ONLY"
-        parsed["model"] = OLLAMA_MODEL
-        parsed["generated_at"] = datetime.now(timezone.utc).isoformat()
-        parsed["readiness_verdict"] = "UNVERIFIED"
-        return parsed
-    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, ValueError) as exc:
-        return {"status": "ERROR", "model": OLLAMA_MODEL, "reason": f"{type(exc).__name__}: {str(exc)[:300]}", "readiness_verdict": "UNVERIFIED"}
 
 
 def write_snapshot(snapshot: dict[str, Any]) -> None:
@@ -2417,8 +2382,8 @@ def _check_auth_enabled() -> bool:
         in {"1", "true", "yes"}
         and getattr(LocalUnifiedMcpToolCaller, "authenticated_dispatch_ready", False) is True
         and LocalUnifiedMcpToolCaller.is_configured(
-            endpoint=CLINE_MCP_ENDPOINT,
-            token=_load_cline_mcp_token(),
+            endpoint=LITELLM_MCP_ENDPOINT,
+            token=_load_litellm_master_key(),
         )
         and RUNNER_UNIFIED_QUERY_ONLY is True
     )

@@ -59,6 +59,7 @@ def test_mcp_protocol_lists_tools_and_calls_safe_handlers() -> None:
             assert "health_check" in names
             assert "preview_traceability" in names
             assert "sap_mr_stock_evidence_bundle" in names
+            assert {"mes_intelligence_worker", "kanban_evidence_worker", "mes_learning_worker", "material_readiness_worker"} <= names
 
             rejected = await client.call_tool(
                 "sap_mr_stock_evidence_bundle", {"material_no": "", "plant": "6730"}
@@ -174,8 +175,11 @@ def test_library_catalog_tool_protocol_returns_all_descriptors() -> None:
             assert "sap_material_uom_evidence" in names
             assert "sap_material_batch_stock_evidence" in names
             assert "sap_mr_stock_evidence_bundle" in names
+            assert {"mes_intelligence_worker", "kanban_evidence_worker", "mes_learning_worker", "material_readiness_worker"} <= names
             assert "sap_warehouse_managed_stock_evidence" in names
             assert "oracle_mes_kanban_layout_evidence" in names
+            assert "kanban_layout_evidence_collector" in names
+            assert "kanban_evidence_collector" in names
 
     asyncio.run(check())
 
@@ -237,5 +241,102 @@ def test_oracle_mes_read_only_query_description_matches_timeout_policy() -> None
         assert std_ceiling in description, (
             f"Standard ceiling {MAX_STANDARD_QUERY_TIMEOUT_MS} ms not found in description; got: {description}"
         )
+
+    asyncio.run(check())
+
+
+def test_material_readiness_worker_tool_accepts_omitted_gates() -> None:
+    async def check() -> None:
+        server = create_server(_test_settings())
+        async with Client(server) as client:
+            tools = {tool.name: tool for tool in await client.list_tools()}
+            tool = tools["material_readiness_worker"]
+            assert "gates" not in tool.inputSchema.get("required", [])
+
+            result = await client.call_tool(
+                "material_readiness_worker",
+                {
+                    "order_no": "1027591",
+                    "material_no": "MAT-1",
+                    "demand_qty": 1,
+                    "eligible_supply_qty": 1,
+                    "uom": "PCS",
+                    "need_date_covered": True,
+                },
+            )
+            assert not result.is_error
+            payload = json.loads(result.content[0].text)
+            assert payload["verdict"] == "UNVERIFIED"
+            assert "gate_not_verified:demand" in payload["blockers"]
+
+    asyncio.run(check())
+
+
+def test_worker_tool_persists_and_replays_request_idempotently() -> None:
+    from uuid import uuid4
+
+    async def check() -> None:
+        server = create_server(_test_settings())
+        request_id = f"worker-replay-{uuid4().hex}"
+        args = {
+            "order_no": "1027591",
+            "material_no": "MAT-1",
+            "demand_qty": 1,
+            "eligible_supply_qty": 1,
+            "uom": "PCS",
+            "need_date_covered": True,
+            "request_id": request_id,
+        }
+        async with Client(server) as client:
+            first = await client.call_tool("material_readiness_worker", args)
+            second = await client.call_tool("material_readiness_worker", args)
+        first_payload = json.loads(first.content[0].text)
+        second_payload = json.loads(second.content[0].text)
+        assert first_payload["replayed"] is False
+        assert second_payload["replayed"] is True
+        assert first_payload["durable_run_id"] == second_payload["durable_run_id"]
+        assert second_payload["verdict"] == "UNVERIFIED"
+
+    asyncio.run(check())
+
+
+def test_all_worker_tools_expose_optional_idempotency_request_id() -> None:
+    async def check() -> None:
+        server = create_server(_test_settings())
+        async with Client(server) as client:
+            tools = {tool.name: tool for tool in await client.list_tools()}
+        worker_names = {
+            "mes_intelligence_worker",
+            "kanban_evidence_worker",
+            "mes_learning_worker",
+            "material_readiness_worker",
+        }
+        assert worker_names.issubset(tools)
+        for name in worker_names:
+            schema = tools[name].inputSchema
+            assert "request_id" in schema.get("properties", {})
+            assert "request_id" not in schema.get("required", [])
+
+        collector = tools["material_readiness_evidence_collector"]
+        collector_schema = collector.inputSchema
+        assert {"order_no", "plant", "limit", "request_id"}.issubset(
+            collector_schema.get("properties", {})
+        )
+        assert "request_id" not in collector_schema.get("required", [])
+
+        combined_kanban = tools["kanban_evidence_collector"]
+        combined_schema = combined_kanban.inputSchema
+        assert {
+            "contract", "order_no", "part_no", "plant", "demand_limit",
+            "layout_limit", "request_id",
+        }.issubset(combined_schema.get("properties", {}))
+        assert "request_id" not in combined_schema.get("required", [])
+
+        kanban_collector = tools["kanban_layout_evidence_collector"]
+        kanban_schema = kanban_collector.inputSchema
+        assert {"order_no", "part_no", "limit", "request_id"}.issubset(
+            kanban_schema.get("properties", {})
+        )
+        assert "request_id" not in kanban_schema.get("required", [])
 
     asyncio.run(check())

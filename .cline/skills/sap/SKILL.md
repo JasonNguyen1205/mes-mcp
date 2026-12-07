@@ -4,20 +4,9 @@ description: SAP skill router for S/4HANA, BOM, production orders, procurement, 
 version: 1
 ---
 
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP authorization — active read-only access (2026-12-05)
 
-Canonical policy: read rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md before SAP research.
-Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis. Keep SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded pagination, timeouts and production-read-only controls. If live evidence is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport.
-
-
-## Current SAP/S4 access rule — live read-only query first (2026-12-02)
-
-- Live SAP S/4HANA / `@S4` queries are re-enabled by explicit user instruction across this project. The temporary 2026-11-25 hold is superseded.
-- When current SAP evidence is required, use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP. Enforce SELECT/WITH-only, verified active DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination, explicit timeouts and evidence provenance.
-- Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch, arbitrary wrappers or alternate transports. No DML/DDL, writes, MV refreshes, configuration/secrets changes, service restarts or deployments without separate explicit authorization.
-- `sap_query_mined_data` remains the approved route for indexed SAP snapshots and historical mining; it does not replace live evidence when current SAP state is required. The `INDEXED_SAP_ES` specialist remains indexed-ES-only.
-- A rejected object, failed metadata lookup, timeout or incomplete page is a scoped blocker/UNVERIFIED state; never bypass or widen allowlists. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, or deployment. Material Readiness worker activation is separately authorized on 2026-12-06 subject to independently verified pre-activation gates in .cline/topics/material-readiness-worker-policy-20261206/current.md; authorization does not mean the worker is active.
 
 # SAP Skills for MES MCP
 

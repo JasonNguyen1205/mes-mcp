@@ -8,6 +8,7 @@ import pytest
 
 from mes_mcp.mining.local_cline_dispatch import (
     AuthenticatedLocalClineBridgeCaller,
+    AuthenticatedLocalClineFixedPurposeCaller,
     AuthenticatedLocalClineToolCaller,
     CLINE_TOOL_NAME,
     TOOL_NAME,
@@ -99,6 +100,20 @@ def _caller(client: FakeLocalClineClient, **kwargs):
         **kwargs,
     )
 
+
+@pytest.mark.parametrize("endpoint", [
+    "http://127.0.0.1:4000/mcp",
+    "http://127.0.0.1:4000/mcp/",
+    "http://10.100.10.156:8765/mcp",
+])
+def test_mcp_endpoint_normalizes_trailing_slash(endpoint):
+    caller = AuthenticatedLocalClineToolCaller(
+        endpoint=endpoint,
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FakeLocalClineClient(),
+    )
+    assert caller._endpoint.endswith("/mcp/")
 
 def test_authenticated_local_cline_returns_exact_structured_tool_result():
     client = FakeLocalClineClient()
@@ -201,7 +216,7 @@ def test_authenticated_bridge_caller_uses_fixed_local_cline_tool_without_task_di
     )
 
     assert caller(TOOL_NAME, ARGS) == RESULT
-    assert client.calls == [("mes_read_only_query", ARGS)]
+    assert client.calls == [("local_cline-mes_read_only_query", ARGS)]
 
 
 def test_authenticated_bridge_caller_rejects_unexpected_bridge_result():
@@ -224,7 +239,10 @@ def test_authenticated_bridge_caller_rejects_unexpected_bridge_result():
         caller(TOOL_NAME, ARGS)
 
 
-def test_authenticated_bridge_caller_enforces_total_transport_deadline():
+def test_authenticated_bridge_caller_enforces_total_transport_deadline(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "TRANSPORT_CLEANUP_MARGIN_SECONDS", 0)
     class HangingBridgeClient:
         async def call(self, name, arguments=None):
             await asyncio.Event().wait()
@@ -266,3 +284,116 @@ def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog):
     assert "Traceback (most recent call last)" in diagnostic
     assert "offline-test-token" not in diagnostic
     assert ARGS["sql"] not in diagnostic
+
+
+def test_fixed_purpose_caller_uses_only_approved_litellm_bridge_tool():
+    calls = []
+
+    class FakeBridgeClient:
+        async def call(self, name, arguments=None):
+            calls.append((name, arguments))
+            return {
+                "schema_version": "1.0",
+                "result_type": "sap_material_readiness_evidence",
+                "source_tool": "sap_material_readiness_evidence",
+                "result": {"workflow_checklist": {"demand_coverage": "VERIFIED"}},
+            }
+
+    caller = AuthenticatedLocalClineFixedPurposeCaller(
+        endpoint="http://127.0.0.1:4000/mcp",
+        token="test-token",
+        client_factory=lambda *args, **kwargs: FakeBridgeClient(),
+    )
+    result = caller(
+        "sap_material_readiness_evidence",
+        {"order_no": "1027591", "plant": "6730", "limit": 200},
+    )
+
+    assert calls == [
+        (
+            "local_cline-sap_material_readiness_evidence",
+            {"order_no": "1027591", "plant": "6730", "limit": 200},
+        )
+    ]
+    assert result["result"]["workflow_checklist"]["demand_coverage"] == "VERIFIED"
+
+
+def test_fixed_purpose_caller_rejects_unapproved_tools_and_arguments():
+    caller = AuthenticatedLocalClineFixedPurposeCaller(
+        endpoint="http://127.0.0.1:4000/mcp",
+        token="test-token",
+        client_factory=lambda *args, **kwargs: None,
+    )
+    with pytest.raises(PaginationContractError, match="allowlist"):
+        caller("oracle_mes_read_only_query", ARGS)
+    with pytest.raises(PaginationContractError, match="exact 7-"):
+        caller("sap_material_readiness_evidence", {"order_no": "102", "limit": 10})
+    with pytest.raises(PaginationContractError, match="unexpected arguments"):
+        caller(
+            "sap_material_readiness_evidence",
+            {"order_no": "1027591", "limit": 10, "arbitrary_tool": "no"},
+        )
+
+
+def test_fixed_purpose_caller_routes_kanban_layout_through_litellm():
+    calls = []
+
+    class FakeBridgeClient:
+        async def call(self, name, arguments=None):
+            calls.append((name, arguments))
+            return {
+                "schema_version": "1.0",
+                "result_type": "oracle_mes_kanban_layout_evidence",
+                "source_tool": "oracle_mes_kanban_layout_evidence",
+                "result": {
+                    "status": "VERIFIED_QUERY",
+                    "source": "LINECONTROL.PROD_LINE_LAYOUT + TRACE.SI_EQUIPMENT_PLAN",
+                    "read_only": True,
+                },
+            }
+
+    caller = AuthenticatedLocalClineFixedPurposeCaller(
+        endpoint="http://127.0.0.1:4000/mcp",
+        token="test-token",
+        client_factory=lambda *args, **kwargs: FakeBridgeClient(),
+    )
+    result = caller(
+        "oracle_mes_kanban_layout_evidence",
+        {"order_no": "1027591", "part_no": "20003377", "limit": 500},
+    )
+
+    assert calls == [
+        (
+            "local_cline-mes_kanban_layout_evidence",
+            {"order_no": "1027591", "part_no": "20003377", "limit": 500},
+        )
+    ]
+    assert result["source_tool"] == "oracle_mes_kanban_layout_evidence"
+
+
+def test_fixed_purpose_caller_rejects_invalid_kanban_layout_arguments():
+    caller = AuthenticatedLocalClineFixedPurposeCaller(
+        endpoint="http://127.0.0.1:4000/mcp",
+        token="test-token",
+        client_factory=lambda *args, **kwargs: None,
+    )
+    with pytest.raises(PaginationContractError, match="part_no"):
+        caller(
+            "oracle_mes_kanban_layout_evidence",
+            {"order_no": "1027591", "part_no": "bad part", "limit": 10},
+        )
+    with pytest.raises(PaginationContractError, match="limit"):
+        caller(
+            "oracle_mes_kanban_layout_evidence",
+            {"order_no": "1027591", "part_no": "20003377", "limit": 501},
+        )
+    with pytest.raises(PaginationContractError, match="unexpected arguments"):
+        caller(
+            "oracle_mes_kanban_layout_evidence",
+            {
+                "order_no": "1027591",
+                "part_no": "20003377",
+                "limit": 10,
+                "sql": "SELECT 1 FROM dual",
+            },
+        )

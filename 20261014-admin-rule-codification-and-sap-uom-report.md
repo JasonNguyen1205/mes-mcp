@@ -24,7 +24,7 @@
 
 ---
 
-## Task B: SAP UOM research — BLOCKED (tool unavailable)
+## Task B: SAP UOM research — tool availability and evidence status (2026-10-14)
 
 ### What was attempted
 

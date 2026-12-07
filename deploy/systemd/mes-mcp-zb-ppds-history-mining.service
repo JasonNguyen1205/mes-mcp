@@ -1,0 +1,22 @@
+[Unit]
+Description=Read-only SAP ZTB_PPDS_HISTORY mining via LiteLLM and Unified MES MCP
+After=default.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/jason_nguyen/mes-mcp
+EnvironmentFile=/home/jason_nguyen/.config/litellm/litellm.env
+Environment=PYTHONUNBUFFERED=1
+Environment=MR_MINING_AUTHENTICATED_CLINE_DISPATCH=1
+Environment=LITELLM_MCP_URL=http://127.0.0.1:4000/mcp/
+Environment=PPDS_MINING_LOG_LEVEL=INFO
+UMask=0077
+Nice=10
+TimeoutStartSec=86400
+KillMode=control-group
+NoNewPrivileges=true
+PrivateTmp=true
+ExecStart=/home/jason_nguyen/mes-mcp/.venv/bin/python /home/jason_nguyen/mes-mcp/scripts/ppds-history-mining/runner.py
+
+[Install]
+WantedBy=default.target

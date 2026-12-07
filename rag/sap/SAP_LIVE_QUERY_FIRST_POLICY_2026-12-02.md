@@ -1,10 +1,10 @@
-# SAP Live Query-First and Schema Discovery Policy — 2026-12-02
+# SAP Live Read-Only Access and Schema Discovery Policy — 2026-12-05
 
-**Authority:** Latest explicit user instruction for MES Anything. This policy supersedes all earlier live-S/4 pause instructions, mining-only defaults, and the former one-off PPDS authorization boundary. It does not erase the provenance of historical snapshots.
+**ACTIVE AUTHORIZATION.** This policy authorizes live SAP S/4 read-only and DDIC/catalog metadata access through authenticated Local Cline MCP → unified MES MCP. When current SAP facts are required, use live SAP. Keep all existing safeguards: allowlists, SELECT/WITH only, verified metadata, binds, narrow predicates, bounded deterministic pagination, explicit timeouts. The Material Readiness background worker/miner remains paused unless explicitly re-enabled.
 
 ## 1. Source selection
 
-- For current SAP state, current production-order attributes, BOM, procurement, inventory, GR/material documents, QM, PPDS, and Material Readiness evidence, agents MUST query live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP.
+- For current SAP state, when current SAP facts are required, use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP.
 - Use the exact registered fixed-purpose SAP evidence tool where it fully covers the question; otherwise use oracle_mes_read_only_query with a verified, approved SELECT/WITH query.
 - sap_query_mined_data is not a fallback for missing, stale, unavailable, or unclear live evidence. Use it only when the user explicitly requests indexed snapshot/history analysis or a separate comparison between live and historical snapshots. Always label snapshot ID/time, scan ID, source object and freshness.
 
@@ -40,4 +40,4 @@ The user confirmed on 2026-12-02 that MES_INTERNAL_UID.CURRENT_LOCATION has not 
 
 ## 6. Agent loading requirements
 
-All MES/SAP agents, skills, report planners and learning workers must read this policy before SAP research. Historical notes that say live S/4 is paused or SAP mining is the only source are audit history, not active instructions.
+All MES/SAP agents, skills, report planners and learning workers must read this policy before SAP research. Obsolete source-selection notes must not override this active policy.

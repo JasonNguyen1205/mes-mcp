@@ -14,6 +14,23 @@ runner = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(runner)
 
 
+def test_runner_never_calls_model_provider_directly(monkeypatch):
+    monkeypatch.setenv("MR_MINING_LLM_ENABLED", "true")
+    monkeypatch.setenv("MR_MINING_OLLAMA_URL", "http://127.0.0.1:11434")
+    monkeypatch.setenv("MR_MINING_MODEL", "must-not-be-used")
+
+    result = runner.run_local_model_inference({"order_no": "test", "open_components": []})
+
+    assert result["status"] == "DISABLED_BY_POLICY"
+    assert result["provider"] == "local_cline_litellm"
+    assert result["readiness_verdict"] == "UNVERIFIED"
+    source = MODULE_PATH.read_text(encoding="utf-8")
+    assert "OLLAMA_ENDPOINT" not in source
+    assert "MR_MINING_OLLAMA_URL" not in source
+    assert "urllib.request" not in source
+    assert "urlopen(" not in source
+
+
 def test_hourly_runner_stands_aside_while_queue_owns_lock(monkeypatch, tmp_path):
     lock_path = tmp_path / "zp01-queue-state.lock"
     monkeypatch.setattr(runner, "QUEUE_LOCK_PATH", lock_path)
@@ -45,13 +62,27 @@ def test_snapshot_id_override_rejects_noncanonical_values(monkeypatch):
         runner._resolve_snapshot_id()
 
 
-def test_load_cline_token_reads_only_the_named_key_from_env_file(monkeypatch, tmp_path):
-    token_file = tmp_path / "cline.env"
-    token_file.write_text("OTHER_SECRET=must-not-be-used\nCLINE_MCP_TOKEN='bridge-test-token'\n", encoding="utf-8")
-    monkeypatch.delenv("CLINE_MCP_TOKEN", raising=False)
-    monkeypatch.setenv("CLINE_MCP_TOKEN_FILE", str(token_file))
+def test_load_litellm_key_reads_only_the_named_key_from_owner_only_env_file(monkeypatch, tmp_path):
+    token_file = tmp_path / "litellm.env"
+    token_file.write_text(
+        "OTHER_SECRET=must-not-be-used\nLITELLM_MASTER_KEY='proxy-test-key'\n",
+        encoding="utf-8",
+    )
+    token_file.chmod(0o600)
+    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
+    monkeypatch.setenv("LITELLM_MASTER_KEY_FILE", str(token_file))
 
-    assert runner._load_cline_mcp_token() == "bridge-test-token"
+    assert runner._load_litellm_master_key() == "proxy-test-key"
+
+
+def test_load_litellm_key_rejects_group_or_world_readable_file(monkeypatch, tmp_path):
+    token_file = tmp_path / "litellm.env"
+    token_file.write_text("LITELLM_MASTER_KEY=must-not-load\n", encoding="utf-8")
+    token_file.chmod(0o644)
+    monkeypatch.delenv("LITELLM_MASTER_KEY", raising=False)
+    monkeypatch.setenv("LITELLM_MASTER_KEY_FILE", str(token_file))
+
+    assert runner._load_litellm_master_key() == ""
 
 
 def test_completed_scope_status_uses_worker_result_contract_without_false_zero():
@@ -532,6 +563,9 @@ def test_order_discovery_uses_mv_pp_order_keyset_and_aufk_cross_check(monkeypatc
             sql = arguments["sql"]
             if "FROM TRACE.MV_PP_ORDER" in sql:
                 assert arguments["binds"]["auart"] == "ZP01"
+                assert len(arguments["binds"]["date_from"]) == 8
+                assert len(arguments["binds"]["date_to"]) == 8
+                assert "ERDAT >= :date_from" in sql and "ERDAT <= :date_to" in sql
                 assert "V_PRODUCTION_PLAN" not in sql
                 assert arguments["limit"] == 500
                 if "after_aufnr" not in arguments["binds"]:
@@ -1156,16 +1190,33 @@ def test_collect_order_bom_evidence_fails_closed_without_afpo_verid(monkeypatch)
     assert version["status"] == "UNVERIFIED"
 
 
-def test_material_readiness_order_source_is_mv_pp_order_not_v_production_plan():
-    sql, binds = runner._build_mv_pp_order_candidate_query(None, 500)
+def test_material_readiness_order_source_is_date_bounded_mv_pp_order():
+    date_from, date_to = "20261201", "20261206"
+    sql, binds = runner._build_mv_pp_order_candidate_query(None, 500, date_from=date_from, date_to=date_to)
     assert "FROM TRACE.MV_PP_ORDER" in sql
     assert "FROM TRACE.V_PRODUCTION_PLAN" not in sql
     assert "AUART = :auart" in sql
+    assert "ERDAT >= :date_from" in sql and "ERDAT <= :date_to" in sql
     assert "ORDER BY AUFNR ASC" in sql
-    assert binds == {"auart": "ZP01"}
-    next_sql, next_binds = runner._build_mv_pp_order_candidate_query(("000001031075",), 500)
+    assert binds == {"auart": "ZP01", "date_from": date_from, "date_to": date_to}
+    next_sql, next_binds = runner._build_mv_pp_order_candidate_query(
+        ("000001031075",), 500, date_from=date_from, date_to=date_to,
+    )
     assert "AUFNR > :after_aufnr" in next_sql
-    assert next_binds == {"auart": "ZP01", "after_aufnr": "000001031075"}
+    assert next_binds == {
+        "auart": "ZP01", "date_from": date_from, "date_to": date_to,
+        "after_aufnr": "000001031075",
+    }
+
+
+def test_order_candidate_date_bounds_are_inclusive_and_validated(monkeypatch):
+    monkeypatch.setenv("MR_MINING_ORDER_LOOKBACK_DAYS", "7")
+    assert runner._order_candidate_date_bounds(today=runner.date(2026, 12, 6)) == (
+        "20261130", "20261206", 7,
+    )
+    monkeypatch.setenv("MR_MINING_ORDER_LOOKBACK_DAYS", "0")
+    with pytest.raises(ValueError, match="\[1, 3650\]"):
+        runner._order_candidate_date_bounds(today=runner.date(2026, 12, 6))
 
 
 def test_t460a_t460t_queries_keep_plant_and_english_text_scope():

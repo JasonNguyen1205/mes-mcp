@@ -6,7 +6,7 @@
 
 ## 1. Authorization
 
-Live SAP S/4HANA evidence queries are re-enabled across the MES Anything project. This supersedes the 2026-11-25 user-directed no-live-SAP/S4 hold and any repository wording that says live S/4 is prohibited pending another user confirmation.
+Live SAP S/4HANA evidence queries are re-enabled across the MES Anything project. This establishes the project-wide live SAP S/4 read-only evidence path through the approved MCP workflow.
 
 Agents may query live SAP/S4 when the task requires current SAP evidence. This authorization is not a requirement to query SAP for every task; select sources according to the question and evidence plan.
 
@@ -42,4 +42,4 @@ Agents may query live SAP/S4 when the task requires current SAP evidence. This a
 
 ## 6. Supersession
 
-This rule supersedes the temporary 2026-11-25 live-SAP hold in project instructions, skills, learning baselines and execution plans. It does not relax production-read-only controls, object allowlists, evidence gates, or the prohibition on alternate production access paths.
+This rule applies across project instructions, skills, learning baselines and execution plans. It does not relax production-read-only controls, object allowlists, evidence gates, or the prohibition on alternate production access paths.

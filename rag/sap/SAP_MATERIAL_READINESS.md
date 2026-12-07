@@ -724,7 +724,7 @@ Every join in this chain requires live key-level validation before being used as
 - **Readiness remains UNVERIFIED.** Remaining gates: validate BWART/`MDOC`/`MDOC_CP` reversal semantics, verify custom QM decision code and stock-posting effects, finish BOM status/change-number/effectivity and production-version validation, establish requirement-to-supply allocation beyond material-only candidates, and validate UOM conversion plus eligible supply by the 2026-10-24 need date. Do not claim READY or SHORTAGE.
 
 
-## 2026-10-20 — Blocker-closure follow-up (UOM/BOM/QM/MATDOC)
+## 2026-10-20 — UOM/BOM/QM/MATDOC evidence follow-up
 
 - All live business evidence below was collected through registered fixed-purpose MES MCP tools over the local Streamable HTTP endpoint. No direct DB client, SQL*Plus, generic `sap_query`, write, refresh, or fulfillment action was used. The public registry still does not expose `oracle_mes_read_only_query`.
 - **UOM conversion is now reconciled for the BOM quantities observed.** Live `sap_material_uom_evidence` for material `1825591` confirms base UOM `G`, no alternate MARM unit except `G`, and T006: `G` dimension MASS with `ZAEHL/NENNR=1/1000`; `KG` dimension MASS with `1/1`. SAP documentation labels these T006 fields as numerator/denominator for conversion to SI units, so 1 KG = 1,000 G. For `1847650`, base UOM is `M`, MARM has only `M`, and T006 confirms `MM` dimension LENGTH with `1/1000` and `M` with `1/1`; therefore 1 M = 1,000 MM. The raw material-specific MARM records do not define an alternate KG/MM row; standard dimension conversion comes from T006. Do not extend this conversion to unlike dimensions or material-specific packaging units without MARM evidence.

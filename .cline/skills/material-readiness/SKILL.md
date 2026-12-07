@@ -4,28 +4,9 @@ description: Multi-case evidence mining for MES/SAP material readiness using the
 version: 1
 ---
 
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP authorization — active read-only access (2026-12-05)
 
-Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
-
-This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
-
-- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
-- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
-- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
-- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
-- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
-- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
-
-
-## Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25)
-
-- User instruction re-enables live SAP S/4HANA and `@S4` queries across MES Anything through authenticated Local Cline MCP fixed-purpose tools. Use `sap_material_readiness_evidence` for one exact AUFNR (optional exact plant, max 200 RESB rows), `mes_intelligence_report` with `live_s4_enabled=true` only for exact-order `production_order`/`technical_process`, and `oracle_mes_read_only_query` for additional verified, allowlisted SELECT/WITH queries.
-- Keep production read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports. No DML/DDL, writes, MV refreshes, service/configuration/secret changes, restart or deployment without separate authorization.
-- `sap_query_mined_data` remains for indexed snapshots; distinguish indexed evidence from live observations. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
-
-
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, or deployment. Material Readiness worker activation is separately authorized on 2026-12-06, subject to independently verified pre-activation gates in `.cline/topics/material-readiness-worker-policy-20261206/current.md`; authorization does not mean the worker is active.
 
 # Material Readiness — Multi-Case Evidence Mining
 
@@ -33,10 +14,7 @@ This directive supersedes every older instruction that pauses live S/4, defaults
 - Use .cline/skills/mr-schema-discovery/SKILL.md to verify schema, columns, keys, relationships and page/checkpoint completeness before designing business joins.
 - Use .cline/skills/mr-production-orders/SKILL.md for bounded production-order discovery, SO/AUFNR identity normalization and confirmed date milestones.
 - The pagination helper at src/mes_mcp/pagination.py validates caller-supplied keyset page streams; the caller must supply a verified SQL fetcher and durable checkpoint store. Its existence does not itself authorize live mining or prove a live data scope complete.
-- The operator hold below remains in force for knowledge-discovery/worker-mining cycles unless the user explicitly re-enables them.
-
-## Operator hold and current source policy (2026-10-17)
-- The separate pause on starting/resuming Material Readiness knowledge-discovery/worker-mining cycles remains in force unless the user explicitly re-enables those cycles. The 2026-11-25 SAP/S4 authorization permits read-only SAP queries within an already active or separately authorized task; it does not itself start/resume a scheduled miner or worker cycle.
+- The operator hold on knowledge-discovery/worker-mining cycles (2026-10-17) is SUPERSEDED by the 2026-12-06 authorization in `material-readiness-worker-policy-20261206`. Pre-activation gates must be independently verified before activation. The 2026-11-25 SAP/S4 authorization permits read-only SAP queries within an already active or separately authorized task; it does not itself start/resume a scheduled miner or worker cycle.
 - Current readiness evidence excludes material-issue projections, transfer/issue history, MES staging/fulfillment views, MI sources, all IFS-named objects and TRACE.COMPONENT_USED. Historical sections below are audit context, not current source instructions.
 - SAP demand/procurement evidence and MES execution/destination evidence are separate contracts. Do not use staging/transfer/MI/issue evidence to upgrade pre-release readiness.
 - Reference `rag/sap/SAP_SD_PP_MM_BOM_STOCK_REFERENCE_2026-10-17.md` for the new user-provided SD–PP–MM/BOM/stock material. All table, field, movement and join claims there remain reference-only until verified through the unified MES MCP workflow.
@@ -119,7 +97,7 @@ A cycle is complete only when RAG-first lookup and live read-only evidence are d
 - This authorization covers data reads only. It does not authorize changing data, credentials, configuration, deployments, services, or access controls.
 - Every live query must still use the approved authenticated Local Cline MCP fixed-tool path. For exact-order RESB evidence use `sap_material_readiness_evidence(order_no, plant?, limit<=200)`; for additional SQL use `oracle_mes_read_only_query` with SELECT/WITH, verified columns, approved object allowlists, narrow bound predicates, bounded result sizes, deterministic ordering and stable pagination/checkpoints. Inspect query/tool constraints and source semantics before execution; avoid overlapping/heavy queries.
 - Search existing project knowledge and prior evidence first. For learning, analyze the broadest practical eligible population rather than overfitting to one case; report coverage, denominator, exclusions, exceptions, freshness, and incomplete pages. A read-only result is not automatically complete or correct.
-- This standing authorization does not cover writes, DDL/DML, materialized-view refreshes, service/configuration changes, secret changes, deployments, or starting/resuming worker-mining cycles. Preserve all existing work and secrets.
+- This standing read authorization does not cover writes, DDL/DML, materialized-view refreshes, service/configuration changes, secret changes or deployments. Worker activation is separately authorized on 2026-12-06 subject to the current worker policy's pre-activation gates. Preserve all existing work and secrets.
 
 
 ## SAP GR-blocked and QM interpretation guardrails (external reference checked 2026-10-21)
@@ -224,7 +202,7 @@ Read rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28.md before continuing th
 - 20002517 is configured as a phantom assembly at plant 6730 (T460A/T460T SOBSL=50, DUMPS=X); BOM 00007195 is only single-level evidence, not a validated effective explosion. Reconcile STAS/effectivity/change number and parent order BOM vs RESB before counting components.
 - 20002518 is externally procured at plant 6730 (MARC BESKZ=E). Batch 0000132074 reconciles MATDOC +243 receipt -122 consumption to 121 ST in EWM, but eligibility/QM/stock posting/allocation remain unresolved.
 - EWM product identity uses MARA.SCM_MATID_GUID16 RAW16 ↔ /SCWM/AQUA.MATID RAW16; T000.LOGSYS selects the relevant TMAPSTLOC mapping. AQUA is warehouse-level and has no LGORT; do not assert exact SLoc from quant rows.
-- Preserve the operator hold on starting/resuming worker-mining cycles. Current evidence did not verify a continuous SAP-to-ES miner or any mining* indices. Do not claim the miner is active.
+- The operator hold on worker-mining cycles (2026-10-17) is SUPERSEDED by the 2026-12-06 authorization in `material-readiness-worker-policy-20261206`. Pre-activation gates must be independently verified before activation. Do not claim the miner is active without verification.
 - Keep MR UNVERIFIED. This knowledge update does not authorize service/config changes or production writes.
 
 
@@ -244,7 +222,7 @@ This dated checkpoint supersedes the 2026-10-28 note that continuous SAP-to-ES m
 ## SAP catalogue-driven Elasticsearch discovery (2026-10-30)
 
 - Before MR discovery, read `rag/sap/SAP_METADATA_CATALOGUE.md`, `rag/sap/SAP_METADATA_RELATIONSHIP_CATALOGUE.md`, and `rag/sap/MATERIAL_READINESS_ES_DISCOVERY_WORKFLOW.md`. Pin catalogue version 1.0.0 and retain the workbook-only evidence status until verified.
-- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the automated MR discovery worker reads ES-indexed business data only through the registered MES MCP sap_query_mined_data tool and remains paused unless separately authorized. Coordinator-led live S/4 evidence through unified MES MCP is mandatory for current SAP facts; discover unclear schema from live DDIC first. SAP ES is not a fallback and is reserved for explicitly requested snapshot/history analysis.
+- Keep the miner and discovery worker separate. The miner populates ES using its approved bounded source workflow; the automated MR discovery worker reads ES-indexed business data only through the registered MES MCP sap_query_mined_data tool and was authorized for activation on 2026-12-06 per `material-readiness-worker-policy-20261206`. Pre-activation gates must be independently verified before activation.
 - Capture and validate the exact registered tool schema, query modes, index/source provenance, pagination, sort/aggregation behavior, freshness and completeness before business-data discovery. Never guess arguments or substitute direct Oracle, SAP, Elasticsearch clients or unregistered wrappers.
 - Use the catalogue to plan candidate relationships, not to assume joins. Verify exact keys, client scope, grain, cardinality, duplicate/null/fan-out behavior and coverage. Keep all candidate paths unverified until evidence is complete.
 - No arbitrary discovery caps on orders, materials, tables or relationship candidates. Use deterministic keyset pagination and reconcile per-page and grouped totals. Never limit a base relation before a join where it can hide matches.
@@ -259,12 +237,12 @@ Read and follow `rag/mes/MES_SAP_PRODUCTION_LEVEL_ROUTING_MODEL.md` for every ta
 
 ## SAP business-object access policy
 
-SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker remains Elasticsearch-indexed-only through sap_query_mined_data and remains paused unless separately authorized. This worker boundary does not prohibit coordinator-led exact-order live S/4 reads through authenticated Local Cline `sap_material_readiness_evidence` or report-level `mes_intelligence_report` opt-in. Additional SQL uses `oracle_mes_read_only_query` with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots. `sap_order_material_staging_readiness` is MES execution context only, not pre-release readiness evidence.
+SAP business-row queries require explicit membership in the approved SAP_OBJECTS allowlist or the approved namespaced-object set. Syntactic validity and metadata visibility do not grant business-row access. Metadata-only candidates remain separate. Unknown objects are rejected; do not widen allowlists to complete a task. The automated Material Readiness discovery worker was authorized for activation on 2026-12-06 per `material-readiness-worker-policy-20261206`. Pre-activation gates must be independently verified before activation. This worker boundary does not prohibit coordinator-led exact-order live S/4 reads through authenticated Local Cline `sap_material_readiness_evidence` or report-level `mes_intelligence_report` opt-in. Additional SQL uses `oracle_mes_read_only_query` with verified metadata, approved allowlists, SELECT/WITH, binds, bounded pagination and timeouts. Keep live S/4 evidence distinct from indexed ES snapshots. `sap_order_material_staging_readiness` is MES execution context only, not pre-release readiness evidence.
 
 
 ## Latest live ZP01 validation checkpoint — 2026-11-25
 
-See `outputs/mes-learning/MATERIAL_READINESS_ZP01_LIVE_VALIDATION_2026-11-25.md/.json` and the agent handoff at `/home/jason_nguyen/mes-anything/knowledge/agent-briefings/MES_ANYTHING_AGENT_KNOWLEDGE_HANDOFF_2026-11-26.md`. Ten orders (1030901, 1031075, 1031102, 1031364, 1031464, 1031479, 1031638, 1031652, 1031668, 1031669), plants 1020/6730: 125 RESB lines, 103 material/plant pairs, 9/10 orders; 87 EBAN candidates (18 active, 69 deleted, all release fields blank); 57 EKPO items (56 active, 1 deleted), 50 EKKO headers with blank header release field, no EBKN/EKKN order assignment; 27 QALS / 26 QAVE with one missing QAVE; 100/100 MARA base UOM and zero RESB/EBAN/EKPO UOM mismatches; MKAL/MAST/STKO checks 10/10 with one STAS LKENZ conflict in BOM 00007350. Exact MARD/MCHB stock scope had no non-zero checked stock. MSKU/MSLB pair coverage is partial. Final verdict remains UNVERIFIED, BLOCKED_NOT_READY_FOR_RELEASE, SHORTAGE NOT_PROVEN. Do not infer eligibility from raw movement or material-only PR/PO matches. MR worker/miner remains paused; bounded read-only queries do not imply permission to resume it.
+See `outputs/mes-learning/MATERIAL_READINESS_ZP01_LIVE_VALIDATION_2026-11-25.md/.json` and the agent handoff at `MES_ANYTHING_AGENT_KNOWLEDGE_HANDOFF_2026-11-26.md`. Ten orders (1030901, 1031075, 1031102, 1031364, 1031464, 1031479, 1031638, 1031652, 1031668, 1031669), plants 1020/6730: 125 RESB lines, 103 material/plant pairs, 9/10 orders; 87 EBAN candidates (18 active, 69 deleted, all release fields blank); 57 EKPO items (56 active, 1 deleted), 50 EKKO headers with blank header release field, no EBKN/EKKN order assignment; 27 QALS / 26 QAVE with one missing QAVE; 100/100 MARA base UOM and zero RESB/EBAN/EKPO UOM mismatches; MKAL/MAST/STKO checks 10/10 with one STAS LKENZ conflict in BOM 00007350. Exact MARD/MCHB stock scope had no non-zero checked stock. MSKU/MSLB pair coverage is partial. Final verdict remains UNVERIFIED, BLOCKED_NOT_READY_FOR_RELEASE, SHORTAGE NOT_PROVEN. Do not infer eligibility from raw movement or material-only PR/PO matches. MR worker/miner was authorized for activation on 2026-12-06 per `material-readiness-worker-policy-20261206`; pre-activation gates remain in force.
 
 
 ## Fixed-purpose live Material Readiness reader — 2026-11-27
@@ -272,7 +250,7 @@ See `outputs/mes-learning/MATERIAL_READINESS_ZP01_LIVE_VALIDATION_2026-11-25.md/
 - `sap_material_readiness_evidence` is the bounded live S/4 RESB and candidate-procurement reader for one exact 7–12 digit AUFNR, optional exact four-digit plant, maximum 200 rows. Preserve its evidence status, source profile, demand rows, open quantities, UOM, need dates, candidate PO/PR references and completeness flags.
 - `sap_order_material_staging_readiness` is a separate MES staging/fulfillment reader for one exact AUFNR, maximum 300 rows. Report it separately; never use it to prove SAP pre-release component readiness.
 - The overall MR verdict remains UNVERIFIED until independent stock, MATDOC/reversal, QM usage decision, UOM conversion, order allocation and need-date coverage are reconciled. Missing RESB procurement references do not prove no supply; same-material PO candidates do not prove allocation.
-- The background MR worker/miner remains paused. The 2026-11-27 blocker-completion instruction permits coordinator-led one-off bounded reads and code/test/service reloads, not background worker activation or secret/config mutation.
+- The background MR worker/miner was authorized for activation on 2026-12-06 per `material-readiness-worker-policy-20261206`. Pre-activation gates must be independently verified before activation. The 2026-11-27 blocker-completion instruction permits coordinator-led one-off bounded reads and code/test/service reloads.
 
 ## Mandatory English-only project authoring
 

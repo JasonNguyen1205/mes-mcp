@@ -1,8 +1,6 @@
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP authorization — active read-only access (2026-12-05)
 
-Canonical SAP policy: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
-Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join/cardinality semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis or a separate live-vs-snapshot comparison. If live access is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport. Preserve SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded deterministic pagination, timeouts and production-read-only controls. The background MR worker/miner remains paused; this does not restrict coordinator-led live S/4 reads. UQ-005 is closed: upstream has not updated MES_INTERNAL_UID.CURRENT_LOCATION; it is stale and not current WIP/station location.
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through the authenticated LiteLLM MCP proxy → registered Local Cline MCP / Unified MES MCP tools. Production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, and deployment remain prohibited without separate authorization. Material Readiness worker activation was explicitly authorized on 2026-12-06; the worker remains disabled until the current pre-activation gates in .cline/topics/material-readiness-worker-policy-20261206/current.md are independently verified.
 
 # Material Readiness Live Mining (MR 83835)
 

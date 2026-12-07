@@ -20,6 +20,8 @@ class EvidenceRef:
     source: str
     detail: str
     observed_at: datetime | None = None
+    case_id: str | None = None
+    counterexample: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -213,6 +213,6 @@ Use these labels consistently:
 
 At the 2026-11-16 code review, TRACE.SAP_OPERATION_LIST was not present in the then-current ALLOWED_TABLE_PREFIXES, and only schema metadata had been verified. That was the policy/evidence state at that time.
 
-The blanket hold was superseded by the user's 2026-11-25 project-wide re-enablement of live SAP/S/4 read-only access and the approved live MES MCP read-only workflow. On 2026-11-26, bounded SAP_OPERATION_LIST, V_PRODUCTION_PLAN and TRACE.ROUTING business rows were returned through approved semantic/read-only MCP tools for exact SO/Part scopes documented above. Do not use the 2026-11-16 gate as a current prohibition.
+Live SAP/S/4 read-only evidence is available through the approved live MES MCP read-only workflow. On 2026-11-26, bounded SAP_OPERATION_LIST, V_PRODUCTION_PLAN and TRACE.ROUTING business rows were returned through approved semantic/read-only MCP tools for exact SO/Part scopes documented above. Do not use the 2026-11-16 gate as a current prohibition.
 
 Current restrictions remain: no direct DB/SQL*Plus/SAP/ES clients, no MCP bypass, no DML/DDL or production writes, no unbounded queries, and no service/configuration/credential changes without separate authorization. Work Center-to-level mapping and SO-specific route effectivity remain UNVERIFIED.

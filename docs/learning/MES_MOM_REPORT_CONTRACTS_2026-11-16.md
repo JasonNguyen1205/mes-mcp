@@ -354,7 +354,7 @@ The actual SO 1030671 / Part 01899400 report was executed with explicit opt-in o
 
 ## SAP/S4 authorization supersession and unit-traceability validation amendment — 2026-11-25
 
-- The temporary no-live-S/4 hold recorded on 2026-11-25 is superseded by the user's explicit re-enablement later on 2026-11-25. Live SAP reads are again permitted through unified MES MCP `oracle_mes_read_only_query` under the project-wide read-only/allowlist/evidence policy. The governed report's narrower exact-order `live_s4_enabled=true` gate remains in force.
+- Live SAP reads are again permitted through unified MES MCP `oracle_mes_read_only_query` under the project-wide read-only/allowlist/evidence policy. The governed report's narrower exact-order `live_s4_enabled=true` gate remains in force.
 - A bounded live MES case for FA SO 1030247 / Part 20003377 and PCBA SO 1030248 / Part 20007381 verified the exact panel→PCB→FRIWO/Internal UID→customer EXTERNAL_UID chain for 21 products.
 - Exact Housing→FINISHED_GOOD_PS two-column matches were 17/21. The 17 matched units had 17 PCS, 4 Box IDs and 1 Pallet ID with full identifiers and timestamps. Four keys were not found in current FINISHED_GOOD_PS by either exact key; do not infer their disposition.
 - Exact source rows and envelopes are preserved in outputs/mes-learning/MES_MOM_GENEALOGY_VALIDATION_1030247_1030248_2026-11-25.md and companion JSON artifacts.

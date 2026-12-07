@@ -1,11 +1,10 @@
 # RDC-first execution policy
 
-**Scope:** ChatGPT coordinator and all work performed against the MES Anything repositories on FVN-ML-001. This policy supplements, and does not weaken, the production safety and evidence rules in `.clinerules/00-core.md`.
+**Scope:** ChatGPT coordinator and all work performed against MES Anything repositories. Primary RDC control target: FVN-NB-151 (device ID 4195078a-b9ca-4e15-a84c-0596d16928b0). Canonical workspaces/runtime currently remain on FVN-ML-001 and are accessed through SSH workspace aliases from NB-151. This policy supplements, and does not weaken, the production safety and evidence rules in .clinerules/00-core.md.
 
 ## Default execution mode
 
-1. **Direct RDC first.** When FVN-ML-001 is online and the authorized RDC tools support the operation, ChatGPT should inspect and execute repository work directly through RDC: read/search files, inspect git state, edit narrowly, run tests/linters/compilation, inspect logs and review diffs.
-2. **Do not delegate by default.** Do not create or dispatch a Local Cline task merely to perform work that ChatGPT can safely and reliably perform through RDC.
+1. **Primary RDC identity and default execution.** Resolve the RDC computer by exact device ID 4195078a-b9ca-4e15-a84c-0596d16928b0, then read its dynamic OS hostname. The current RDC device is FVN-NB-151; do not target historical ML-001 RDC registrations. Canonical repositories and runtime remain on FVN-ML-001 and are accessed from NB-151 through the SSH aliases. Local Cline MCP remains the default engineering agent for ordinary delegated work; MES MCP handles governed domain tools through authenticated Local Cline. **Explicit direct-RDC override:** when the user requests direct RDC execution, use RDC on NB-151 and SSH only to access the remote repository; verify the remote hostname, exact repository root, branch and worktree before editing. Preserve all existing changes and independently verify the diff/tests. Do not dispatch a Cline task for an explicit direct-RDC request. Direct file editing does not authorize direct database access or bypass LiteLLM for MCP calls.
 3. **Cline is an optional execution resource.** Delegate only when there is a concrete reason: a long-running autonomous task, independent parallel work, a Cline-specific tool/skill/runtime requirement, or a task whose scope cannot be executed reliably through the available RDC actions. State the reason and bounded deliverables before dispatch.
 4. **No duplicate workers.** Before dispatching, inspect current Cline processes, sessions, tasks and worktrees. Reuse an active task only if it is demonstrably the same approved scope; otherwise wait or coordinate. Never launch overlapping workers against the same files.
 5. **Independent verification is mandatory.** Treat worker summaries as claims, not proof. Re-read changed files, inspect the exact diff, run focused tests and relevant checks through RDC, and report actual outputs. A worker's exit code alone is not sufficient.
@@ -17,7 +16,7 @@
 
 ## Relationship to Cline-only tool rules
 
-The Cline-specific restrictions in `.clinerules/00-core.md` govern what a Cline agent may call from its own execution context. They do not prohibit the ChatGPT coordinator from using the separately authorized RDC tools directly. The existing explicit direct-work override and remote-work mode remain in force. Neither route may bypass production-data controls.
+The Cline-specific restrictions in .clinerules/00-core.md govern what a Cline agent may call from its own execution context. They do not prohibit the ChatGPT coordinator from using the separately authorized RDC tools directly. The explicit direct-work override means RDC on NB-151 is the control surface and SSH aliases provide access to the ML-001 remote workspaces. Local Cline MCP remains the default for delegated repository operations; direct-RDC requests are executed directly and must not be delegated. MES MCP handles governed domain tools via authenticated Local Cline. Neither route may bypass production-data controls.
 
 ## Required work ledger
 

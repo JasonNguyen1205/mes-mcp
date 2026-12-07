@@ -62,7 +62,7 @@ Material Readiness and lifecycle status remain UNVERIFIED.
 
 ## 2026-11-25 — Superseded by unified execution plan
 
-The Cycle 11 findings above remain historical, scoped evidence. Continue from `docs/learning/MES_ANYTHING_EXECUTION_PLAN_2026-11-25.md`, `docs/learning/MES_ANYTHING_EXECUTION_GAP_REGISTER_2026-11-25.md` and `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md`. The temporary no-live-S/4 hold was superseded by the user's explicit re-enablement on 2026-11-25. Live SAP S/4 / `@S4` reads are permitted only through unified MES MCP `oracle_mes_read_only_query` with SELECT/WITH-only, verified metadata, allowlists, binds, bounded pagination and timeouts. `sap_query_mined_data` remains the indexed-ES path; distinguish historical snapshots from live observations. MES live evidence remains approved MES MCP read-only only. The MES/MOM process catalogue remains candidate pending broader source-scoped validation.
+The Cycle 11 findings above remain historical, scoped evidence. Continue from `docs/learning/MES_ANYTHING_EXECUTION_PLAN_2026-11-25.md`, `docs/learning/MES_ANYTHING_EXECUTION_GAP_REGISTER_2026-11-25.md` and `docs/learning/MES_MOM_PROCESS_MATRIX_2026-11-25.md`. Live SAP S/4 / `@S4` reads are permitted only through unified MES MCP `oracle_mes_read_only_query` with SELECT/WITH-only, verified metadata, allowlists, binds, bounded pagination and timeouts. `sap_query_mined_data` remains the indexed-ES path; distinguish historical snapshots from live observations. MES live evidence remains approved MES MCP read-only only. The MES/MOM process catalogue remains candidate pending broader source-scoped validation.
 
 
 ## 2026-11-25 — Bounded MES genealogy validation checkpoint

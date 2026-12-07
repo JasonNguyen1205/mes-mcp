@@ -1,15 +1,13 @@
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP authorization — active read-only access (2026-12-05)
 
-Canonical SAP policy: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
-Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join/cardinality semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis or a separate live-vs-snapshot comparison. If live access is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport. Preserve SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded deterministic pagination, timeouts and production-read-only controls. The background MR worker/miner remains paused; this does not restrict coordinator-led live S/4 reads. UQ-005 is closed: upstream has not updated MES_INTERNAL_UID.CURRENT_LOCATION; it is stale and not current WIP/station location.
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, deployment, or Material Readiness worker/miner activation. The Material Readiness background worker/miner remains paused unless separately re-enabled.
 
 # MES Anything Roadmap Execution — 2026-12-01
 
 ## CURRENT USER OVERRIDE — 2026-12-01 (highest authority)
 - User instruction: query when evidence is needed; do not impose obsolete blanket restrictions.
 - Live SAP S/4HANA / @S4 read-only queries are permitted on demand through authenticated Local Cline MCP → Unified MES MCP. No separate per-query approval prompt.
-- Material Readiness mining/worker is not blanket-paused; use the approved workflow when needed.
+- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. The automated Material Readiness background worker/miner remains paused unless separately re-enabled.
 - Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, raw Elasticsearch, alternate transports, production writes/DDL, secrets/config changes, service restarts, deployments, knowledge promotion or Git cleanup/commit/push without separate authorization.
 - This override supersedes every older pause/authorization note below, which remains historical context only.
 
@@ -23,7 +21,7 @@ Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → un
 - Execute the assigned work and verify it with captured tool output, source evidence, file inspection and tests where appropriate.
 - Live SAP S/4HANA / @S4 read-only queries are permitted on demand through authenticated Local Cline MCP → Unified MES MCP.
 - MES production reads must use authenticated Local Cline MCP → approved unified MES MCP read-only tools. Never use direct Oracle/SQL*Plus, raw Elasticsearch, direct database clients or alternate transports.
-- Material Readiness mining/worker is not blanket-paused; use the approved workflow when needed.
+- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. The automated Material Readiness background worker/miner remains paused unless separately re-enabled.
 - No production writes, DDL, MV refresh, service restart/reload, deployment, secret/config changes, publisher/PPDS retry, Git reset/clean/stash/checkout/commit/push, or bulk staging.
 - Preserve all pre-existing dirty work and runtime data. If authorization or an approved tool is missing, mark BLOCKED with the exact evidence; do not bypass it.
 - Project-authored content and reports must be English only.
@@ -618,3 +616,12 @@ Append to the coordinator report (`outputs/mes-anything-teams/2026-12-03/mes-uq0
 - No source changes made; no production queries/data access; no service/config/deployment changes; no Git operations. All pre-existing dirty worktrees preserved.
 - W4 status: CODE COMPLETE / TEST PASS; downstream sync BLOCKED by infrastructure. Not a release gate but a verified deliverable for the roadmap.
 
+
+
+## RDC host identity and remote workspace checkpoint — 2026-12-07
+
+- Primary RDC control device is FVN-NB-151, stable RDC device ID 4195078a-b9ca-4e15-a84c-0596d16928b0. Resolve RDC by exact ID and read the dynamic OS hostname each run.
+- Canonical repositories and current runtime remain on remote host FVN-ML-001. From NB-151, use SSH aliases mes-workspace, mes-anything-workspace, local-cline-workspace and iaef-workspace; verify the remote hostname and exact repository root.
+- This updates RDC control identity and workspace routing only. It does not migrate repository data, model weights, Docker/Elasticsearch/Qdrant state, credentials or running services.
+- Preserve all pre-existing dirty work. Do not mass-replace ML-001 service endpoints or historical evidence. Do not restart services, deploy or change credentials as part of this checkpoint.
+- Canonical policy: /home/jason_nguyen/mes-mcp/docs/operations/RDC_HOST_IDENTITY_AND_REMOTE_WORKSPACE_2026-12-07.md.

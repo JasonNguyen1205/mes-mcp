@@ -3,7 +3,7 @@
 **Version:** 1.0  
 **Installed:** `.clinerules/99-ifs-exclusion.md`  
 **Effective Date:** 2026-10-15  
-**Status:** Active Admin Rule (Highest Priority). Supersedes any prior instruction that allowed `IFS_*` table/view access.
+**Status:** Active Admin Rule (Highest Priority among repository-level admin rules; subject to newer explicit user directives and platform/developer safety constraints). Supersedes any prior instruction that allowed `IFS_*` table/view access.
 
 ## The Rule
 

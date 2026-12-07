@@ -23,7 +23,7 @@ This file is retained because existing Cline policy loaders and documentation ma
 4. No DML/DDL, production writes, materialized-view refresh, secret/configuration changes, service restart or deployment during research without separate explicit authorization.
 5. A metadata error, timeout, empty page, incomplete pagination or missing join is `UNVERIFIED/GAP`, not proof of object absence or zero activity.
 6. Preserve the MR exclusions: IFS-named objects and `TRACE.COMPONENT_USED`; current pre-release MR also excludes material-issue projections, transfer/issue history, MES staging/fulfillment and MI sources as defined in the canonical project policy.
-7. Preserve the standing bounded read-only MR authorization and operator hold exactly as documented in `mes-anything/AGENTS.md` and the MR skill. The authorization does not permit writes, runtime changes or activation of a worker-mining cycle.
+7. Preserve bounded read-only MR authorization and all production safeguards. The former worker-mining operator hold is superseded by the 2026-12-06 explicit activation authorization; follow .cline/topics/material-readiness-worker-policy-20261206/current.md for pre-activation gates. This does not authorize production writes, secrets/config changes, service changes, or deployment.
 8. Keep global Cline/agent policies for general coding and development unchanged; project-specific MES/SAP/MR rules belong in the project policy and domain skills.
 
 ## Historical content

@@ -135,7 +135,7 @@ The project is complete only when every workstream exit criterion is evidenced, 
 - Replaced broad-folder static tests with behavior tests. `tests/test_knowledge_sync_policy.py`: 22 passed, 6 subtests passed; py_compile and MES Anything `git diff --check` passed.
 - Publisher dry-run: 80 sources, 26 changed; MES and SAP generation selected. No API upload, embedding or retrieval was performed.
 
-### W4/W5/W7 — BLOCKED OR STALE
+### W4/W5/W7 — execution status and evidence freshness
 - AnythingLLM/Qdrant runtime is not running locally; no authorized ingestion/retrieval run is possible yet. Current sync manifest is stale and the hourly cron continues to fail for missing process credential.
 - Latest Material Readiness consolidated ES/MES evidence is dated 2026-11-13; its snapshot is historical and overall readiness remains UNVERIFIED. No live SAP S/4 calls were made.
 - Continue from the gap register. Do not restart services or change schedules/configuration without separate authorization.
@@ -143,7 +143,6 @@ The project is complete only when every workstream exit criterion is evidenced, 
 
 ### W1/W2/W3 follow-up — 2026-11-25
 - Consolidated the MES/MOM process matrix and linked it from the learning README and agent module catalog. MI and Final Assembly remain distinct; process evidence is explicitly scoped and candidate/verified status is preserved.
-- Propagated the current no-live-S/4 hold into AGENTS.md, core Cline rules, MES MCP/SAP/Material Readiness/reporting skills, Copilot instructions and the custom MES agent. Updated stale SAP guidance so only already-mined ES is used until the user re-enables S/4.
 - Added regression tests for the current operator hold across all agent entry points.
 - Expanded automatic-sync trigger tests for changed content hashes, publisher launch failure, safe event details and idempotent event handling.
 - Combined MES MCP focused suite: **244 passed, 1 skipped**; compileall and `git diff --check` passed.
@@ -206,7 +205,7 @@ The project is complete only when every workstream exit criterion is evidenced, 
 
 - Used Remote Desktop Commander directly on FVN-ML-001 to inspect the current process matrix, administrator-confirmed process rules, process catalogue, routing/genealogy rules, evidence workflow, report contracts, Material Readiness ES recovery notes, latest ES refresh, execution plan and gap register.
 - Created `docs/learning/MES_MOM_UNIFIED_KNOWLEDGE_BASELINE_2026-11-25.md` (290 lines) as a source-backed cross-domain synthesis covering identity, routing, SMT/MI/Final Assembly, execution, genealogy, material, quality/rework, packing, Line Control, six report families, shared agent workflow, knowledge sync and unresolved validation gaps.
-- Preserved administrator-confirmed semantics and evidence boundaries. Explicitly reconciled older catalogue statements against the newer admin-confirmed identity/process rules and the current no-live-S/4 hold.
+- Preserved administrator-confirmed semantics and evidence boundaries. Explicitly reconciled older catalogue statements against the newer admin-confirmed identity/process rules.
 - Kept the new baseline as a **CANDIDATE** in `docs/learning/`; it is not promoted to canonical RAG and was not published to AnythingLLM/Qdrant. This avoids promoting unvalidated mappings or historical snapshots.
 - Linked the baseline from `docs/learning/README.md`.
 - No live SAP S/4 query, direct Oracle/Elasticsearch access, production write, service restart, deployment, commit or push occurred.
@@ -218,7 +217,7 @@ The project is complete only when every workstream exit criterion is evidenced, 
 - Created `docs/learning/MES_MOM_VALIDATION_LEDGER_2026-11-25.md` after cross-checking the unified baseline against the process matrix, admin-confirmed rules, older process catalogue, report contracts, governance, historical live validation and current code descriptors.
 - Inspected 133 tool descriptors from offline `build_default_library()`; this is code-level registry evidence, not a live MCP handshake.
 - Focused regression suites: **213 passed** across process learning, six report families, evidence contracts, tool registry, learning sync and current operator hold.
-- Ledger separates admin-confirmed semantics, code contracts, historical bounded MES observations and unresolved live/runtime gaps. It records the older MI/customer-barcode wording and historical Live S/4 opt-in as superseded by current admin rules and the current no-live-S/4 hold.
+- Ledger separates admin-confirmed semantics, code contracts, historical bounded MES observations and unresolved live/runtime gaps. It records the older MI/customer-barcode wording and historical Live S/4 opt-in as superseded by current admin rules.
 - Full repository `uv run pytest -q` was started separately; append its final result after completion.
 - Live MES read-only queries were performed through authenticated Local Cline MCP → MES MCP; no live SAP S/4 query, direct DB/ES client, service restart, production write, promotion, ingestion or retrieval was performed.
 

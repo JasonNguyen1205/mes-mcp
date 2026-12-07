@@ -46,7 +46,7 @@ Focused suite command:
 ## 3. Source conflicts and precedence decisions
 
 1. **MI terminology in the 2026-11-16 process catalogue:** its §1.1 describes MI as a customer barcode family. This conflicts with administrator-confirmed process semantics: MI / Link Panel is the panel-to-unit linking process, while GSID/STIHL are customer barcode families. The baseline and process matrix retain the admin-confirmed distinction. The older catalogue statement must not be reused.
-2. **Historical Live S/4 opt-in in the 2026-11-20 report-contract amendment:** it describes a per-request `live_s4_enabled` path. The temporary no-live-S/4 hold recorded earlier on 2026-11-25 was superseded by the user's explicit re-enablement later that day. Project-wide live read-only SAP access is permitted through unified MES MCP; the governed report still retains its narrow per-request `live_s4_enabled` gate and fixed-purpose RESB reader.
+2. **Historical Live S/4 opt-in in the 2026-11-20 report-contract amendment:** it describes a per-request `live_s4_enabled` path. Project-wide live read-only SAP access is permitted through unified MES MCP; the governed report still retains its narrow per-request `live_s4_enabled` gate and fixed-purpose RESB reader.
 3. **Historical Material Readiness source permissions:** older catalogue and report text includes SAP live-source examples and material-source approvals from earlier periods. Current source exclusions, approved unified MES MCP access path and the separate worker-cycle pause take precedence. Do not revive an excluded MES/material source based on an old document.
 4. **Traceability preview:** `preview_traceability` is a fixed placeholder. Its registration is not production traceability evidence; tests explicitly preserve this limitation.
 5. **Historical validation statuses:** statements such as LIVE_ROWS_VERIFIED or VERIFIED apply only to the exact dates, objects, filters and rows in their original evidence reports. They are not current universal certification.
@@ -58,7 +58,6 @@ Focused suite command:
 - A tool descriptor or offline test proves code contract only, not source correctness or live runtime availability.
 - A zero-row result is scoped not-found only; error, timeout, partial pagination and stale index are separate states.
 - Preserve full barcode/serial/order identifiers verbatim; do not replace detailed membership with aggregate counts.
-- Keep live S/4 denied until the user explicitly changes the hold.
 - Keep candidate learning documents outside canonical RAG until evidence validation and explicit approval.
 - Repository/RAG presence, publisher trigger, HTTP health, upload or vector count alone do not prove exact-source retrieval.
 

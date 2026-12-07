@@ -7,7 +7,7 @@
 
 ## 1. Project authorization and report-level opt-in
 
-- Project-level live S/4 read-only access is re-enabled by explicit user instruction dated 2026-11-25; it is no longer prohibited by the temporary operator hold.
+- Project-level live S/4 read-only access is re-enabled by explicit user instruction dated 2026-11-25.
 - The governed report API retains a narrower report-level opt-in (`live_s4_enabled=true`) for exact SO-scoped `production_order` and `technical_process` reports. This is a fixed-purpose guardrail, not a request for the user to re-authorize the project.
 - The request must include an exact numeric `order_no`; the report planner normalizes it to the 12-character SAP AUFNR.
 - The user-facing opt-in is `mes_intelligence_report(..., live_s4_enabled=true)`.

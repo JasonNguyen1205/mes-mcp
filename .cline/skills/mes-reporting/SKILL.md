@@ -4,34 +4,9 @@ description: Reusable MES/MOM report orchestration with request interpretation, 
 version: 4
 ---
 
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP authorization — active read-only access (2026-12-05)
 
-Canonical policy to load before SAP research: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
-
-This directive supersedes every older instruction that pauses live S/4, defaults SAP research to Elasticsearch mining, or treats the 2026-11-30 PPDS exception as the only permitted live scope.
-
-- Mandatory source for current SAP facts: use live SAP S/4HANA through authenticated Local Cline MCP → unified MES MCP (oracle_mes_read_only_query or the exact registered fixed-purpose SAP tool). Do not substitute SAP Elasticsearch mining for live evidence.
-- Schema-first rule: when a table, view, column, datatype, key, join, cardinality, or semantic contract is unclear, discover it from live S/4 DDIC/catalog metadata first. Then validate exact objects/columns and bounded business rows. Never infer schema from ES index mappings, mined documents, naming similarity, old reports, or generic SAP knowledge.
-- No mining fallback: if live metadata/query is unavailable, denied, times out, or the object is not allowlisted, report the exact BLOCKED / UNVERIFIED reason and stop that source path. Do not use ES mining to fill the live-data gap. ES mining is permitted only when the user explicitly asks for snapshot/history analysis or a separate live-vs-snapshot comparison; label its snapshot timestamp and provenance.
-- Read-only controls remain mandatory: SELECT/WITH only; approved SAP object allowlist; verified metadata; bind variables; narrow exact filters; bounded deterministic pagination; explicit timeout; preserve row grain, raw keys, UOM, timestamps and completeness. No direct Oracle/SQL*Plus/SAP/HANA clients, direct Elasticsearch, DB shells or alternate transports.
-- This instruction authorizes task-relevant live read-only SAP evidence through the approved MCP route; it does not authorize DML/DDL, production writes, MV refreshes, allowlist bypass, secrets/config changes, service restarts, deployments, or activating the paused Material Readiness worker/miner.
-- MES_INTERNAL_UID.CURRENT_LOCATION: user clarified on 2026-12-02 that this field has not been updated upstream. Treat it as stale/non-maintained metadata, never as current WIP/station location. UQ-005 is resolved as a knowledge question; do not reopen it unless the upstream update mechanism or an explicit data-fix investigation is requested.
-
-
-## CURRENT USER INSTRUCTION OVERRIDE — 2026-11-27
-
-Current SAP facts MUST use live SAP S/4 read-only queries through authenticated Local Cline MCP → unified MES MCP. Discover unclear schema from live DDIC first. Never use ES mining as fallback; use it only for explicitly requested snapshot/history analysis. MES reads remain on the approved read-only route.
-
-Material Readiness is a pre-production gate during order preparation. If reliable MES evidence confirms an order is already running, do not require/repeat pre-production readiness as a release prerequisite; monitor staging, fulfillment, consumption and discrepancies. Released-but-not-running is not Running.
-
-## Historical SAP/S4 access note — 2026-11-25 (superseded)
-
-- User instruction re-enables live SAP S/4HANA and `@S4` queries across MES Anything through authenticated Local Cline MCP fixed-purpose tools. Use `mes_intelligence_report` with `live_s4_enabled=true` only for exact-order `production_order`/`technical_process`; use `sap_material_readiness_evidence` for one exact AUFNR (optional exact plant, max 200 RESB rows); use `oracle_mes_read_only_query` for additional verified, allowlisted SELECT/WITH queries.
-- Keep production read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports. No DML/DDL, writes, MV refreshes, service/configuration/secret changes, restart or deployment without separate authorization.
-- `sap_query_mined_data` remains for indexed snapshots; `mes_rag_search` is curated knowledge only; `sap_order_material_staging_readiness` is separate MES staging, not SAP MR readiness. Distinguish all provenance classes. See `inputs/SAP_S4_LIVE_ACCESS_REENABLEMENT_2026-11-25.md`.
-
-
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, or deployment. Material Readiness worker activation is separately authorized on 2026-12-06 subject to independently verified pre-activation gates in .cline/topics/material-readiness-worker-policy-20261206/current.md; authorization does not mean the worker is active.
 
 # MES/MOM Reporting Skill — Shared Report Workflow
 
@@ -283,7 +258,6 @@ The unified brief consolidates order identity/date rules, panel/UID/customer bar
 
 Completed demonstration report: outputs/mes-mom-reports/2026-11-27/traceability/SO_1030247_PART_20003377_COMPLETED_TRACEABILITY_REPORT.md. The report artifact is complete; its business disposition remains PARTIAL/AT_RISK because 97 of 353 linked units were not found in current FINISHED_GOOD_PS by exact keys and their disposition is unresolved.
 
-Historical policy marker (superseded by the current project pause): Current SAP/S4 access rule — live read-only access re-enabled (2026-11-25). This dated project-wide re-enablement is not a blanket authorization for live S/4 queries; follow the latest user instruction and any narrowly scoped exception only.
 
 
 ## Project language standard

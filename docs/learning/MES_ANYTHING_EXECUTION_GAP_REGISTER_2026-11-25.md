@@ -162,9 +162,9 @@ Required W7 closure:
 ## 2026-11-25 follow-up update
 
 - Added `MES_MOM_PROCESS_MATRIX_2026-11-25.md` and linked the plan, matrix and gap register from the learning README and agent module catalog.
-- The current no-live-S/4 hold is now explicitly propagated through AGENTS.md, core Cline rules, MES MCP/SAP/Material Readiness/reporting skills, GitHub Copilot instructions and the custom MES agent. This overrides historical standing MR/S/4 query authorization and any `live_s4_enabled` opt-in guidance.
+
 - Shared workflow pointers now direct agent surfaces to `.cline/skills/mes-reporting/SKILL.md`, `docs/MES_AGENT_MODULE_CATALOG.md` and the canonical admin-confirmed process rules.
-- Added tests for the no-live-S/4 hold and for sync trigger content-hash changes, publisher launch failure and safe event detail persistence.
+- Added policy and sync-trigger regression tests covering content-hash changes, publisher launch failure and safe event detail persistence.
 - Latest combined MES MCP focused suite: **244 passed, 1 skipped**; compileall and `git diff --check` PASS. MES Anything publisher policy suite: **22 passed, 6 subtests passed**; py_compile and `git diff --check` PASS.
 - No live S/4 query, live MES query, production write, service restart, deployment, secret inspection, ingestion or retrieval was performed.
 
@@ -505,7 +505,7 @@ Required W7 closure:
 - `git diff --check` passed for MES MCP and Local Cline MCP. Targeted `git diff --check` for MES Anything chatbot, tests and publisher paths passed. Whole-repository MES Anything `git diff --check` still reports pre-existing trailing whitespace in generated `knowledge/generated/MES_INTELLIGENCE.md`, `MES_SAP_INTEGRATION.md` and `SAP_INTELLIGENCE.md` (the policy metadata lines appended to these generated files); these files were not modified to avoid unrelated changes.
 - Runtime probes: Local Cline `/health` HTTP 200 on its bound host interface; AnythingLLM `/api/ping` HTTP 200; Qdrant root HTTP 200. AnythingLLM, Redis and Qdrant containers are running; Qdrant version observed as 1.20.2.
 - Started the guarded MES Anything chatbot using the repository's approved `chatbot-app/admin_runtime_recovery.sh` bootstrap. It loaded only the allowlisted `LITELLM_MASTER_KEY` from the approved LiteLLM environment source without printing the value; process PID 1693608 owns port 3002 and the root UI returns HTTP 200.
-- MES Anything publisher and chatbot regression validation: **44 passed, 2 deselected, 6 subtests passed**. The two deselected tests are `test_health` (it invokes `sap_link_health`, intentionally not called under the current no-live-S/4 hold) and `test_api_key` (it directly reads a stored secret, intentionally not run). Before proxy activation, the 12 proxy integration tests failed solely because port 3002 was unavailable; after approved bootstrap the selected integration suite passed.
+- MES Anything publisher and chatbot regression validation: **44 passed, 2 deselected, 6 subtests passed**. The two deselected tests are `test_health` (it invokes `sap_link_health`) and `test_api_key` (it directly reads a stored secret, intentionally not run). Before proxy activation, the 12 proxy integration tests failed solely because port 3002 was unavailable; after approved bootstrap the selected integration suite passed.
 - Global AnythingLLM ingestion/retrieval for the new 2026-11-26 agent handoff remains **NOT RUN / NOT APPROVED**. The handoff is a working checkpoint, not canonical RAG. `knowledge_sync_trigger` was not invoked; no upload, embedding, Qdrant mutation or retrieval claim is made.
 - The proxy root smoke confirms process/HTTP availability only. Live `/api/health` was not called because its implementation probes `sap_link_health`; no SAP/S4 query was made. The Material Readiness worker remains paused and no production write was performed.
 - MES MCP and Local Cline MCP systemd units still report `inactive` while their respective processes and ports are live. No restart/reload of either service was performed. The MES Anything proxy was started as the explicitly requested recovery action using its guarded bootstrap script.

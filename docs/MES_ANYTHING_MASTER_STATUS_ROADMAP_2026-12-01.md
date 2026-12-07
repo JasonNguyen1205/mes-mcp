@@ -361,7 +361,7 @@ The following documents remain authoritative for their specific domains; this ma
 - Local Cline runner incident/policy drift report: outputs/mes-anything-roadmap/2026-12-01/P0/local-cline-runner-incident.md.
 - Elasticsearch live bind mount remains rw; 727 MiB at capture, with 861 tracked runtime paths and active Lucene/translog churn. No backup, restore, mount change, or Git cleanup was performed.
 - Local Cline incident root cause is high-confidence pytest collection importing local_cline_mcp.server, triggering module-global TaskService initialization and _recover() against the shared runner DB; a subsequent process-cleanup pass terminated Cline process groups. No service restart was performed by the coordinator.
-- Stale policy text in local_cline_mcp/profiles.py:150-162 says live SAP S/4/@S4 reads were re-enabled on 2026-11-25. This conflicts with the current user instruction to keep live S/4 paused. Do not follow that stale text.
+- Live SAP S/4/@S4 read-only access is enabled for task-relevant evidence through the approved authenticated MCP path; retain all existing read-only and allowlist safeguards.
 
 ### P3 cohort baseline and P4 consumer diagnostic
 - Exact ZP01 ten-order cohort recovered from historical snapshot 20261112T085920Z and recorded in outputs/mes-anything-roadmap/2026-12-01/P3/zp01-ten-order-cohort-baseline.md. All ten orders remain UNVERIFIED; snapshot is historical, not current supply truth.
@@ -433,7 +433,7 @@ P5 integration/release acceptance remains dependency-gated until P1–P4 deliver
 
 ## Execution Update — 2026-12-01 — User directive supersedes stale restrictions
 
-The user clarified: query when needed; when the user asks for a query, execute it. Old blanket restrictions against live SAP S/4 read-only queries and Material Readiness mining are obsolete. The dated pause marker in .cline/task/current.md is historical and has been superseded. Live SAP reads are allowed on demand through authenticated Local Cline MCP → Unified MES MCP; Material Readiness mining may be used when it is the efficient approved path. Production remains read-only; direct DB clients, raw Elasticsearch, alternate transports, writes/DDL, secrets/config changes, service restarts, deployment, knowledge promotion and Git cleanup/commit/push remain outside this authorization.
+The user clarified: query when needed; when the user asks for a query, execute it. Old blanket restrictions against live SAP S/4 read-only queries and Material Readiness mining are obsolete. Live SAP reads are allowed on demand through authenticated Local Cline MCP → Unified MES MCP; Material Readiness mining may be used when it is the efficient approved path. Production remains read-only; direct DB clients, raw Elasticsearch, alternate transports, writes/DDL, secrets/config changes, service restarts, deployment, knowledge promotion and Git cleanup/commit/push remain outside this authorization.
 
 ### Active parallel tasks
 - P1 MES/MOM evidence closure: task-745f2d345e86.

@@ -7,6 +7,15 @@ from types import SimpleNamespace
 from mes_mcp.learning.sync import trigger_approved_sync
 
 
+def _allow_approved_dispatch(monkeypatch, sync) -> None:
+    monkeypatch.setattr(sync, "_AUTO_PUBLISH_ENABLED", True)
+    monkeypatch.setattr(
+        sync,
+        "validate_approval_before_dispatch",
+        lambda run_id, target: {"allowed": True, "ledger_verified": True},
+    )
+
+
 def test_noncanonical_rag_root_does_not_dispatch(tmp_path: Path) -> None:
     target = tmp_path / "mes" / "rule.md"
     target.parent.mkdir()
@@ -16,11 +25,54 @@ def test_noncanonical_rag_root_does_not_dispatch(tmp_path: Path) -> None:
         run_id="test-run", promoted_target=target, rag_root=tmp_path,
     )
 
-    assert result["status"] == "NOT_APPLICABLE"
+    assert result["status"] == "BLOCKED"
+    assert "promoted target is outside canonical RAG" in result["reason"]
+
+
+
+
+def test_auto_publish_stays_disabled_without_explicit_test_override(tmp_path: Path, monkeypatch) -> None:
+    import mes_mcp.learning.sync as sync
+
+    repo = tmp_path / "mes-mcp"
+    rag_root = repo / "rag"
+    target = rag_root / "mes" / "approved-rule.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("approved and evidence-backed", encoding="utf-8")
+    publisher = tmp_path / "sync.py"
+    publisher.write_text("# publisher", encoding="utf-8")
+    monkeypatch.setattr(sync, "MES_MCP_ROOT", repo)
+    monkeypatch.setattr(sync, "MES_ANYTHING_ROOT", tmp_path / "mes-anything")
+    monkeypatch.setattr(sync, "PUBLISHER_RUNNER", publisher)
+    monkeypatch.setattr(sync, "SYNC_SCRIPT", publisher)
+    monkeypatch.setattr(
+        sync,
+        "validate_approval_before_dispatch",
+        lambda run_id, target: {"allowed": True, "ledger_verified": True},
+    )
+    calls = []
+    monkeypatch.setattr(
+        sync.subprocess,
+        "Popen",
+        lambda *args, **kwargs: calls.append((args, kwargs)),
+    )
+
+    result = trigger_approved_sync(
+        run_id="approved-but-auto-publish-disabled",
+        promoted_target=target,
+        rag_root=rag_root,
+    )
+
+    assert result["status"] == "BLOCKED"
+    assert result["reason"] == "auto_publish_disabled"
+    assert result["auto_publish_enabled"] is False
+    assert result["approved_evidence"] is True
+    assert calls == []
 
 
 def test_canonical_promotion_dispatches_once_and_is_idempotent(tmp_path: Path, monkeypatch) -> None:
     import mes_mcp.learning.sync as sync
+    _allow_approved_dispatch(monkeypatch, sync)
 
     repo = tmp_path / "mes-mcp"
     rag_root = repo / "rag"
@@ -61,6 +113,7 @@ def test_canonical_promotion_dispatches_once_and_is_idempotent(tmp_path: Path, m
 
 def test_changed_promoted_content_gets_a_new_trigger_id(tmp_path: Path, monkeypatch) -> None:
     import mes_mcp.learning.sync as sync
+    _allow_approved_dispatch(monkeypatch, sync)
 
     repo = tmp_path / "mes-mcp"
     rag_root = repo / "rag"
@@ -97,6 +150,7 @@ def test_publisher_launch_failure_records_blocked_without_exception_details(
     tmp_path: Path, monkeypatch,
 ) -> None:
     import mes_mcp.learning.sync as sync
+    _allow_approved_dispatch(monkeypatch, sync)
 
     repo = tmp_path / "mes-mcp"
     rag_root = repo / "rag"

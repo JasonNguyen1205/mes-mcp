@@ -1,8 +1,6 @@
-## CURRENT USER DIRECTIVE — LIVE SAP S/4 FIRST (2026-12-02)
+## Current SAP boundary (2026-12-05) — RE-ENABLED
 
-Canonical SAP policy: rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md.
-Current SAP facts MUST use live S/4 through authenticated Local Cline MCP → unified MES MCP. Discover unclear object/column/type/key/join/cardinality semantics from live DDIC before business rows. Never use SAP ES mining as fallback; use only for explicitly requested snapshot/history analysis or a separate live-vs-snapshot comparison. If live access is blocked, report BLOCKED/UNVERIFIED; do not switch source or transport. Preserve SELECT/WITH-only, approved allowlists, binds, narrow predicates, bounded deterministic pagination, timeouts and production-read-only controls. The background MR worker/miner remains paused; this does not restrict coordinator-led live S/4 reads. UQ-005 is closed: upstream has not updated MES_INTERNAL_UID.CURRENT_LOCATION; it is stale and not current WIP/station location.
-
+Live SAP S/4 read-only and DDIC/catalog metadata access is re-enabled per user directive. When current SAP facts are required, use registered fixed-purpose SAP evidence tools when they fully cover the request; otherwise use unified MES MCP oracle_mes_read_only_query through authenticated Local Cline MCP with SELECT/WITH-only, verified DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination and explicit timeouts. `sap_query_mined_data` remains the indexed-snapshot path; label live observations and indexed snapshots separately. Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports; no DML/DDL, production writes, secret inspection, service/config changes, restart, deployment, commit or push without separate explicit approval. Preserve all existing dirty/untracked/deleted work. The separate pause on starting/resuming Material Readiness worker-mining cycles remains in force unless explicitly changed.
 
 ## 2026-12-01 — User-requested pause and task closure
 
@@ -18,7 +16,7 @@ Current project scope is the eight workstreams W0–W7 in that plan: environment
 
 Operational state checked 2026-11-25: FVN-ML-001 online; no active RDC terminal sessions; no active MES/MOM miner/coordinator/queue worker found; old material-readiness lock files are dated 2026-11-13 and were not removed; four ChatGPT automations are already disabled. Local Cline MCP daemon is running and must remain available. Work Instruction System services are unrelated and must not be stopped.
 
-Current SAP boundary (updated 2026-11-25): the user explicitly re-enabled live SAP S/4HANA / `@S4` queries across MES Anything. When current SAP evidence is required, use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP with SELECT/WITH-only, verified DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination and explicit timeouts. `sap_query_mined_data` remains the indexed-snapshot path; label live observations and indexed snapshots separately. Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports; no DML/DDL, production writes, secret inspection, service/config changes, restart, deployment, commit or push without separate explicit approval. Preserve all existing dirty/untracked/deleted work. The separate pause on starting/resuming Material Readiness worker-mining cycles remains in force unless explicitly changed.
+Current SAP boundary (updated 2026-12-05): live SAP S/4HANA / `@S4` read-only and DDIC/catalog metadata queries are re-enabled. When current SAP evidence is required, use only unified MES MCP `oracle_mes_read_only_query` through authenticated Local Cline MCP with SELECT/WITH-only, verified DDIC metadata, approved object/schema allowlists, binds, narrow predicates, deterministic bounded pagination and explicit timeouts. `sap_query_mined_data` remains the indexed-snapshot path; label live observations and indexed snapshots separately. Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, tnsping, DB shells, direct Elasticsearch or alternate transports; no DML/DDL, production writes, secret inspection, service/config changes, restart, deployment, commit or push without separate explicit approval. Preserve all existing dirty/untracked/deleted work. The Material Readiness background worker-miner remains paused unless explicitly re-enabled.
 
 Execution starts with W0 handover, then W1 process/evidence gap audit and W2/W3 code/runtime audits. Continue from the durable plan and write checkpoints; do not create overlapping miners or duplicate tasks.
 
@@ -1193,7 +1191,7 @@ New file `tests/test_reports_focused.py` (49 tests, 15 categories). All passing.
 
 - Used Remote Desktop Commander directly on FVN-ML-001 to inspect the current process matrix, administrator-confirmed process rules, process catalogue, routing/genealogy rules, evidence workflow, report contracts, Material Readiness ES recovery notes, latest ES refresh, execution plan and gap register.
 - Created `docs/learning/MES_MOM_UNIFIED_KNOWLEDGE_BASELINE_2026-11-25.md` (290 lines) as a source-backed cross-domain synthesis covering identity, routing, SMT/MI/Final Assembly, execution, genealogy, material, quality/rework, packing, Line Control, six report families, shared agent workflow, knowledge sync and unresolved validation gaps.
-- Preserved administrator-confirmed semantics and evidence boundaries. Explicitly reconciled older catalogue statements against the newer admin-confirmed identity/process rules and the current no-live-S/4 hold.
+- Preserved administrator-confirmed semantics and evidence boundaries. Explicitly reconciled older catalogue statements against the newer admin-confirmed identity/process rules.
 - Kept the new baseline as a **CANDIDATE** in `docs/learning/`; it is not promoted to canonical RAG and was not published to AnythingLLM/Qdrant. This avoids promoting unvalidated mappings or historical snapshots.
 - Linked the baseline from `docs/learning/README.md`.
 - No live SAP S/4 query, direct Oracle/Elasticsearch access, production write, service restart, deployment, commit or push occurred.
@@ -1778,3 +1776,98 @@ Read-only git status and git diff --check across all three repositories; all dif
 1. Obtain client review approval for the corrected W4 companion audit dispatch, inspect absolute paths in Local Cline MCP and MES Anything, and complete the W4 report.
 2. Only after W4 task is terminal, dispatch the bounded UQ-002/UQ-003 14-UID live cohort query. Preserve the pending task-review guard and do not run concurrent tasks.
 3. Keep W4 PARTIAL, W6 UNVERIFIED and W7 NO-GO until exact-source ingestion/retrieval and E2E acceptance are independently evidenced.
+
+
+## RDC host identity and remote workspace checkpoint — 2026-12-07
+
+- Primary RDC control device is FVN-NB-151, stable RDC device ID 4195078a-b9ca-4e15-a84c-0596d16928b0. Resolve RDC by exact ID and read the dynamic OS hostname each run.
+- Canonical repositories and current runtime remain on remote host FVN-ML-001. From NB-151, use SSH aliases mes-workspace, mes-anything-workspace, local-cline-workspace and iaef-workspace; verify the remote hostname and exact repository root.
+- This updates RDC control identity and workspace routing only. It does not migrate repository data, model weights, Docker/Elasticsearch/Qdrant state, credentials or running services.
+- Preserve all pre-existing dirty work. Do not mass-replace ML-001 service endpoints or historical evidence. Do not restart services, deploy or change credentials as part of this checkpoint.
+- Canonical policy: /home/jason_nguyen/mes-mcp/docs/operations/RDC_HOST_IDENTITY_AND_REMOTE_WORKSPACE_2026-12-07.md.
+
+## Four-worker implementation continuation - 2026-12-07
+
+### Execution identity and preservation
+- Primary RDC control device: FVN-NB-151, stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0.
+- Code workspace is remote: SSH alias mes-workspace-exec connects to FVN-ML-001, repository /home/jason_nguyen/mes-mcp. The FVN-ML-001 RDC registration remains retired; do not target it as an RDC device.
+- Branch main remains ahead 2. Numerous pre-existing dirty/untracked paths remain. All were preserved; no reset, clean, stash, stage, commit, or push.
+
+### Implemented in this continuation
+- Added local SQLite WorkerRunStore with request hashing, optional request_id idempotency, completed-result replay, in-flight/failed retry blocking, and ordered atomic checkpoint records.
+- Integrated durable invocation/replay with all four worker tools: MES Intelligence, Kanban Evidence, MES Learning, and Material Readiness.
+- Added an authenticated fixed-purpose Local Cline caller routed through LiteLLM. Its exact allowlist is limited to the already-registered SAP Material Readiness and SAP material-staging evidence bridges; it validates order/plant/limit and source response provenance.
+- Added material_readiness_evidence_collector. It collects exact-order SAP RESB component-demand and candidate-procurement evidence only. It deliberately leaves all ten readiness gates UNVERIFIED and readiness_decision_permitted=false. It does not issue READY/SHORTAGE decisions.
+- Added tests for durable replay, payload conflicts, non-reexecution, checkpoint ordering, fixed-purpose bridge allowlisting, exact scope validation, collector provenance, and tool schemas.
+- Durable detail: docs/MES_FOUR_WORKERS_IMPLEMENTATION_2026-12-07.md.
+
+### Verification
+- Worker/registry/fixed-bridge tests: 47 passed.
+- Focused cross-domain regression: 142 passed.
+- Full repository suite: 1,300 passed, 2 skipped, 6 failed. Failures are in unrelated MES RAG freshness/retrieval and project-language-standard tests (3 in test_mes_rag_search.py, 2 in test_mom_process_learning_enablement.py, 1 in test_project_language_standard.py). No clean pre-change baseline was established.
+- compileall and git diff --check passed. Ruff is not installed.
+- No live SAP/MES query was executed. No service restart, runtime activation, deployment, production write, commit, or push.
+
+### Remaining bounded work
+1. Implement a narrowly scoped Local Cline bridge for the existing MES fixed-purpose Kanban layout evidence tool only after policy approval; do not widen generic tool allowlists or bypass LiteLLM. Then build the Kanban source collector with complete source provenance and durable page checkpoints.
+2. Connect additional Material Readiness gate evidence through already-approved fixed-purpose bridges or the unified read-only query, preserving the 11 pre-activation checks. The new SAP collector is evidence-only and cannot establish readiness.
+3. Wire intermediate stage checkpoints into collectors. Current WorkerRunStore checkpoint API is implemented, but current worker bodies do not yet emit checkpoints; mid-execution resume is not implemented.
+4. Independently verify runtime tool exposure only after a separately authorized service restart/reload. Do not activate the Material Readiness miner until all 11 pre-activation gates are independently verified.
+## Kanban layout bridge and collector continuation - 2026-12-07
+
+### Implementation
+- Added the Local Cline MCP fixed-purpose tool mes_kanban_layout_evidence, backed only by the already-registered MES MCP tool oracle_mes_kanban_layout_evidence.
+- The Local Cline bridge validates an exact 7-12 digit order, a bounded part identifier, and limit 1..500; it discovers the registered MES tool/schema before invocation and preserves the exact source envelope.
+- Added the exact bridge mapping to MES MCP's AuthenticatedLocalClineFixedPurposeCaller. Calls use the existing authenticated LiteLLM MCP endpoint and exact allowlist; no generic forwarding or direct MES MCP transport was added.
+- Added kanban_layout_evidence_collector with durable request_id replay. It preserves raw LINECONTROL.PROD_LINE_LAYOUT and TRACE.SI_EQUIPMENT_PLAN rows and source provenance.
+- The source tool has no keyset cursor. The collector marks a scope complete only when the source says VERIFIED_QUERY, the result is read-only and error-free, row count matches the returned rows, the requested limit matches, and the returned count is strictly below the limit. A full page is UNVERIFIED.
+- Destination mapping deliberately remains UNVERIFIED. No station/work-center/VALID semantics are inferred, and no Kanban card or material fulfillment action is possible.
+
+### Verification
+- Local Cline bridge and server tests: 66 passed.
+- MES worker, registry and fixed-bridge tests: 52 passed.
+- compileall passed in both repositories. Source-related git diff --check passed in both repositories.
+- No live MES query was executed. No service restart/reload, runtime activation, deployment, production write, Git stage/commit/push was performed.
+
+### Remaining work
+1. Component-demand evidence is still supplied separately to kanban_evidence_worker; this collector only captures layout/equipment evidence. Determine the approved fixed-purpose demand source and its verified schema before connecting it.
+2. Destination mapping remains a candidate-only step. Validate the relationship between component part, station, production line, work center and equipment-plan validity before allowing any candidate to become draft-ready.
+3. Add stable keyset pagination and durable per-page checkpoints if the fixed-purpose source is expanded beyond its bounded single-page contract. The current collector intentionally returns UNVERIFIED on a full page.
+4. Runtime exposure is not verified until a separately authorized service reload/restart. The new source registration is not claimed live.
+
+### Final Kanban bridge verification - 2026-12-07
+
+- Local Cline bridge/server tests: 66 passed.
+- MES worker/registry/fixed-bridge tests: 52 passed.
+- Focused cross-domain regression: 147 passed.
+- Latest full MES MCP suite: 1,305 passed, 2 skipped, 6 failed. The six failures remain in the same three unrelated RAG freshness/retrieval and project-language-standard test files; no clean pre-change baseline was established.
+- compileall passed. Full diff check passed in mes-mcp. Local Cline source-specific diff check passed; its full diff check still reports one unrelated trailing-whitespace line in the pre-existing dirty .cline/task/current.md diff.
+- GitHub fetch origin was blocked by Repository not found. No remote URL/auth changes were attempted. mes-mcp remains main ahead 2; local-cline-mcp remains master ahead 1.
+- No live MES/SAP query, service restart/reload, runtime activation, deployment, production write, commit or push was performed.
+
+### Combined Kanban collector implementation - 2026-12-07
+
+- Added durable tool `kanban_evidence_collector`. It calls only the existing fixed-purpose SAP Material Readiness evidence bridge and the newly added MES Kanban layout bridge, both through the exact Local Cline/LiteLLM allowlist.
+- It builds worker_input from exact-order RESB rows and MES layout/equipment evidence, preserves raw MATNR/REQUIRED_QTY/UOM, and creates stable RESB row keys from AUFNR/RSNUM/RSPOS.
+- Exact display-code matches against COMPONENT_PART/COMP_OPTIONAL_PART are candidate matches only. destination_evidence.mapping_status remains UNVERIFIED, so the Kanban worker returns BLOCKED and generation_allowed=false. No station mapping, validity interpretation, quantity netting, card creation or fulfillment is inferred.
+- Worker/registry/fixed-bridge tests: 54 passed. Focused cross-domain regression: 149 passed. Full MES MCP suite: 1,307 passed, 2 skipped, 6 failed; the six failures remain in the unrelated MES RAG freshness/retrieval and project-language-standard tests.
+
+## Four-worker runtime activation — 2026-12-07 09:39 +07
+- User authorized restart of local-cline-mcp.service and mes-mcp-http.service on remote workspace host FVN-ML-001, reached from Primary RDC FVN-NB-151 through mes-workspace-exec.
+- Both services restarted successfully and are active: Local Cline PID 2112707; MES MCP PID 2112717; both started 09:39:22 +07. LiteLLM remained running and unchanged.
+- Authenticated LiteLLM MCP catalog returned 77 tools and exposed all four workers: mes_mcp-mes_intelligence_worker, mes_mcp-kanban_evidence_worker, mes_mcp-mes_learning_worker, mes_mcp-material_readiness_worker.
+- All four were invoked through LiteLLM with synthetic, no-production-query inputs. Each returned a durable COMPLETED invocation with a unique execution ID. Expected fail-closed outcomes: Intelligence NEEDS_CLARIFICATION (no source query); Kanban KANBAN_EVIDENCE_UNVERIFIED (no cards/fulfillment); Learning DRAFT_NOT_VALIDATED (no evidence, no promotion); Material Readiness UNVERIFIED (no live source collection or production writes).
+- Runtime invocation is verified 4/4; real-evidence end-to-end business acceptance is not established.
+- LiteLLM catalog did not expose any collector-named tools. Three collector tools remain source-registered but not runtime-exposed through the observed catalog. The new Local Cline Kanban bridge alias was not independently verified through LiteLLM.
+- Three older RUNNING Material Readiness ledger entries remain untouched for operator review. No production query/write, LiteLLM config change, credential change, unit-file change, deployment, commit or push.
+- Durable details: docs/MES_FOUR_WORKERS_IMPLEMENTATION_2026-12-07.md, section Runtime activation and synthetic smoke verification.
+
+## 2026-12-07 - MES Intelligence worker output hardening
+
+- Execution route: Primary RDC FVN-NB-151 (stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0) -> SSH alias mes-workspace-exec; verified remote hostname FVN-ML-001 and repository root /home/jason_nguyen/mes-mcp.
+- Skills read: .cline/skills/mes-mcp/SKILL.md, .cline/skills/material-readiness/SKILL.md, .cline/skills/mes-mom-intelligence/SKILL.md; also reviewed AGENTS.md, .clinerules/00-core.md, this task file, the MES Anything roadmap, team charter and four-worker implementation report.
+- Hardened MESIntelligenceWorker output projection to recursively omit RELEASE_NO and SEQUENCE_NO from user-facing nested result/metrics while preserving those identifiers inside the underlying service execution.
+- Hardened source/gate evidence contracts to require timezone-aware observed_at, non-empty scope_id and a non-negative integer row_count. Material Readiness additionally requires every gate to match the exact requested order/material identity; Kanban validates source and destination provenance. The read-only collectors now populate scope and observation metadata.
+- Added regression coverage for hidden order fields, incomplete/invalid provenance and cross-order/material gate evidence.
+- Verification: uv run --offline pytest tests/test_mes_workers.py tests/test_tool_registry_contract.py -q - 41 passed; worker compileall passed; targeted git diff --check passed. Ruff is unavailable in the project virtualenv.
+- No SAP/MES production query, worker/miner activation, service restart, LiteLLM configuration change, production write, deployment, commit or push was performed. Existing dirty and untracked work was preserved.

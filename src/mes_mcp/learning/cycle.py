@@ -77,11 +77,15 @@ def promote_to_rag(run: LearningRun, rag_root: Path, target_relative_path: str) 
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(render_candidate(run.candidate), encoding="utf-8")
     promoted = replace(run, status="promoted", promoted_target=str(target))
-    sync_result = trigger_approved_sync(
-        run_id=run.run_id,
-        promoted_target=target,
-        rag_root=root,
-    )
+    canonical_rag_root = (Path(__file__).resolve().parents[3] / "rag").resolve()
+    if root != canonical_rag_root:
+        sync_result = {"status": "NOT_APPLICABLE"}
+    else:
+        sync_result = trigger_approved_sync(
+            run_id=run.run_id,
+            promoted_target=target,
+            rag_root=root,
+        )
     return replace(
         promoted,
         sync_status=str(sync_result.get("status", "BLOCKED")),
