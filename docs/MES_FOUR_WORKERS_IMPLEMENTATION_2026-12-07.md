@@ -192,3 +192,66 @@ No LiteLLM configuration, credentials, source code, environment files, productio
 - Next implementation priorities: (1) activate and verify lifecycle checkpoint logging after authorized MES MCP restart; (2) migrate or retire the legacy direct-MES Kanban service; (3) repair Knowledge Sync's unit entry point and LiteLLM/Ollama dependency before re-enabling its timer; (4) add worker-aware health and log rotation to Watchdog; (5) close Material Readiness gates and obtain fresh PPDS preflight evidence before either miner is started.
 
 - **Collector catalog update:** the 09:39 catalog gap recorded in the earlier historical section was superseded by the 2026-12-07 LiteLLM 1.108.26 production cutover. The authenticated MES MCP catalog subsequently returned 80 tools and exposed all three collector tools (`kanban_evidence_collector`, `kanban_layout_evidence_collector`, `material_readiness_evidence_collector`). This audit did not invoke the collectors, so end-to-end collector execution remains unverified.
+
+
+## MES worker reliability hardening checkpoint — 2026-12-07 14:08 +07
+
+### Execution identity
+- Primary RDC: FVN-NB-151; stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0; live hostname verified as FVN-NB-151.
+- Remote SSH workspace: alias mes-workspace-exec; live remote hostname FVN-ML-001; repository root /home/jason_nguyen/mes-mcp.
+- Execution mode: Direct RDC on Primary, SSH only to the verified remote workspace.
+- No Local Cline MCP bypass, production database access, live SAP/MES query, worker activation, service restart, deployment, or production write.
+
+### Ordered implementation
+1. **P0 — RAG freshness and project language**
+   - Added explicit freshness classification from YAML frontmatter and section markers: CURRENT, HISTORICAL, UNCLASSIFIED.
+   - Current/unspecified queries exclude explicitly historical passages; historical queries can retrieve historical passages. Unclassified sources are not represented as current.
+   - Results now include query_intent, freshness_status, is_current and event_date; retrieval strategy reports lexical_keyword_with_freshness_classification.
+   - Added the mandatory project-language-standard reference to the shared workspace execution rule.
+2. **P0 — stale invocation recovery**
+   - Read-only inspection found three Material Readiness RUNNING records with no request_id, no checkpoint/result/error, and no matching live worker process. Their creation predates the current MES service process; individual original failure causes remain unknown.
+   - All three production-ledger records were preserved unchanged.
+   - Added stale-run inspection, explicit operator-confirmed resume claim, and explicit operator-confirmed ABANDONED reconciliation. No automatic retry, reset, deletion or reconciliation occurs.
+3. **P1 — durable stage/page checkpoint foundation**
+   - Checkpoint commits advance updated_at.
+   - Added page commit validation for exact source/scope, contiguous page numbers, cursor continuity, terminal-scope protection, and row-count integrity.
+   - Added page rehydration and operator-confirmed RESUMING claims.
+   - Added stage checkpoint callbacks to Material Readiness, Kanban layout and combined Kanban collectors. Stage checkpoints store bounded provenance/count/status metadata, not raw request payloads.
+   - Synthetic keyset interruption/resume test proves page 1 rehydration and continuation through pages 2-3 without gaps or duplicate rows.
+4. **P1 — collector mock integration**
+   - Added tests for cross-order RESB evidence rejection, zero-padded exact AUFNR matching, layout bridge timeout, and preserving the completed demand-stage checkpoint when the next bridge times out.
+   - Existing collector tests continue covering valid, empty, incomplete/full-page and provenance cases.
+   - Current fixed-purpose bridge contracts do not expose continuation cursors to the collector caller. Therefore stage checkpointing is wired into collectors, but multi-page resume is currently verified at the generic keyset/store layer using synthetic pages, not claimed as live bridge E2E.
+5. **P1 — Ruff and release gates**
+   - Added Ruff 0.17.6 as a locked development dependency and configured correctness rules E4/E7/E9/F.
+   - Added scripts/quality-gates.sh, .github/workflows/mes-quality-gates.yml and this release-gate documentation.
+   - GitHub Actions uses uv sync --locked --all-groups and runs the same quality-gate script.
+   - Full-repository Ruff baseline remains non-clean; the hard gate deliberately targets the changed worker/RAG implementation surface rather than mass-autofixing unrelated legacy files.
+
+### Verification
+- Full repository pytest: **1,327 passed, 2 skipped**.
+- compileall: PASS.
+- Ruff lint on changed implementation modules and worker regression tests: PASS.
+- Ruff format check on worker implementation modules: PASS.
+- uv lock --check and uv sync --locked --all-groups: PASS.
+- Workflow YAML parsed successfully.
+- scripts/quality-gates.sh: **PASS** end-to-end.
+- git diff --check: PASS.
+
+### Remaining gates and restrictions
+- Three old Material Readiness RUNNING records remain untouched pending explicit operator decision; no real business retry was made.
+- Live bridge multi-page resume remains blocked until fixed-purpose bridge contracts expose a verified continuation cursor and stable scope.
+- GitHub Actions workflow has been authored and YAML-parsed, but has not yet run on GitHub.
+- No service restart/reload was performed, so these source changes are not claimed active in the currently running MES MCP process.
+- Do not enable miners or invoke live collectors/SAP/MES evidence queries without separate authorization.
+
+### Git preservation
+- Current branch main, HEAD f3a147bef4f9c9ba1c6852b7ce3a938435263936, ahead of origin/main by 5 at checkpoint time.
+- Commits 27617b11 and f3a147be authored by Jason Nguyen appeared in repository history during this execution. I did not create, amend, push, reset or otherwise alter those commits.
+- Remaining working-tree modifications and new quality-gate files are intentionally left uncommitted for review.
+
+
+### Resume boundary clarification — 2026-12-07
+- Stage checkpoint events currently persist progress/provenance/count metadata only. They do not persist source evidence payloads, so a collector cannot yet skip and reuse a completed stage after process loss; stage-level resume/reuse remains incomplete.
+- Page checkpoint APIs persist bounded page rows plus cursor state and can rehydrate a synthetic keyset stream after an operator-confirmed orphaned-run claim. This is a generic foundation, not live multi-page resume for the current fixed-purpose bridges.
+- Completing live collector resume requires both (a) bridge schemas that expose verified continuation cursors and stable snapshot/scope identity, and (b) an explicit bounded retention policy for stage/page evidence payloads. No live query was used to infer or fabricate those contracts.

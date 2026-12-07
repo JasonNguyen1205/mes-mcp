@@ -11,10 +11,12 @@ import uuid
 from pathlib import Path
 from typing import Any, Callable
 
-DEFAULT_DB_PATH = Path(os.getenv(
-    "MES_MCP_WORKER_DB_PATH",
-    str(Path.home() / ".local" / "share" / "mes-mcp" / "worker_runs.sqlite3"),
-))
+DEFAULT_DB_PATH = Path(
+    os.getenv(
+        "MES_MCP_WORKER_DB_PATH",
+        str(Path.home() / ".local" / "share" / "mes-mcp" / "worker_runs.sqlite3"),
+    )
+)
 
 
 class WorkerRunConflict(ValueError):
@@ -84,7 +86,13 @@ class WorkerRunStore:
 
     @staticmethod
     def _encode(value: Any) -> str:
-        return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False)
+        return json.dumps(
+            value,
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
 
     def begin(self, worker: str, request_id: str | None, request: dict[str, Any]) -> dict[str, Any]:
         if not worker or not worker.strip():
@@ -105,8 +113,14 @@ class WorkerRunStore:
                 ).fetchone()
                 if row is not None:
                     if row["request_hash"] != request_hash:
-                        raise WorkerRunConflict("request_id was already used with a different worker payload")
-                    state = {"COMPLETED": "REPLAY", "RUNNING": "IN_PROGRESS", "RESUMING": "IN_PROGRESS"}.get(row["status"], "BLOCKED")
+                        raise WorkerRunConflict(
+                            "request_id was already used with a different worker payload"
+                        )
+                    state = {
+                        "COMPLETED": "REPLAY",
+                        "RUNNING": "IN_PROGRESS",
+                        "RESUMING": "IN_PROGRESS",
+                    }.get(row["status"], "BLOCKED")
                     db.commit()
                     return {
                         "state": state,
@@ -121,14 +135,21 @@ class WorkerRunStore:
                 (run_id, worker, request_id, request_hash, "RUNNING", now, now),
             )
             db.commit()
-            return {"state": "NEW", "run_id": run_id, "status": "RUNNING", "result": None}
+            return {
+                "state": "NEW",
+                "run_id": run_id,
+                "status": "RUNNING",
+                "result": None,
+            }
         except BaseException:
             db.rollback()
             raise
         finally:
             db.close()
 
-    def checkpoint(self, run_id: str, ordinal: int, checkpoint_key: str, payload: dict[str, Any]) -> None:
+    def checkpoint(
+        self, run_id: str, ordinal: int, checkpoint_key: str, payload: dict[str, Any]
+    ) -> None:
         if isinstance(ordinal, bool) or not isinstance(ordinal, int) or ordinal < 0:
             raise ValueError("checkpoint ordinal must be a non-negative integer")
         if not checkpoint_key or not checkpoint_key.strip():
@@ -146,8 +167,13 @@ class WorkerRunStore:
                 (run_id, ordinal),
             ).fetchone()
             if existing is not None:
-                if existing["checkpoint_key"] != checkpoint_key or existing["payload_hash"] != payload_hash:
-                    raise WorkerRunConflict("checkpoint ordinal already contains different evidence")
+                if (
+                    existing["checkpoint_key"] != checkpoint_key
+                    or existing["payload_hash"] != payload_hash
+                ):
+                    raise WorkerRunConflict(
+                        "checkpoint ordinal already contains different evidence"
+                    )
                 db.commit()
                 return
             last = db.execute(
@@ -160,7 +186,14 @@ class WorkerRunStore:
             db.execute(
                 "INSERT INTO worker_checkpoints(run_id,ordinal,checkpoint_key,payload_json,payload_hash,committed_at) "
                 "VALUES(?,?,?,?,?,?)",
-                (run_id, ordinal, checkpoint_key, payload_json, payload_hash, committed_at),
+                (
+                    run_id,
+                    ordinal,
+                    checkpoint_key,
+                    payload_json,
+                    payload_hash,
+                    committed_at,
+                ),
             )
             db.execute(
                 "UPDATE worker_runs SET updated_at=? WHERE run_id=? AND status='RUNNING'",
@@ -177,15 +210,22 @@ class WorkerRunStore:
         with closing(self._connect()) as db:
             rows = db.execute(
                 "SELECT ordinal,checkpoint_key,payload_json,committed_at FROM worker_checkpoints "
-                "WHERE run_id=? ORDER BY ordinal", (run_id,),
+                "WHERE run_id=? ORDER BY ordinal",
+                (run_id,),
             ).fetchall()
         return [
-            {"ordinal": row["ordinal"], "checkpoint_key": row["checkpoint_key"],
-             "payload": json.loads(row["payload_json"]), "committed_at": row["committed_at"]}
+            {
+                "ordinal": row["ordinal"],
+                "checkpoint_key": row["checkpoint_key"],
+                "payload": json.loads(row["payload_json"]),
+                "committed_at": row["committed_at"],
+            }
             for row in rows
         ]
 
-    def stale_runs(self, stale_after_seconds: float, *, now: float | None = None) -> list[dict[str, Any]]:
+    def stale_runs(
+        self, stale_after_seconds: float, *, now: float | None = None
+    ) -> list[dict[str, Any]]:
         """List stale RUNNING candidates without changing their durable state."""
         if isinstance(stale_after_seconds, bool) or stale_after_seconds <= 0:
             raise ValueError("stale_after_seconds must be positive")
@@ -301,7 +341,8 @@ class WorkerRunStore:
         if not scope_complete and rows and after == before:
             raise ValueError("non-terminal page must advance its cursor")
         existing_pages = [
-            item for item in self.checkpoints(run_id)
+            item
+            for item in self.checkpoints(run_id)
             if item["payload"].get("event") == "page_committed"
             and item["payload"].get("source") == source
             and item["payload"].get("scope_id") == scope_id
@@ -338,7 +379,8 @@ class WorkerRunStore:
     def resume_pages(self, run_id: str, *, source: str, scope_id: str) -> dict[str, Any]:
         """Rehydrate only committed pages for an exact source and scope."""
         pages = [
-            item["payload"] for item in self.checkpoints(run_id)
+            item["payload"]
+            for item in self.checkpoints(run_id)
             if item["payload"].get("event") == "page_committed"
             and item["payload"].get("source") == source
             and item["payload"].get("scope_id") == scope_id
@@ -425,7 +467,9 @@ class WorkerRunStore:
                 (time.time(), encoded, run_id),
             )
             if cursor.rowcount != 1:
-                raise ValueError("worker execution is not RUNNING; refusing terminal-state overwrite")
+                raise ValueError(
+                    "worker execution is not RUNNING; refusing terminal-state overwrite"
+                )
 
     def fail(self, run_id: str, error: str) -> None:
         with closing(self._connect()) as db:
@@ -443,7 +487,8 @@ def execute_persisted(
     request_id: str | None,
     request: dict[str, Any],
     execute: Callable[[], dict[str, Any]],
-    execute_checkpointed: Callable[[Callable[[str, dict[str, Any]], None]], dict[str, Any]] | None = None,
+    execute_checkpointed: Callable[[Callable[[str, dict[str, Any]], None]], dict[str, Any]]
+    | None = None,
 ) -> dict[str, Any]:
     """Run once per request id; replay terminal results and reject in-flight retries."""
     claim = store.begin(worker, request_id, request)
@@ -457,14 +502,18 @@ def execute_persisted(
         return {
             "worker": worker,
             "status": "unverified",
-            "verdict": "EXECUTION_ALREADY_IN_PROGRESS" if in_progress else "EXECUTION_TERMINAL_FAILURE",
+            "verdict": "EXECUTION_ALREADY_IN_PROGRESS"
+            if in_progress
+            else "EXECUTION_TERMINAL_FAILURE",
             "summary": (
                 "A matching request is already running; it was not executed again."
-                if in_progress else "A matching request previously failed; it was not executed again."
+                if in_progress
+                else "A matching request previously failed; it was not executed again."
             ),
             "blockers": [
                 "matching_request_id_has_nonterminal_execution"
-                if in_progress else "matching_request_id_has_terminal_failure"
+                if in_progress
+                else "matching_request_id_has_terminal_failure"
             ],
             "execution_id": claim["run_id"],
             "durable_run_id": claim["run_id"],
@@ -475,9 +524,12 @@ def execute_persisted(
     run_id = claim["run_id"]
     try:
         store.checkpoint(
-            run_id, 0, "execution_started",
+            run_id,
+            0,
+            "execution_started",
             {"event": "execution_started", "worker": worker},
         )
+
         def record_stage(checkpoint_key: str, payload: dict[str, Any]) -> None:
             if not isinstance(checkpoint_key, str) or not checkpoint_key.startswith("stage:"):
                 raise ValueError("collector checkpoints must use a stage: key")
@@ -491,9 +543,7 @@ def execute_persisted(
             )
 
         result = dict(
-            execute_checkpointed(record_stage)
-            if execute_checkpointed is not None
-            else execute()
+            execute_checkpointed(record_stage) if execute_checkpointed is not None else execute()
         )
         result["execution_id"] = run_id
         result["durable_run_id"] = run_id

@@ -80,9 +80,7 @@ class MaterialReadinessEvidenceCollector:
         resolved_plant = str(procurement.get("plant") or "").strip()
         requested_plant = str(plant or "").strip()
         plant_scope = resolved_plant or requested_plant or "AUTO"
-        demand_scope_id = (
-            f"SAPSR3.RESB@S4|AUFNR={exact_order}|PLANT={plant_scope}|LIMIT={limit}"
-        )
+        demand_scope_id = f"SAPSR3.RESB@S4|AUFNR={exact_order}|PLANT={plant_scope}|LIMIT={limit}"
         demand_complete = (
             demand_source == "SAPSR3.RESB@S4"
             and demand_coverage == "VERIFIED"
@@ -119,10 +117,7 @@ class MaterialReadinessEvidenceCollector:
             }
             for gate in REQUIRED_GATES
         }
-        blockers = [
-            f"gate_requires_independent_proof:{gate}"
-            for gate in REQUIRED_GATES
-        ]
+        blockers = [f"gate_requires_independent_proof:{gate}" for gate in REQUIRED_GATES]
         blockers.append("fixed_purpose_sap_source_does_not_prove_all_readiness_gates")
         if not demand_identity_matches:
             blockers.append("component_demand_order_identity_mismatch")
@@ -207,15 +202,9 @@ class KanbanLayoutEvidenceCollector:
         rows = rows if isinstance(rows, list) else []
         count = result.get("count")
         limit = result.get("limit")
-        count_valid = (
-            isinstance(count, int)
-            and not isinstance(count, bool)
-            and count == len(rows)
-        )
+        count_valid = isinstance(count, int) and not isinstance(count, bool) and count == len(rows)
         limit_valid = (
-            isinstance(limit, int)
-            and not isinstance(limit, bool)
-            and limit == requested_limit
+            isinstance(limit, int) and not isinstance(limit, bool) and limit == requested_limit
         )
         no_error = result.get("error") in (None, "")
         read_only = result.get("read_only") is True
@@ -329,9 +318,7 @@ class KanbanLayoutEvidenceCollector:
             "part_no": exact_part,
             "status": "verified" if complete else "unverified",
             "verdict": (
-                "LAYOUT_EVIDENCE_VERIFIED_FOR_SCOPE"
-                if complete
-                else "LAYOUT_EVIDENCE_UNVERIFIED"
+                "LAYOUT_EVIDENCE_VERIFIED_FOR_SCOPE" if complete else "LAYOUT_EVIDENCE_UNVERIFIED"
             ),
             "summary": (
                 "Collected bounded MES Line Control layout and order equipment-plan evidence. "
@@ -516,8 +503,7 @@ class KanbanEvidenceCollector:
                 "status": "UNVERIFIED",
                 "resolved": False,
                 "candidate_match_count": sum(
-                    item["destination_evidence"]["candidate_match_count"]
-                    for item in requirements
+                    item["destination_evidence"]["candidate_match_count"] for item in requirements
                 ),
             },
             "material_requirement_count": len(requirements),

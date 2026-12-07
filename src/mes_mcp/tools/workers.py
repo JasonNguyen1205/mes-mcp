@@ -96,15 +96,12 @@ def build_workers_bundle() -> ToolBundle:
         is_test_environment = getattr(settings, "environment", "") == "test"
         run_store = WorkerRunStore(ephemeral=is_test_environment)
         if is_test_environment:
+
             def disabled_test_bridge(tool_name, arguments):
                 raise RuntimeError("live fixed-purpose bridge calls are disabled in tests")
 
-            readiness_collector = MaterialReadinessEvidenceCollector(
-                caller=disabled_test_bridge
-            )
-            kanban_layout_collector = KanbanLayoutEvidenceCollector(
-                caller=disabled_test_bridge
-            )
+            readiness_collector = MaterialReadinessEvidenceCollector(caller=disabled_test_bridge)
+            kanban_layout_collector = KanbanLayoutEvidenceCollector(caller=disabled_test_bridge)
             kanban_collector = KanbanEvidenceCollector(caller=disabled_test_bridge)
         else:
             readiness_collector = MaterialReadinessEvidenceCollector()

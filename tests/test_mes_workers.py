@@ -1190,3 +1190,119 @@ def test_worker_run_store_page_checkpoints_reject_cursor_gaps_and_incomplete_pag
             scope_complete=False,
         )
 
+def test_material_readiness_collector_rejects_cross_order_demand_rows():
+    from mes_mcp.workers.collectors import MaterialReadinessEvidenceCollector
+
+    def caller(tool_name, arguments):
+        return {
+            "schema_version": "1.0",
+            "result_type": "sap_material_readiness_evidence",
+            "source_tool": "sap_material_readiness_evidence",
+            "result": {
+                "workflow_checklist": {"demand_coverage": "VERIFIED"},
+                "so_calculation": {"complete": True},
+                "component_demand": {
+                    "source": "SAPSR3.RESB@S4",
+                    "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",
+                    "pagination_complete": True,
+                    "truncated_or_limited": False,
+                    "rows": [{"AUFNR": "1027592", "MATNR": "00000000000020003377"}],
+                },
+                "candidate_procurement": {"source": "SAPSR3.RESB@S4"},
+            },
+        }
+
+    result = MaterialReadinessEvidenceCollector(caller).collect(order_no="1027591")
+    demand = result["source_evidence"]["component_demand"]
+    assert demand["order_identity_matches"] is False
+    assert demand["identity_mismatch_count"] == 1
+    assert demand["scope_complete"] is False
+    assert "component_demand_order_identity_mismatch" in result["blockers"]
+
+
+def test_material_readiness_collector_accepts_zero_padded_exact_order_identity():
+    from mes_mcp.workers.collectors import MaterialReadinessEvidenceCollector
+
+    def caller(tool_name, arguments):
+        return {
+            "schema_version": "1.0",
+            "result_type": "sap_material_readiness_evidence",
+            "source_tool": "sap_material_readiness_evidence",
+            "result": {
+                "workflow_checklist": {"demand_coverage": "VERIFIED"},
+                "so_calculation": {"complete": True},
+                "component_demand": {
+                    "source": "SAPSR3.RESB@S4",
+                    "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",
+                    "pagination_complete": True,
+                    "truncated_or_limited": False,
+                    "rows": [{"AUFNR": "000001027591", "MATNR": "00000000000020003377"}],
+                },
+                "candidate_procurement": {"source": "SAPSR3.RESB@S4"},
+            },
+        }
+
+    result = MaterialReadinessEvidenceCollector(caller).collect(order_no="1027591")
+    demand = result["source_evidence"]["component_demand"]
+    assert demand["order_identity_matches"] is True
+    assert demand["identity_mismatch_count"] == 0
+    assert demand["scope_complete"] is True
+
+
+def test_combined_kanban_collector_checkpoints_demand_before_layout_timeout():
+    import pytest
+
+    from mes_mcp.workers.collectors import KanbanEvidenceCollector
+
+    checkpoint_keys = []
+
+    def checkpoint(key, payload):
+        checkpoint_keys.append((key, payload))
+
+    def caller(tool_name, arguments):
+        if tool_name == "sap_material_readiness_evidence":
+            return {
+                "schema_version": "1.0",
+                "result_type": "sap_material_readiness_evidence",
+                "source_tool": "sap_material_readiness_evidence",
+                "result": {
+                    "workflow_checklist": {"demand_coverage": "VERIFIED"},
+                    "so_calculation": {"complete": True},
+                    "component_demand": {
+                        "source": "SAPSR3.RESB@S4",
+                        "identifier_resolution": "VERIFIED_NORMALIZED_AUFNR",
+                        "pagination_complete": True,
+                        "truncated_or_limited": False,
+                        "rows": [{"AUFNR": "1027591", "RSNUM": "100", "RSPOS": "1"}],
+                    },
+                    "candidate_procurement": {},
+                },
+            }
+        raise TimeoutError("synthetic layout bridge timeout")
+
+    with pytest.raises(TimeoutError, match="layout bridge timeout"):
+        KanbanEvidenceCollector(caller).collect(
+            contract="7",
+            order_no="1027591",
+            part_no="20007413",
+            checkpoint=checkpoint,
+        )
+
+    assert [key for key, _ in checkpoint_keys] == [
+        "stage:material_readiness_source_complete"
+    ]
+    assert checkpoint_keys[0][1]["scope_complete"] is True
+    assert checkpoint_keys[0][1]["row_count"] == 1
+
+
+def test_material_readiness_collector_timeout_does_not_return_empty_evidence():
+    import pytest
+
+    from mes_mcp.workers.collectors import MaterialReadinessEvidenceCollector
+
+    def caller(tool_name, arguments):
+        raise TimeoutError("synthetic source timeout")
+
+    with pytest.raises(TimeoutError, match="source timeout"):
+        MaterialReadinessEvidenceCollector(caller).collect(order_no="1027591")
+
