@@ -35,3 +35,41 @@ node_modules/
 # !.cline/skills/material-readiness/
 
 src/sap-mcp/
+
+# --- Local development artifacts (shared baseline) ---
+# Python caches and test output
+*.py[cod]
+.hypothesis/
+.tox/
+.nox/
+.venv/
+venv/
+# JavaScript/TypeScript dependencies and caches
+.npm/
+.eslintcache
+.parcel-cache/
+.next/
+.nuxt/
+.turbo/
+# Build and test output
+coverage/
+.coverage.*
+# Local logs, temporary files, and editor swap files
+*.log
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+*~
+# OS-generated noise
+.DS_Store
+Thumbs.db
+desktop.ini
+!.env.sample
+!.env.template
+
+venv
+node_modules
