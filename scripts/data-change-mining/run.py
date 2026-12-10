@@ -16,7 +16,7 @@ from typing import Any, Iterable, Mapping
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
-from mes_mcp.mining.es import MiningElasticsearchClient, _INDEX_ROW_KEY_FIELDS  # noqa: E402
+from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient, _INDEX_ROW_KEY_FIELDS  # noqa: E402
 
 LOG = logging.getLogger("data_change_miner")
 DEFAULT_OBJECTS = ("RESB", "EKPO", "EKET", "EKES", "EKBE", "MATDOC", "MARD", "MCHB", "QALS", "QAMB", "QAVE", "AFKO", "AFPO")
@@ -162,6 +162,7 @@ async def fetch_all(client: MiningElasticsearchClient, object_type: str,
 
 async def mine_changes(objects: Iterable[str], report_dir: Path) -> dict[str, Any]:
     client = MiningElasticsearchClient()
+    history_enabled = ESSettings.preserve_snapshot_history_enabled()
     await client.connect()
     try:
         statuses = await fetch_all(client, "SCOPE_STATUS")
@@ -197,11 +198,13 @@ async def mine_changes(objects: Iterable[str], report_dir: Path) -> dict[str, An
                   "ordering": "newest snapshot first, then older snapshots",
                   "comparison_policy": "same object + same scope_id + both snapshots verified complete",
                   "objects_requested": list(objects), "compared_scope_count": len(results),
+                  "snapshot_history_preservation_enabled": history_enabled,
+                  "snapshot_history_retention_policy": "UNBOUNDED_UNTIL_SEPARATELY_APPROVED" if history_enabled else "HISTORY_DISABLED",
                   "scopes": results, "event_volatility": event_results, "skipped": skipped,
                   "limitations": ["_indexed_at is ingestion time, not source-update time",
                                   "missing rows count only when both scope snapshots are complete",
                                   "different scope_id values are never compared",
-                                  "current ingestion overwrites same-scope document IDs across snapshots; snapshot-to-snapshot comparison is therefore unavailable until history-preserving ingestion is implemented",
+                                  ("snapshot history preservation is enabled; retention is unbounded and requires a separately approved policy" if history_enabled else "history preservation is disabled; same-scope stable IDs overwrite prior snapshots and completed-scope pruning removes stale rows"),
                                   "EBAN (2.78M documents) is excluded from this bounded pass; it needs dedicated partitioned mining",
                                   "objects without deterministic business keys are skipped",
                                   "no source-system reads or Elasticsearch writes are performed"]}

@@ -109,7 +109,7 @@ class SapLinkHealthTests(unittest.TestCase):
         self.assertEqual(_metadata_identifier('/SAPAPO/MATMAP'), '/SAPAPO/MATMAP')
         self.assertEqual(_query_identifier('/SAPAPO/AHT_TRCO'), '/SAPAPO/AHT_TRCO')
         self.assertEqual(_metadata_identifier('/SAPAPO/AHT_TRCO'), '/SAPAPO/AHT_TRCO')
-        self.assertEqual(SAP_NAMESPACED_OBJECTS, frozenset({'/SCWM/AQUA', '/SCWM/TMAPSTLOC', '/SAPAPO/MATKEY', '/SAPAPO/MATMAP', '/SAPAPO/AHT_TRCO'}))
+        self.assertEqual(SAP_NAMESPACED_OBJECTS, frozenset({'/SCWM/AQUA', '/SCWM/TMAPSTLOC', '/SCWM/QUAN', '/SCWM/TCATGT', '/SCWM/ORDIM_C', '/SCWM/ORDIM_L', '/SCWM/TCAT', '/SAPAPO/MATKEY', '/SAPAPO/MATMAP', '/SAPAPO/AHT_TRCO'}))
         with self.assertRaises(ValueError):
             _query_identifier('/SCWM/UNAPPROVED')
         with self.assertRaises(ValueError):
@@ -303,7 +303,7 @@ class SapLinkHealthTests(unittest.TestCase):
     def test_health_uses_exact_dual_query(self):
         with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[{"PING": 1}]) as rows:
             result = sap_link_health()
-        self.assertEqual(rows.call_args.args[0], "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL")
+        self.assertEqual(rows.call_args.args[0], "SELECT 1 AS PING FROM SAPSR3.DUAL@S4 WHERE :probe_nonce IS NOT NULL")
         self.assertIn("probe_nonce", rows.call_args.args[1])
         self.assertEqual(result["status"], "HEALTHY")
         self.assertTrue(result["reachable"])

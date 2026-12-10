@@ -13,7 +13,7 @@ These skills are reusable technical reference material. They do not grant permis
 - Production reads must use the approved Unified MES MCP tools, exact allowlists, verified metadata, SELECT/WITH-only queries, binds where supported, narrow predicates, deterministic bounded pagination and explicit timeouts.
 - Production remains read-only. Never execute DML/DDL, account/user/role/privilege changes, credential operations, schema changes, MV refreshes, data masking, migrations, backup/restore, or other production mutations under a generic skill.
 - No service restart/reload, configuration or secret changes, access-control changes, deployment, or worker/miner activation without separate explicit authorization.
-- The automated Material Readiness worker/miner remains paused unless separately re-enabled. One-off coordinator-led read-only queries do not authorize a worker cycle.
+- Material Readiness worker activation was authorized 2026-12-06 subject to 11 gates. A 2026-12-08 systemd observation showed timer enabled/active and service activating; this is not proof of gate completion. Verify current systemd state and gate evidence; do not operate the timer/service without separate authorization.
 
 ## How to interpret generic examples
 

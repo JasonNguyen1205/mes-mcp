@@ -73,3 +73,6 @@ desktop.ini
 
 venv
 node_modules
+
+# Generated local preflight state
+/config/ppds-history/preflight.json

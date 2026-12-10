@@ -256,13 +256,23 @@ class DurablePaginationStore:
                 PRIMARY KEY (scope_id, cursor_json)
             )""")
 
-    def load_checkpoint(self, scope_id: str) -> KeysetCheckpoint | None:
+    def load_checkpoint(
+        self, scope_id: str, *, max_age_hours: int = 168
+    ) -> KeysetCheckpoint | None:
+        if isinstance(max_age_hours, bool) or not isinstance(max_age_hours, int) or max_age_hours < 1:
+            raise ValueError("max_age_hours must be a positive integer")
         with self._connect() as conn:
             row = conn.execute(
-                "SELECT checkpoint_json FROM mr_checkpoints WHERE scope_id = ?", (scope_id,)
+                "SELECT checkpoint_json, updated_at < datetime('now', ?) "
+                "FROM mr_checkpoints WHERE scope_id = ?",
+                (f"-{max_age_hours} hours", scope_id),
             ).fetchone()
         if row is None:
             return None
+        if bool(row[1]):
+            raise PaginationContractError(
+                "durable checkpoint expired; use a new snapshot_id or an operator-confirmed recovery"
+            )
         try:
             checkpoint = KeysetCheckpoint.from_dict(json.loads(row[0]))
         except (TypeError, ValueError, KeyError, AttributeError, json.JSONDecodeError) as exc:
@@ -320,23 +330,164 @@ class DurablePaginationStore:
             row = conn.execute("SELECT COUNT(*) FROM mr_page_rows WHERE scope_id = ?", (scope_id,)).fetchone()
         return int(row[0])
 
-    def prune_old_scopes(self, *, max_age_hours: int = 168) -> int:
-        """Prune expired local snapshot scopes after successful ingestion only."""
-        if isinstance(max_age_hours, bool) or not isinstance(max_age_hours, int) or max_age_hours < 1:
-            raise ValueError("max_age_hours must be a positive integer")
+    def prune_old_scopes(
+        self,
+        *,
+        max_age_hours: int = 168,
+        max_scopes: int = 2,
+        max_rows_per_batch: int = 100,
+        max_batches_per_scope: int = 5,
+        confirmed: bool = False,
+    ) -> int:
+        """Manually prune a small batch of expired completed scopes.
+
+        Incomplete scopes are deliberately preserved for operator-reviewed
+        recovery/abandonment. Cleanup requires explicit confirmation and commits
+        bounded row batches so a single retention pass cannot create an
+        unbounded SQLite WAL transaction. This method is never called by the
+        scheduled miner.
+        """
+        values = (max_age_hours, max_scopes, max_rows_per_batch, max_batches_per_scope)
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 1 for value in values):
+            raise ValueError("retention limits must be positive integers")
+        if confirmed is not True:
+            raise PaginationContractError("manual retention cleanup requires confirmed=True")
+
+        with self._connect() as conn:
+            expired = [
+                row[0]
+                for row in conn.execute(
+                    "SELECT scope_id FROM mr_checkpoints "
+                    "WHERE updated_at < datetime('now', ?) "
+                    "AND json_extract(checkpoint_json, '$.scope_complete') = 1 "
+                    "ORDER BY updated_at LIMIT ?",
+                    (f"-{max_age_hours} hours", max_scopes),
+                ).fetchall()
+            ]
+
+        pruned = 0
+        for scope_id in expired:
+            for _ in range(max_batches_per_scope):
+                with self._connect() as conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    cursor = conn.execute(
+                        "DELETE FROM mr_page_rows WHERE scope_id = ? AND cursor_json IN ("
+                        "SELECT cursor_json FROM mr_page_rows WHERE scope_id = ? LIMIT ?)",
+                        (scope_id, scope_id, max_rows_per_batch),
+                    )
+                    deleted = cursor.rowcount
+                    conn.commit()
+                    conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+                if deleted < max_rows_per_batch:
+                    break
+
+            with self._connect() as conn:
+                remaining = conn.execute(
+                    "SELECT 1 FROM mr_page_rows WHERE scope_id = ? LIMIT 1", (scope_id,)
+                ).fetchone()
+                if remaining is None:
+                    conn.execute("BEGIN IMMEDIATE")
+                    conn.execute("DELETE FROM mr_checkpoints WHERE scope_id = ?", (scope_id,))
+                    conn.commit()
+                    conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+                    pruned += 1
+        return pruned
+
+    def prune_expired_complete_scopes(
+        self,
+        *,
+        max_age_hours: int = 168,
+        max_rows_per_batch: int = 5_000,
+        max_batches: int = 10_000,
+        confirmed: bool = False,
+    ) -> dict[str, int]:
+        """Manually prune expired completed scopes in bounded global row batches.
+
+        Incomplete scopes are never selected. Each transaction deletes at most
+        max_rows_per_batch rows and max_batches caps total work per invocation.
+        Checkpoints remain until every row in a scope has been removed, allowing
+        safe continuation after interruption.
+        """
+        values = (max_age_hours, max_rows_per_batch, max_batches)
+        if any(isinstance(value, bool) or not isinstance(value, int) or value < 1 for value in values):
+            raise ValueError("retention limits must be positive integers")
+        if max_age_hours > 87_600 or max_rows_per_batch > 50_000 or max_batches > 100_000:
+            raise ValueError("retention limits exceed the supported safety bounds")
+        if confirmed is not True:
+            raise PaginationContractError("manual retention cleanup requires confirmed=True")
+
+        cutoff = f"-{max_age_hours} hours"
+        with self._connect() as conn:
+            expired_complete_scopes = int(conn.execute(
+                "SELECT COUNT(*) FROM mr_checkpoints WHERE updated_at < datetime('now', ?) "
+                "AND json_extract(checkpoint_json, '$.scope_complete') = 1",
+                (cutoff,),
+            ).fetchone()[0])
+            expired_incomplete_scopes = int(conn.execute(
+                "SELECT COUNT(*) FROM mr_checkpoints WHERE updated_at < datetime('now', ?) "
+                "AND json_extract(checkpoint_json, '$.scope_complete') = 0",
+                (cutoff,),
+            ).fetchone()[0])
+
+        deleted_rows = 0
+        batches = 0
+        for batch_number in range(max_batches):
+            with self._connect() as conn:
+                conn.execute("BEGIN IMMEDIATE")
+                cursor = conn.execute(
+                    "DELETE FROM mr_page_rows WHERE rowid IN ("
+                    "SELECT p.rowid FROM mr_page_rows AS p "
+                    "JOIN mr_checkpoints AS c ON c.scope_id = p.scope_id "
+                    "WHERE c.updated_at < datetime('now', ?) "
+                    "AND json_extract(c.checkpoint_json, '$.scope_complete') = 1 "
+                    "ORDER BY c.updated_at ASC, p.scope_id ASC, p.rowid ASC LIMIT ?)",
+                    (cutoff, max_rows_per_batch),
+                )
+                deleted = max(0, int(cursor.rowcount))
+                conn.commit()
+                if (batch_number + 1) % 20 == 0:
+                    conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+            if not deleted:
+                break
+            deleted_rows += deleted
+            batches += 1
+            if deleted < max_rows_per_batch:
+                break
+
         with self._connect() as conn:
             conn.execute("BEGIN IMMEDIATE")
-            expired = [row[0] for row in conn.execute(
-                "SELECT scope_id FROM mr_checkpoints "
-                "WHERE updated_at < datetime('now', ?) "
-                "AND json_extract(checkpoint_json, '$.scope_complete') = 1",
-                (f"-{max_age_hours} hours",),
-            ).fetchall()]
-            for scope_id in expired:
-                conn.execute("DELETE FROM mr_page_rows WHERE scope_id = ?", (scope_id,))
-                conn.execute("DELETE FROM mr_checkpoints WHERE scope_id = ?", (scope_id,))
+            cursor = conn.execute(
+                "DELETE FROM mr_checkpoints WHERE updated_at < datetime('now', ?) "
+                "AND json_extract(checkpoint_json, '$.scope_complete') = 1 "
+                "AND NOT EXISTS (SELECT 1 FROM mr_page_rows AS p "
+                "WHERE p.scope_id = mr_checkpoints.scope_id)",
+                (cutoff,),
+            )
+            pruned_scopes = max(0, int(cursor.rowcount))
             conn.commit()
-        return len(expired)
+            conn.execute("PRAGMA wal_checkpoint(PASSIVE)")
+            remaining_scopes = int(conn.execute(
+                "SELECT COUNT(*) FROM mr_checkpoints WHERE updated_at < datetime('now', ?) "
+                "AND json_extract(checkpoint_json, '$.scope_complete') = 1",
+                (cutoff,),
+            ).fetchone()[0])
+            remaining_rows = int(conn.execute(
+                "SELECT COUNT(*) FROM mr_page_rows AS p "
+                "JOIN mr_checkpoints AS c ON c.scope_id = p.scope_id "
+                "WHERE c.updated_at < datetime('now', ?) "
+                "AND json_extract(c.checkpoint_json, '$.scope_complete') = 1",
+                (cutoff,),
+            ).fetchone()[0])
+
+        return {
+            "expired_complete_scopes_before": expired_complete_scopes,
+            "expired_incomplete_scopes_preserved": expired_incomplete_scopes,
+            "deleted_rows": deleted_rows,
+            "pruned_scopes": pruned_scopes,
+            "batches": batches,
+            "remaining_expired_complete_scopes": remaining_scopes,
+            "remaining_expired_complete_rows": remaining_rows,
+        }
 
     def read_rows(self, scope_id: str) -> list[dict[str, Any]]:
         checkpoint = self.load_checkpoint(scope_id)

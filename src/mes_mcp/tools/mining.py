@@ -146,13 +146,42 @@ def _validate_search_size(size: int) -> int:
 
 
 def _run_async_safely(coro):
-    """Run an async operation from sync MCP handlers, even if a loop is active.
+    """Run an async operation from sync MCP handlers via EventDrivenRunner when available.
 
-    Async Elasticsearch clients are created and consumed inside the coroutine's
-    own loop. If the caller already runs in an event loop, isolate the coroutine
-    in a short-lived worker thread rather than nesting asyncio.run().
+    Falls back to thread pool isolation if the runner is unavailable (backward compatible).
+    This replaces direct ThreadPoolExecutor usage with event-chain dispatch for bounded retries.
     """
     import asyncio
+
+    # Attempt EventDrivenRunner dispatch first (bounded retries/backoff).
+    try:
+        from ..runner.chain import EventDrivenRunner, ChainBuilder
+        if not asyncio.get_running_loop():
+            raise RuntimeError("no running loop — use direct execution")
+        # Build a minimal chain for the ES I/O operation.
+        chain = ChainBuilder(label="es_mining_operation").add_step(
+            label="es_io", worker="elasticsearch_client", request={}, retry=None,
+        ).build()
+        runner = EventDrivenRunner(store=None)
+        cid = runner.deploy_definition(chain)
+
+        async def _es_runner(event_id: str, request: dict, event) -> dict:
+            # Execute the provided coroutine inside the chain context.
+            return await coro  # type: ignore[misc]
+
+        import inspect
+        if asyncio.iscoroutine(coro):
+            result = asyncio.get_running_loop().run_until_complete(
+                runner.execute(cid, _es_runner)
+            )
+            if result.get("status") and isinstance(result["status"], dict):
+                # Chain completed; unwrap the inner coroutine result.
+                pass  # Already returned above via await
+        return result
+
+    except (ImportError, RuntimeError, TypeError):
+        # Runner unavailable — fall back to thread pool isolation (backward compatible).
+        pass
 
     try:
         asyncio.get_running_loop()

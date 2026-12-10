@@ -13,12 +13,12 @@ SPEC.loader.exec_module(MODULE)
 def test_newest_snapshot_is_compared_to_older_and_field_changes_ranked():
     snapshots = {
         "20261116T120000Z": [
-            {"MANDT": "500", "RSNUM": "1", "RSPOS": "10", "BDMNG": 120, "ENMNG": 40, "XLOEK": None},
-            {"MANDT": "500", "RSNUM": "1", "RSPOS": "20", "BDMNG": 50, "ENMNG": 0, "XLOEK": None},
+            {"MANDT": "500", "RSNUM": "1", "RSPOS": "10", "RSART": "1", "BDMNG": 120, "ENMNG": 40, "XLOEK": None},
+            {"MANDT": "500", "RSNUM": "1", "RSPOS": "20", "RSART": "1", "BDMNG": 50, "ENMNG": 0, "XLOEK": None},
         ],
         "20261115T120000Z": [
-            {"MANDT": "500", "RSNUM": "1", "RSPOS": "10", "BDMNG": 100, "ENMNG": 0, "XLOEK": None},
-            {"MANDT": "500", "RSNUM": "1", "RSPOS": "20", "BDMNG": 50, "ENMNG": 0, "XLOEK": None},
+            {"MANDT": "500", "RSNUM": "1", "RSPOS": "10", "RSART": "1", "BDMNG": 100, "ENMNG": 0, "XLOEK": None},
+            {"MANDT": "500", "RSNUM": "1", "RSPOS": "20", "RSART": "1", "BDMNG": 50, "ENMNG": 0, "XLOEK": None},
         ],
     }
     result = MODULE.compare_scope("RESB", "scope", snapshots)
@@ -26,14 +26,14 @@ def test_newest_snapshot_is_compared_to_older_and_field_changes_ranked():
     assert result["compared_record_pairs"] == 2
     assert result["field_volatility"][0]["field"] in {"BDMNG", "ENMNG"}
     assert result["field_volatility"][0]["changed_pairs"] == 1
-    assert result["most_changed_records"][0]["key"] == ["500", "1", "10"]
+    assert result["most_changed_records"][0]["key"] == ["500", "1", "10", "1"]
 
 
 def test_additions_and_removals_are_counted_only_within_compared_complete_scope():
     snapshots = {
-        "20261116": [{"MANDT": "500", "RSNUM": "1", "RSPOS": "1"}],
-        "20261115": [{"MANDT": "500", "RSNUM": "1", "RSPOS": "1"},
-                     {"MANDT": "500", "RSNUM": "1", "RSPOS": "2"}],
+        "20261116": [{"MANDT": "500", "RSNUM": "1", "RSPOS": "1", "RSART": "1"}],
+        "20261115": [{"MANDT": "500", "RSNUM": "1", "RSPOS": "1", "RSART": "1"},
+                     {"MANDT": "500", "RSNUM": "1", "RSPOS": "2", "RSART": "1"}],
     }
     result = MODULE.compare_scope("RESB", "scope", snapshots)
     assert result["new_records"] == 0

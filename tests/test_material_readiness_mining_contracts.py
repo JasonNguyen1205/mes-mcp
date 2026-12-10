@@ -65,6 +65,15 @@ def test_verified_columns_are_subset_of_cursor():
             f"{scope.name}: cursor {scope.cursor_columns} not subset of verified"
 
 
+def test_resb_scope_uses_complete_live_ddic_key():
+    """RESB document identity includes RSART in addition to reservation/item."""
+    from mes_mcp.mining.contracts import RESB_SCOPE
+
+    assert RESB_SCOPE.cursor_columns == ("MANDT", "RSNUM", "RSPOS", "RSART")
+    assert RESB_SCOPE.id_fields == ("MANDT", "RSNUM", "RSPOS", "RSART")
+    assert "RSART" in RESB_SCOPE.verified_columns
+
+
 def test_cursor_columns_are_non_empty():
     """Every scope must define at least one deterministic keyset column."""
     for scope in ALL_SCOPES:
@@ -117,8 +126,8 @@ def test_document_id_is_stable_across_snapshots_for_same_scope():
         parts.extend(str(row_data.get(f, "")) for f in key_fields)
         return hashlib.sha256("|".join(parts).encode()).hexdigest()
 
-    row = {"MANDT": "500", "RSNUM": "0001", "RSPOS": "0001"}
-    key_fields = ("MANDT", "RSNUM", "RSPOS")
+    row = {"MANDT": "500", "RSNUM": "0001", "RSPOS": "0001", "RSART": "1"}
+    key_fields = ("MANDT", "RSNUM", "RSPOS", "RSART")
     id_scope = "order-scope"
 
     snap_a_with_snap = _with_snapshot("RESB", id_scope, "snap-a", key_fields, row)

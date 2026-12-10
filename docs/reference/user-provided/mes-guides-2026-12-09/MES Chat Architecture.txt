@@ -1,0 +1,36 @@
+Có. **Local Cline MCP có thể gọi tool**.
+
+Thực tế trên `FVN-ML-001` hiện đã xác nhận:
+
+- Local Cline MCP server đang chạy.
+- Cline CLI có thể kết nối vào hệ thống Cline hiện tại.
+- Cline có MCP integration, nên agent có thể discover và gọi MCP tools được cấu hình trong Cline.
+- Nhưng **không phải mọi MCP tool đều tự động xuất hiện**: MCP server phải được cấu hình trong Cline và server phải expose tool đó.
+- `System Admin MCP` hiện là trường hợp cần phân biệt: Cline đã chạy nhưng lần test trước **không thấy service-management tool**, nên không thể gọi `systemctl` qua MCP.
+
+Quan trọng hơn, workflow bạn muốn là hoàn toàn khả thi:
+
+```text id="k3rw88"
+RDC
+  │
+  ▼
+Cline CLI
+  │
+  ▼
+Local Cline MCP / Cline MCP configuration
+  │
+  ├── Industrial MCP
+  │    ├── MES tools
+  │    └── SAP tools
+  │
+  ├── System Admin MCP
+  │    └── system/service tools (nếu được expose)
+  │
+  └── các MCP khác
+```
+
+Vấn đề hiện tại không phải **“Cline có gọi tool được không”** mà là **tool nào đang thực sự được Cline discover**.
+
+Nếu muốn xác nhận chắc chắn, bước đúng tiếp theo là cho **Cline CLI tự gọi một tool vô hại**, ví dụ `industrial-mcp` lấy inventory/status, rồi kiểm tra event `tool_call` trong output JSON. Điều đó sẽ chứng minh end-to-end:
+
+**RDC → Cline CLI → MCP discovery → MCP tool execution → result**.

@@ -29,7 +29,7 @@
 ## 2. Detailed execution backlog
 
 ### W0 — Environment and task baseline
-- Reconfirm FVN-ML-001 online and use its current RDC device ID.
+- Reconfirm live OS hostname `FVN-ML-001` and verify the canonical workspace root.
 - Inventory Local Cline MCP task state, terminal sessions, relevant worker processes, runner locks and scheduled automations.
 - Record active vs stale task state; cancel only confirmed project tasks. Keep required MCP daemons running.
 - Capture Git status before any edits and retain every pre-existing modification/deletion/untracked file.

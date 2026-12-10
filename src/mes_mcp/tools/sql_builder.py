@@ -9,6 +9,7 @@ from ..bundles import ToolBundle
 from ..config import AppSettings
 from ..guardrails import validate_table_reference
 from ..models.library import ToolDescriptor
+from ..tool_metadata import register_tool
 
 _SCHEMA_SOURCE_RE = re.compile(r"^([A-Z][A-Z0-9_#]*)\.([A-Z][A-Z0-9_$#]*)@?([A-Z][A-Z0-9]*)$", re.IGNORECASE)
 _IDENTIFIER = re.compile(r"[A-Z][A-Z0-9_#]*")
@@ -167,7 +168,7 @@ def build_sql_builder_bundle() -> ToolBundle:
     )
 
     def register(server: FastMCP, settings: AppSettings, library) -> None:
-        @server.tool(
+        @register_tool(server,
             name="sql_builder",
             description="Build one bounded SELECT from a schema-qualified source after oracle_mes_schema evidence. Enforces source-scope exclusions (including Material Readiness); never executes SQL. Execute only through the approved unified MES MCP read-only query tool.",
         )

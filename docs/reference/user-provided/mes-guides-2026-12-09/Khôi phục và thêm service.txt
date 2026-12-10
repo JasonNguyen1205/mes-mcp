@@ -1,0 +1,102 @@
+# Kết quả kiểm tra LiteLLM
+
+<row align="center" gap={2}>
+  <badge color="success">Service hoạt động</badge>
+  <badge color="success">Database connected</badge>
+  <badge color="success">MCP healthy</badge>
+</row>
+
+## 1. LiteLLM service
+
+| Hạng mục | Kết quả |
+|---|---|
+| Remote host | `FVN-ML-001` |
+| Primary RDC | `FVN-NB-151` |
+| Version | `1.108.26` |
+| Service | `litellm.service` |
+| State | Active / Running |
+| PID | `2295610` |
+| Restart count | `0` |
+| Port | `4000` |
+| Active config | `~/.config/litellm/config.next-1.108.26.yaml` |
+
+## 2. API và database
+
+| Kiểm tra | HTTP | Kết quả |
+|---|---:|---|
+| `/health/liveliness` | 200 | Alive |
+| `/health/readiness` | 200 | Database connected |
+| `/v1/models` không xác thực | 401 | Đúng hành vi bảo mật |
+| `/v1/models` có xác thực | 200 | Thành công |
+
+**10 model được đăng ký**, gồm:
+
+- `qwen-local`
+- `coder`
+- `debugger`
+- `planner`
+- `agent`
+- `translator`
+- `qwen36-27b`
+- `qwen36-35b`
+- `embed`
+- `bge-m3:latest`
+
+## 3. MCP Gateway
+
+<badge color="success">80 tools available</badge>
+
+| MCP server | Tools | Health |
+|---|---:|---|
+| `local_cline` | 30 | Healthy |
+| `mes_mcp` | 50 | Healthy |
+| **Tổng** | **80** | **Healthy** |
+
+Đã xác nhận các tool quan trọng có trong registry:
+
+- `local_cline-task_create`
+- `local_cline-task_status`
+- `mes_mcp-mes_intelligence_report`
+- `mes_mcp-kanban_evidence_collector`
+- `mes_mcp-material_readiness_evidence_collector`
+
+Local Cline MCP cũng đang chạy:
+
+- `local-cline-mcp.service`: Active
+- `/health`: HTTP 200
+- `ready: true`
+- Listener: `10.100.10.156:8765`
+
+MES MCP HTTP service cũng đang hoạt động theo cấu hình hiện tại.
+
+## 4. Hai vấn đề cần chú ý
+
+<box border radius="lg" padding={3} gap={2}>
+  <row align="center" justify="between">
+    **Admin account**
+    <badge color="warning">Chưa xác minh</badge>
+  </row>
+  API `/user/list` hiện trả về một proxy admin có `user_id=default_user_id`, nhưng email rỗng. Tìm kiếm `jason.nguyen@friwo.com` trả về 0 kết quả.
+
+  Vì vậy, chưa xác minh được tài khoản cá nhân đã tồn tại trong LiteLLM Internal Users.
+  <divider color="subtle"/>
+  <row align="center" justify="between">
+    **Environment credential login**
+    <badge color="warning">Chưa harden</badge>
+  </row>
+  - `UI_USERNAME`: configured
+  - `UI_PASSWORD`: configured
+  - `disable_env_credential_login`: chưa có trong active config.
+
+  Đường đăng nhập bằng shared credentials vẫn chưa bị vô hiệu hóa.
+</box>
+
+Ngoài ra, có lỗi xác thực TLS khi LiteLLM CLI thử tải model pricing map từ GitHub. CLI đã fallback về local backup. Đây là vấn đề corporate CA cần xử lý riêng.
+
+## 5. Kết luận
+
+**LiteLLM Gateway hiện hoạt động bình thường về service, database, API và MCP routing.**
+
+Chưa có thay đổi nào được thực hiện trong lần kiểm tra này. Không restart service, không sửa config, không thay đổi credentials.
+
+**Đề xuất bước tiếp theo:** xác minh tài khoản admin cá nhân trong Internal Users, sau đó hoàn tất `disable_env_credential_login: true` theo trình tự an toàn.

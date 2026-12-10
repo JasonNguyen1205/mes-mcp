@@ -9,7 +9,7 @@
 Follow platform/developer requirements and current user direction first, then MES Anything canonical project policy, this repository's `AGENTS.md` and `.clinerules/00-core.md`, relevant topic policy, shared workflow, skills and task checkpoint.
 
 Before non-trivial work:
-- verify RDC device FVN-NB-151 by exact ID 4195078a-b9ca-4e15-a84c-0596d16928b0, read its dynamic hostname, then verify the SSH remote host and canonical workspace root on FVN-ML-001;
+- verify the primary RDC control host by live OS hostname `FVN-NB-151`; reach canonical ML-001 workspaces through the configured SSH aliases and verify `hostname`, user, repository root, branch and Git status. If the hosted RDC schema requires an internal routing key, resolve it by exact hostname and use it only ephemerally;
 - read root `AGENTS.md`, `.clinerules/00-core.md`, `.cline/task/current.md`, active topic checkpoint, applicable roadmap/team charter and relevant domain policy;
 - load `.cline/skills/mes-mcp/SKILL.md` and all task-relevant skills required by core Admin Rules;
 - for MES/MOM processes load the unified agent brief, validated learning, admin-confirmed process rules and any report/route/traceability contract relevant to the requested scope;
@@ -21,7 +21,7 @@ A missing mandatory skill is a `SKILL_LOAD_BLOCKED` condition when it could affe
 
 Keep the control/tool plane and model-inference plane distinct.
 
-- **RDC control:** ChatGPT → authorized RDC on FVN-NB-151 (exact device ID above). Canonical workspaces and current runtime remain on FVN-ML-001, reached from NB-151 through SSH aliases after remote identity/root verification.
+- **RDC control:** ChatGPT → RDC on the primary control host identified by OS hostname `FVN-NB-151` → SSH aliases to canonical workspaces on `FVN-ML-001`. The hosted RDC schema may require an ephemeral internal routing key; resolve it by exact hostname and never persist it.
 - **MCP tool orchestration:** ChatGPT/RDC → approved LiteLLM MCP tool proxy → registered Local Cline MCP / Unified MES MCP tools. Never route MCP calls around LiteLLM.
 - **Engineering execution:** Local Cline MCP owns task planning, role dispatch, repository operations and bounded tests.
 - **Model inference:** Local Cline MCP → LiteLLM Proxy → configured model provider. The request arrow is Local Cline to LiteLLM.

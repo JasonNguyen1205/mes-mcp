@@ -68,6 +68,9 @@ logger = logging.getLogger("mr_mining")
 class SyncESIndexer:
     """Small synchronous facade; each async ES operation has a bounded own loop."""
 
+    def __init__(self) -> None:
+        self.preserve_snapshot_history = ESSettings.preserve_snapshot_history_enabled()
+
     def ensure_index(self, object_type: str) -> bool:
         """Create the mapped index even when a verified source scope is empty."""
         async def run() -> bool:
@@ -395,7 +398,7 @@ async def _discover_verified_order_candidates() -> tuple[list[dict[str, Any]], d
     _require_authenticated_dispatch()
     date_from, date_to, lookback_days = _order_candidate_date_bounds()
     schema_id = (
-        "TRACE.MV_PP_ORDER verified projection: " + ",".join(MV_PP_ORDER_CANDIDATE_COLUMNS)
+        "TRACE.MV_PP_ORDER live metadata verified 2026-12-07 projection: " + ",".join(MV_PP_ORDER_CANDIDATE_COLUMNS)
         + f"; ZP01; ERDAT {date_from}..{date_to}; AUFNR keyset"
     )
     base_scope = make_scope_id(
@@ -638,7 +641,7 @@ def build_open_component_index(
         })
         item["open_qty"] += open_qty
         item["reservation_items"].append({
-            "RSNUM": row.get("RSNUM"), "RSPOS": row.get("RSPOS"), "open_qty": open_qty,
+            "RSNUM": row.get("RSNUM"), "RSPOS": row.get("RSPOS"), "RSART": row.get("RSART"), "open_qty": open_qty,
         })
         if row.get("BDTER"):
             item["need_dates"].append(str(row["BDTER"]))
@@ -705,7 +708,7 @@ def build_order_material_index(
             component["open_demand"] = key in open_by_key
             all_by_key[key] = component
         component["all_reservation_items"].append({
-            "RSNUM": row.get("RSNUM"), "RSPOS": row.get("RSPOS"),
+            "RSNUM": row.get("RSNUM"), "RSPOS": row.get("RSPOS"), "RSART": row.get("RSART"),
             "BDMNG": row.get("BDMNG"), "ENMNG": row.get("ENMNG"),
             "XLOEK": row.get("XLOEK"), "KZEAR": row.get("KZEAR"),
             "BDTER": row.get("BDTER"), "EBELN": row.get("EBELN"),
@@ -719,18 +722,19 @@ def build_resb_query(after: tuple[Any, ...] | None, size: int) -> tuple[str, Map
     binds: dict[str, Any] = {"mandt": MANDT, "plant": PLANT, "aufnr": ORDER_NO.zfill(12)}
     keyset = ""
     if after is not None:
-        if len(after) != 2:
-            raise ValueError("RESB cursor must contain RSNUM and RSPOS")
-        binds["after_rsnum"], binds["after_rspos"] = after
+        if len(after) != 3:
+            raise ValueError("RESB cursor must contain RSNUM, RSPOS and RSART")
+        binds["after_rsnum"], binds["after_rspos"], binds["after_rsart"] = after
         keyset = (
             " AND (RSNUM > :after_rsnum "
-            "OR (RSNUM = :after_rsnum AND RSPOS > :after_rspos))"
+            "OR (RSNUM = :after_rsnum AND RSPOS > :after_rspos) "
+            "OR (RSNUM = :after_rsnum AND RSPOS = :after_rspos AND RSART > :after_rsart))"
         )
     sql = (
         "SELECT MANDT, RSNUM, RSPOS, RSART, AUFNR, MATNR, WERKS, BDMNG, ENMNG, "
         "MEINS, BDTER, XLOEK, KZEAR, XFEHL, EBELN, EBELP, BANFN, BNFPO, LGORT, CHARG, SOBKZ "
         "FROM SAPSR3.RESB@S4 WHERE MANDT = :mandt AND WERKS = :plant AND AUFNR = :aufnr"
-        + keyset + " ORDER BY RSNUM ASC, RSPOS ASC"
+        + keyset + " ORDER BY RSNUM ASC, RSPOS ASC, RSART ASC"
     )
     return sql, binds
 
@@ -1151,19 +1155,22 @@ def _build_po_child_query(
 
 
 def _build_qave_query(lot: str, after: tuple[Any, ...] | None, size: int) -> tuple[str, Mapping[str, Any]]:
-    """Build a bounded inspection-lot usage-decision query with stable descending ZAEHLER paging."""
+    """Build a bounded inspection-lot usage-decision query with the full DDIC key."""
     binds: dict[str, Any] = {"client": MANDT, "lot": lot}
     keyset = ""
     if after is not None:
-        if len(after) != 1:
-            raise ValueError("QAVE cursor must contain ZAEHLER")
-        binds["after_zaehler"] = after[0]
-        keyset = " AND (ZAEHLER < :after_zaehler OR ZAEHLER IS NULL)"
+        if len(after) != 2:
+            raise ValueError("QAVE cursor must contain KZART and ZAEHLER")
+        binds["after_kzart"], binds["after_zaehler"] = after
+        keyset = (
+            " AND (KZART < :after_kzart "
+            "OR (KZART = :after_kzart AND ZAEHLER < :after_zaehler))"
+        )
     sql = (
-        "SELECT MANDANT, PRUEFLOS, ZAEHLER, VKATART, VWERKS, VAUSWAHLMG, VCODEGRP, VCODE, "
+        "SELECT MANDANT, PRUEFLOS, KZART, ZAEHLER, VKATART, VWERKS, VAUSWAHLMG, VCODEGRP, VCODE, "
         "VBEWERTUNG, DBEWERTUNG, VFOLGEAKTI, VDATUM, QFOL_UP_EXE "
         "FROM SAPSR3.QAVE@S4 WHERE MANDANT = :client AND PRUEFLOS = :lot"
-        + keyset + " ORDER BY ZAEHLER DESC NULLS LAST"
+        + keyset + " ORDER BY KZART DESC, ZAEHLER DESC"
     )
     return sql, binds
 
@@ -1500,11 +1507,16 @@ def run_indexed_scope(
         },
     )
     if result.get("scope_complete"):
-        try:
-            result["stale_documents_pruned"] = indexer.prune_stale_scope(index_object, base_scope, snapshot_id)
-        except Exception as prune_exc:
-            result["stale_prune_status"] = "ERROR"
-            result["stale_prune_error"] = f"{type(prune_exc).__name__}: {prune_exc}"[:300]
+        history_enabled = bool(getattr(indexer, "preserve_snapshot_history", False))
+        result["snapshot_history_mode"] = "PRESERVED" if history_enabled else "LATEST_ONLY"
+        if history_enabled:
+            result["stale_documents_pruned"] = 0
+        else:
+            try:
+                result["stale_documents_pruned"] = indexer.prune_stale_scope(index_object, base_scope, snapshot_id)
+            except Exception as prune_exc:
+                result["stale_prune_status"] = "ERROR"
+                result["stale_prune_error"] = f"{type(prune_exc).__name__}: {prune_exc}"[:300]
         try:
             scope_status, rows_seen, pages_completed = completed_scope_status(result)
             result["scope_status_document_id"] = indexer.index_scope_status(
@@ -1649,7 +1661,7 @@ def collect_order_bom_evidence(
         source="SAPSR3.MKAL@S4",
         base_binds={"client": MANDT, "material": material, "plant": plant},
         columns=("VERID",), directions=("ASC",),
-        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: MKAL MANDT/MATNR/WERKS/VERID/ADATU/BDATU/BSTMI/BSTMA/STLAN/STLAL",
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: MKAL MANDT/MATNR/WERKS/VERID/ADATU/BDATU/BSTMI/BSTMA/STLAN/STLAL",
         builder=lambda after, size: _build_mkal_query(material, plant, after, size),
         index_object="MKAL",
         index_scope=f"MKAL:client={MANDT}:plant={plant}:material={material}",
@@ -1704,7 +1716,7 @@ def collect_order_bom_evidence(
         source="SAPSR3.MAST@S4",
         base_binds={"client": MANDT, "material": material, "plant": plant, "usage": usage, "alternative": alternative},
         columns=("STLNR",), directions=("ASC",),
-        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: MAST MANDT/MATNR/WERKS/STLAN/STLNR/STLAL/LOSVN/LOSBS",
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: MAST MANDT/MATNR/WERKS/STLAN/STLNR/STLAL/LOSVN/LOSBS",
         builder=lambda after, size: _build_mast_query(material, plant, usage, alternative, after, size),
         index_object="MAST",
         index_scope=f"MAST:client={MANDT}:plant={plant}:material={material}:usage={usage}:alternative={alternative}",
@@ -1747,7 +1759,7 @@ def collect_order_bom_evidence(
         source="SAPSR3.STKO@S4",
         base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
         columns=("STKOZ",), directions=("ASC",),
-        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STKO MANDT/STLTY/STLNR/STLAL/STKOZ/DATUV/AENNR/LKENZ/LOEKZ/BMEIN/BMENG/STLST",
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: STKO MANDT/STLTY/STLNR/STLAL/STKOZ/DATUV/AENNR/LKENZ/LOEKZ/BMEIN/BMENG/STLST",
         builder=lambda after, size: _build_stko_query(bom_number, alternative, after, size),
         index_object="STKO",
         index_scope=f"STKO:client={MANDT}:type=M:bom={bom_number}:alternative={alternative}",
@@ -1758,7 +1770,7 @@ def collect_order_bom_evidence(
         source="SAPSR3.STAS@S4",
         base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number, "alternative": alternative},
         columns=("STLKN", "STASZ"), directions=("ASC", "ASC"),
-        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STAS MANDT/STLTY/STLNR/STLAL/STLKN/STASZ/DATUV/AENNR/LKENZ",
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: STAS MANDT/STLTY/STLNR/STLAL/STLKN/STASZ/DATUV/AENNR/LKENZ",
         builder=lambda after, size: _build_stas_query(bom_number, alternative, after, size),
         index_object="STAS",
         index_scope=f"STAS:client={MANDT}:type=M:bom={bom_number}:alternative={alternative}",
@@ -1769,7 +1781,7 @@ def collect_order_bom_evidence(
         source="SAPSR3.STPO@S4",
         base_binds={"client": MANDT, "bom_type": "M", "bom_number": bom_number},
         columns=("STLKN", "STPOZ"), directions=("ASC", "ASC"),
-        schema_id="SAPSR3.DD03L@S4 verified 2026-11-13: STPO MANDT/STLTY/STLNR/STLKN/STPOZ/DATUV/AENNR/LKENZ/IDNRK/MENGE/MEINS/POSTP/POSNR",
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: STPO MANDT/STLTY/STLNR/STLKN/STPOZ/DATUV/AENNR/LKENZ/IDNRK/MENGE/MEINS/POSTP/POSNR",
         builder=lambda after, size: _build_stpo_query(bom_number, after, size),
         index_object="STPO",
         index_scope=f"STPO:client={MANDT}:type=M:bom={bom_number}",
@@ -1896,7 +1908,7 @@ def _build_matdoc_page_query(
     """Build a bounded MATDOC query with the verified composite keyset cursor."""
     if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= 1000:
         raise ValueError("MATDOC page size must be between 1 and 1000")
-    cursor_columns = ("BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE")
+    cursor_columns = ("KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6")
     binds: dict[str, Any] = {
         "mandt": mandt,
         "matnr": _material_key(material),
@@ -1907,17 +1919,21 @@ def _build_matdoc_page_query(
     keyset = ""
     if after is not None:
         if len(after) != len(cursor_columns) or any(value is None for value in after):
-            raise ValueError("MATDOC cursor must contain all seven non-null key fields")
-        bind_names = ("after_budat", "after_mblnr", "after_mjahr", "after_zeile", "after_line_id", "after_parent_id", "after_record_type")
+            raise ValueError("MATDOC cursor must contain all six non-null DDIC key fields")
+        bind_names = tuple(f"after_key{i}" for i in range(1, 7))
         binds.update({name: value for name, value in zip(bind_names, after, strict=True)})
         predicates = []
         equal_prefix = []
         for column, bind_name in zip(cursor_columns, bind_names, strict=True):
-            predicates.append("(" + " AND ".join([*equal_prefix, f"{column} > :{bind_name}"]) + ")")
-            equal_prefix.append(f"{column} = :{bind_name}")
+            predicates.append(
+                "(" + " AND ".join([*equal_prefix, f"{column} > HEXTORAW(:{bind_name})"]) + ")"
+            )
+            equal_prefix.append(f"{column} = HEXTORAW(:{bind_name})")
         keyset = " AND (" + " OR ".join(predicates) + ")"
     sql = (
         "SELECT MANDT, MATNR, WERKS, LGORT, CHARG, BUDAT, "
+        "RAWTOHEX(KEY1) AS KEY1, RAWTOHEX(KEY2) AS KEY2, RAWTOHEX(KEY3) AS KEY3, "
+        "RAWTOHEX(KEY4) AS KEY4, RAWTOHEX(KEY5) AS KEY5, RAWTOHEX(KEY6) AS KEY6, "
         "MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE, "
         "BWART, SHKZG, MENGE, STOCK_QTY, MEINS, SJAHR, SMBLN, SMBLP, "
         "XSTOR, CANCELLED, CANCELLATION_TYPE, REVERSAL_MOVEMENT, "
@@ -1926,7 +1942,7 @@ def _build_matdoc_page_query(
         "WHERE MANDT = :mandt AND MATNR = :matnr AND WERKS = :plant "
         "AND BUDAT >= :date_from AND BUDAT <= :date_to"
         + keyset
-        + " ORDER BY BUDAT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE"
+        + " ORDER BY KEY1, KEY2, KEY3, KEY4, KEY5, KEY6"
     )
     return sql, binds
 
@@ -1945,16 +1961,15 @@ async def collect_matdoc_windows(
     indexer: SyncESIndexer,
 ) -> dict[str, Any]:
     """Mine MATDOC in bounded date windows with durable keyset pages and empty-scope evidence."""
-    cursor_columns = ("BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE")
+    cursor_columns = ("KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6")
     cursor_directions = ("ASC",) * len(cursor_columns)
     schema_id = (
-        "SAPSR3.MATDOC DDIC verified 2026-10-29: MANDT/MATNR/WERKS/BUDAT and "
-        "MBLNR/MJAHR/ZEILE/LINE_ID/PARENT_ID/RECORD_TYPE plus movement/reversal/stock fields"
+        "SAPSR3.MATDOC live DDIC verified 2026-12-07: primary key MANDT + KEY1..KEY6 "
+        "from NSDM_S_MTDCSA_KEY/NSDM_S_MTDCSA_GUID; business evidence fields separately verified"
     )
     query_template = (
-        "MATERIAL_DOCUMENT_EVIDENCE:v1: MANDT=:mandt AND MATNR=:matnr AND WERKS=:plant "
-        "AND BUDAT BETWEEN :date_from AND :date_to ORDER BY "
-        "BUDAT,MBLNR,MJAHR,ZEILE,LINE_ID,PARENT_ID,RECORD_TYPE"
+        "MATERIAL_DOCUMENT_EVIDENCE:v2: MANDT=:mandt AND MATNR=:matnr AND WERKS=:plant "
+        "AND BUDAT BETWEEN :date_from AND :date_to ORDER BY KEY1,KEY2,KEY3,KEY4,KEY5,KEY6"
     )
     await asyncio.to_thread(indexer.ensure_index, "MATDOC")
     window_results: list[dict[str, Any]] = []
@@ -2088,10 +2103,9 @@ async def collect_matdoc_windows(
                         break
 
                     def cursor_key(values):
-                        return tuple(
-                            int(value) if column != "RECORD_TYPE" else str(value)
-                            for column, value in zip(cursor_columns, values, strict=True)
-                        )
+                        # RAW primary-key fields are selected as fixed-width hex strings.
+                        # Hex lexical order preserves bytewise RAW order.
+                        return tuple(str(value).upper() for value in values)
 
                     ordered = all(
                         cursor_key(page_cursors[index]) < cursor_key(page_cursors[index + 1])
@@ -2469,12 +2483,12 @@ def main() -> int:
         material_scope_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         try:
             # 1) Mine exact order component demand through the repaired worker.
-            resb_schema = "SAPSR3.RESB DDIC verified 2026-10-29; includes XFEHL missing-part flag; required cursor fields RSNUM/RSPOS; MANDT/WERKS/AUFNR scoped"
+            resb_schema = "SAPSR3.RESB live DDIC verified 2026-12-07; primary key MANDT/RSNUM/RSPOS/RSART; query scope fixes MANDT/WERKS/AUFNR"
             resb_result, resb_rows = run_indexed_scope(
                 worker=worker, caller=caller, store=store, indexer=indexer,
                 source="SAPSR3.RESB@S4",
                 base_binds={"mandt": MANDT, "plant": PLANT, "aufnr": ORDER_NO.zfill(12)},
-                columns=("RSNUM", "RSPOS"), directions=("ASC", "ASC"), schema_id=resb_schema,
+                columns=("RSNUM", "RSPOS", "RSART"), directions=("ASC", "ASC", "ASC"), schema_id=resb_schema,
                 builder=build_resb_query, index_object="RESB",
                 index_scope=f"RESB:client={MANDT}:plant={PLANT}:aufnr={ORDER_NO.zfill(12)}",
                 snapshot_id=snapshot_id, scan_id=scan_id,
@@ -2533,7 +2547,7 @@ def main() -> int:
                 worker=worker, caller=caller, store=store, indexer=indexer,
                 source="SAPSR3.AUFK@S4", base_binds={"client": MANDT, "aufnr": order_aufnr},
                 columns=("AUFNR",), directions=("ASC",),
-                schema_id="SAPSR3.AUFK DDIC verified: exact AUFNR identity, AUART, WERKS, OBJNR, ERDAT, LOEKZ and order text/sales reference",
+                schema_id="SAPSR3.AUFK live DDIC verified 2026-12-07: exact AUFNR identity, AUART, WERKS, OBJNR, ERDAT, LOEKZ and order text/sales reference",
                 builder=lambda after, size, key=order_aufnr: _build_aufk_query(key, after, size),
                 index_object="AUFK", index_scope=f"AUFK:client={MANDT}:AUFNR={order_aufnr}",
                 snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
@@ -2557,7 +2571,7 @@ def main() -> int:
                 worker=worker, caller=caller, store=store, indexer=indexer,
                 source="TRACE.MV_PP_ORDER", base_binds={"aufnr": order_aufnr},
                 columns=("AUFNR",), directions=("ASC",),
-                schema_id="TRACE.MV_PP_ORDER verified projection: AUFNR/OBJNR/AUART/ERDAT/DISPO/FEVOR/GAMNG/GMEIN/ZZ_BA_ST/GSTRP/GLTRP/GSTRS/GLTRS/AUFPL",
+                schema_id="TRACE.MV_PP_ORDER live metadata verified 2026-12-07 projection: AUFNR/OBJNR/AUART/ERDAT/DISPO/FEVOR/GAMNG/GMEIN/ZZ_BA_ST/GSTRP/GLTRP/GSTRS/GLTRS/AUFPL",
                 builder=lambda after, size, key=order_aufnr: _build_mv_pp_order_query(key, after, size),
                 index_object="MV_PP_ORDER", index_scope=f"MV_PP_ORDER:AUFNR={order_aufnr}",
                 snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
@@ -2572,7 +2586,7 @@ def main() -> int:
                 worker=worker, caller=caller, store=store, indexer=indexer,
                 source="SAPSR3.AFPO@S4", base_binds={"client": MANDT, "aufnr": order_aufnr},
                 columns=("POSNR",), directions=("ASC",),
-                schema_id="SAPSR3.AFPO DDIC verified: exact order output items POSNR/MATNR/DWERK/PSMNG/WEMNG/MEINS/ELIKZ",
+                schema_id="SAPSR3.AFPO live DDIC verified 2026-12-07: exact order output items POSNR/MATNR/DWERK/PSMNG/WEMNG/MEINS/ELIKZ",
                 builder=lambda after, size, key=order_aufnr: _build_afpo_order_query(key, after, size),
                 index_object="AFPO", index_scope=f"AFPO:client={MANDT}:AUFNR={order_aufnr}",
                 snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
@@ -2671,8 +2685,8 @@ def main() -> int:
             finished_good_master: dict[str, Any] = {}
             if finished_good and str(snapshot["order_plan_summary"].get("status", "")).startswith("VERIFIED"):
                 for object_name, source, schema_id, base_binds, builder in [
-                    ("MARA", "SAPSR3.MARA@S4", "SAPSR3.MARA DDIC verified 2026-10-29", {"client": MANDT, "material": finished_good}, lambda after, size: _build_mara_query(finished_good, after, size)),
-                    ("MARC", "SAPSR3.MARC@S4", "SAPSR3.MARC DDIC verified 2026-10-29: procurement/special procurement/transfer/BOM selection", {"client": MANDT, "plant": PLANT, "material": finished_good}, _build_material_builder("SAPSR3.MARC@S4", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", finished_good)),
+                    ("MARA", "SAPSR3.MARA@S4", "SAPSR3.MARA live DDIC verified 2026-12-07", {"client": MANDT, "material": finished_good}, lambda after, size: _build_mara_query(finished_good, after, size)),
+                    ("MARC", "SAPSR3.MARC@S4", "SAPSR3.MARC live DDIC verified 2026-12-07: procurement/special procurement/transfer/BOM selection", {"client": MANDT, "plant": PLANT, "material": finished_good}, _build_material_builder("SAPSR3.MARC@S4", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", finished_good)),
                 ]:
                     try:
                         result, rows = run_indexed_scope(
@@ -2750,14 +2764,14 @@ def main() -> int:
                 material_tag = material.lstrip("0") or "0"
                 material_streams: dict[str, Any] = {}
                 for source, object_name, fields, client_col, plant_col, mat_col, cursor_col, columns, schema_id, builder_factory in [
-                    ("SAPSR3.MARA@S4", "MARA", "MANDT, MATNR, MTART, MEINS, MATKL, LVORM, XCHPF", "MANDT", "MANDT", "MATNR", "MATNR", ("MATNR",), "SAPSR3.MARA DDIC verified 2026-10-29", lambda m: (lambda after, size: _build_mara_query(m, after, size))),
-                    ("SAPSR3.MARC@S4", "MARC", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", ("MATNR",), "SAPSR3.MARC DDIC verified 2026-10-29: includes procurement, special procurement, transfer and BOM selection fields", lambda m: _build_material_builder("SAPSR3.MARC@S4", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", m)),
-                    ("SAPSR3.MARM@S4", "MARM", "MANDT, MATNR, MEINH, UMREZ, UMREN", "MANDT", "MANDT", "MATNR", "MEINH", ("MEINH",), "SAPSR3.MARM DDIC verified 2026-10-29: material-specific alternative UOM ratios", lambda m: _build_material_builder("SAPSR3.MARM@S4", "MANDT, MATNR, MEINH, UMREZ, UMREN", "MANDT", "MANDT", "MATNR", "MEINH", m)),
-                    ("SAPSR3.MARD@S4", "MARD", "MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME, UMLME, EINME, RETME, SPERR, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", ("LGORT",), "SAPSR3.MARD DDIC verified 2026-10-29; all six storage-location stock buckets", lambda m: _build_material_builder("SAPSR3.MARD@S4", "MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME, UMLME, EINME, RETME, SPERR, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", m)),
-                    ("SAPSR3.MCHB@S4", "MCHB", "MANDT, MATNR, WERKS, LGORT, CHARG, CLABS, CINSM, CSPEM, CUMLM, CEINM, CRETM, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", ("LGORT", "CHARG"), "SAPSR3.MCHB DDIC verified 2026-10-29; all six batch stock buckets", lambda m: (lambda after, size: _build_mchb_query(m, after, size))),
-                    ("SAPSR3.QALS@S4", "QALS", "MANDANT, PRUEFLOS, MATNR, WERK, CHARG, ART, AUFNR, EBELN, EBELP, INSMK", "MANDANT", "WERK", "MATNR", "PRUEFLOS", ("PRUEFLOS",), "SAPSR3.QALS DDIC verified 2026-10-29; client field is MANDANT", lambda m: _build_material_builder("SAPSR3.QALS@S4", "MANDANT, PRUEFLOS, MATNR, WERK, CHARG, ART, AUFNR, EBELN, EBELP, INSMK", "MANDANT", "WERK", "MATNR", "PRUEFLOS", m)),
-                    ("SAPSR3.EBAN@S4", "EBAN", "MANDT, BANFN, BNFPO, MATNR, WERKS, MENGE, MEINS, BADAT, LFDAT, LOEKZ, STATU, EBELN, EBELP, BSMNG, EBAKZ, FRGKZ, FRGZU, FRGST, BANPR, BLCKD", "MANDT", "WERKS", "MATNR", "BANFN", ("BANFN", "BNFPO"), "SAPSR3.EBAN DDIC verified 2026-10-29: includes PR-to-PO link and ordered/closed indicators; candidates are not order allocation", lambda m: (lambda after, size: _build_eban_query(m, after, size))),
-                    ("SAPSR3.EKPO@S4", "EKPO", "MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", "MANDT", "WERKS", "MATNR", "EBELN", ("EBELN", "EBELP"), "SAPSR3.EKPO DDIC verified 2026-10-29: complete PO item lifecycle without deletion/delivery-complete filter", lambda m: (lambda after, size: _build_ekpo_query(m, after, size))),
+                    ("SAPSR3.MARA@S4", "MARA", "MANDT, MATNR, MTART, MEINS, MATKL, LVORM, XCHPF", "MANDT", "MANDT", "MATNR", "MATNR", ("MATNR",), "SAPSR3.MARA live DDIC verified 2026-12-07", lambda m: (lambda after, size: _build_mara_query(m, after, size))),
+                    ("SAPSR3.MARC@S4", "MARC", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", ("MATNR",), "SAPSR3.MARC live DDIC verified 2026-12-07: includes procurement, special procurement, transfer and BOM selection fields", lambda m: _build_material_builder("SAPSR3.MARC@S4", "MANDT, MATNR, WERKS, DISPO, DISMM, BESKZ, SOBSL, PLIFZ, MMSTA, XCHPF, LGPRO, TRAME, UMLMC, STLAN, STLAL, ALTSL", "MANDT", "WERKS", "MATNR", "MATNR", m)),
+                    ("SAPSR3.MARM@S4", "MARM", "MANDT, MATNR, MEINH, UMREZ, UMREN", "MANDT", "MANDT", "MATNR", "MEINH", ("MEINH",), "SAPSR3.MARM live DDIC verified 2026-12-07: material-specific alternative UOM ratios", lambda m: _build_material_builder("SAPSR3.MARM@S4", "MANDT, MATNR, MEINH, UMREZ, UMREN", "MANDT", "MANDT", "MATNR", "MEINH", m)),
+                    ("SAPSR3.MARD@S4", "MARD", "MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME, UMLME, EINME, RETME, SPERR, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", ("LGORT",), "SAPSR3.MARD live DDIC verified 2026-12-07; all six storage-location stock buckets", lambda m: _build_material_builder("SAPSR3.MARD@S4", "MANDT, MATNR, WERKS, LGORT, LABST, INSME, SPEME, UMLME, EINME, RETME, SPERR, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", m)),
+                    ("SAPSR3.MCHB@S4", "MCHB", "MANDT, MATNR, WERKS, LGORT, CHARG, CLABS, CINSM, CSPEM, CUMLM, CEINM, CRETM, LVORM", "MANDT", "WERKS", "MATNR", "LGORT", ("LGORT", "CHARG"), "SAPSR3.MCHB live DDIC verified 2026-12-07; all six batch stock buckets", lambda m: (lambda after, size: _build_mchb_query(m, after, size))),
+                    ("SAPSR3.QALS@S4", "QALS", "MANDANT, PRUEFLOS, MATNR, WERK, CHARG, ART, AUFNR, EBELN, EBELP, INSMK", "MANDANT", "WERK", "MATNR", "PRUEFLOS", ("PRUEFLOS",), "SAPSR3.QALS live DDIC verified 2026-12-07; client field is MANDANT", lambda m: _build_material_builder("SAPSR3.QALS@S4", "MANDANT, PRUEFLOS, MATNR, WERK, CHARG, ART, AUFNR, EBELN, EBELP, INSMK", "MANDANT", "WERK", "MATNR", "PRUEFLOS", m)),
+                    ("SAPSR3.EBAN@S4", "EBAN", "MANDT, BANFN, BNFPO, MATNR, WERKS, MENGE, MEINS, BADAT, LFDAT, LOEKZ, STATU, EBELN, EBELP, BSMNG, EBAKZ, FRGKZ, FRGZU, FRGST, BANPR, BLCKD", "MANDT", "WERKS", "MATNR", "BANFN", ("BANFN", "BNFPO"), "SAPSR3.EBAN live DDIC verified 2026-12-07: includes PR-to-PO link and ordered/closed indicators; candidates are not order allocation", lambda m: (lambda after, size: _build_eban_query(m, after, size))),
+                    ("SAPSR3.EKPO@S4", "EKPO", "MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", "MANDT", "WERKS", "MATNR", "EBELN", ("EBELN", "EBELP"), "SAPSR3.EKPO live DDIC verified 2026-12-07: complete PO item lifecycle without deletion/delivery-complete filter", lambda m: (lambda after, size: _build_ekpo_query(m, after, size))),
                 ]:
                     try:
                         base_binds = {"client": MANDT, "material": material}
@@ -2863,7 +2877,7 @@ def main() -> int:
                     worker=worker, caller=caller, store=store, indexer=indexer,
                     source="SAPSR3.T438T@S4", base_binds={"client": MANDT},
                     columns=("DISMM",), directions=("ASC",),
-                    schema_id="SAPSR3.T438T DDIC verified: MANDT/SPRAS/DISMM/DIBEZ; English text language E",
+                    schema_id="SAPSR3.T438T live DDIC verified 2026-12-07: MANDT/SPRAS/DISMM/DIBEZ; English text language E",
                     builder=lambda after, size: _build_t438t_query(after, size),
                     index_object="T438T", index_scope=f"T438T:client={MANDT}:SPRAS=E",
                     snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
@@ -2919,7 +2933,7 @@ def main() -> int:
                 t006_has_mandt = "MANDT" in t006_fields
                 t006_client = MANDT if t006_has_mandt else None
                 t006_schema_id = (
-                    "SAPSR3.T006 DD03L verified via authenticated unified query: "
+                    "SAPSR3.T006 live DDIC verified 2026-12-07: "
                     + ",".join(sorted(required_t006_fields))
                     + (" plus client MANDT" if t006_has_mandt else "; client-independent key MSEHI")
                 )
@@ -3001,7 +3015,7 @@ def main() -> int:
                     worker=worker, caller=caller, store=store, indexer=indexer,
                     source="SAPSR3.T460A@S4", base_binds={"client": MANDT, "plant": PLANT},
                     columns=("SOBSL",), directions=("ASC",),
-                    schema_id="SAPSR3.T460A DD03L verified via authenticated unified query: MANDT/WERKS/SOBSL/BESKZ/SOBES/DUMPS",
+                    schema_id="SAPSR3.T460A live DDIC verified 2026-12-07: MANDT/WERKS/SOBSL/BESKZ/SOBES/DUMPS",
                     builder=lambda after, size: _build_t460a_query(after, size),
                     index_object="T460A", index_scope=f"T460A:client={MANDT}:plant={PLANT}",
                     snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
@@ -3011,7 +3025,7 @@ def main() -> int:
                     source="SAPSR3.T460T@S4",
                     base_binds={"client": MANDT, "plant": PLANT} if t460t_has_werks else {"client": MANDT},
                     columns=("SOBSL",), directions=("ASC",),
-                    schema_id="SAPSR3.T460T DD03L verified via authenticated unified query: "
+                    schema_id="SAPSR3.T460T live DDIC verified 2026-12-07: "
                     + ",".join(sorted(t460t_required))
                     + (" plus WERKS plant key" if t460t_has_werks else "; text table is not plant-keyed"),
                     builder=lambda after, size, has_werks=t460t_has_werks: _build_t460t_query(after, size, has_werks=has_werks),
@@ -3094,7 +3108,7 @@ def main() -> int:
                         base_binds={"client": MANDT, "material": material, "date_from": date_from, "date_to": date_to},
                         columns=("AUFNR",), directions=("ASC",),
                         schema_id=(
-                            "SAPSR3.DD03L@S4 verified 2026-10-29: AFKO MANDT/AUFNR/GSTRP/GLTRP/"
+                            "SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: AFKO MANDT/AUFNR/GSTRP/GLTRP/"
                             "RSNUM/GAMNG/GMEIN/PLNBEZ/STLNR/STLAL/STLAN; material + overlapping 360-day date window"
                         ),
                         builder=lambda after, size, m=material, df=date_from, dt=date_to: build_inhouse_order_query(m, df, dt, after, size),
@@ -3109,7 +3123,7 @@ def main() -> int:
                         base_binds={"client": MANDT, "plant": PLANT, "material": material, "date_from": date_from, "date_to": date_to},
                         columns=("PLNUM",), directions=("ASC",),
                         schema_id=(
-                            "SAPSR3.DD03L@S4 verified 2026-10-29: PLAF MANDT/PLNUM/MATNR/"
+                            "SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: PLAF MANDT/PLNUM/MATNR/"
                             "PLWRK/PWWRK/GSMNG/PSTTR/PEDTR/DISPO/RSNUM; material + overlapping 360-day date window"
                         ),
                         builder=lambda after, size, m=material, df=date_from, dt=date_to: build_planned_order_query(m, df, dt, after, size),
@@ -3154,7 +3168,7 @@ def main() -> int:
                                 base_binds={"client": MANDT, "plant": PLANT, "material": material, "aufnr": order_no},
                                 columns=("POSNR",), directions=("ASC",),
                                 schema_id=(
-                                    "SAPSR3.DD03L@S4 verified 2026-10-29: AFPO MANDT/AUFNR/POSNR/"
+                                    "SAPSR3.DD03L@S4 live DDIC verified 2026-12-07: AFPO MANDT/AUFNR/POSNR/"
                                     "MATNR/DWERK/PSMNG/WEMNG/ELIKZ; exact order + output material + plant"
                                 ),
                                 builder=lambda after, size, m=material, o=order_no: build_afpo_output_item_query(m, o, after, size),
@@ -3249,11 +3263,11 @@ def main() -> int:
                         "allocation_to_order": "NOT_PROVEN",
                     }
                     for object_name, source, fields, columns, schema_id, builder in [
-                        ("EKPO", "SAPSR3.EKPO@S4", "MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", ("EBELP",), "SAPSR3.EKPO DDIC verified 2026-10-29; exact PR-linked PO item identity", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKPO@S4", fields="MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", po=p, item=i, cursor_columns=("EBELP",), after=after, size=size)),
+                        ("EKPO", "SAPSR3.EKPO@S4", "MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", ("EBELP",), "SAPSR3.EKPO live DDIC verified 2026-12-07; exact PR-linked PO item identity", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKPO@S4", fields="MANDT, EBELN, EBELP, MATNR, WERKS, LGORT, MENGE, MEINS, LOEKZ, ELIKZ, EREKZ, WEPOS, REPOS, INSMK, BANFN, BNFPO", po=p, item=i, cursor_columns=("EBELP",), after=after, size=size)),
                         ("EKKO", "SAPSR3.EKKO@S4", "MANDT, EBELN, BSART, BSTYP, BEDAT, LIFNR, LOEKZ, PROCSTAT, FRGSX, FRGKE, FRGZU, FRGGR, FRGRL", ("EBELN",), "SAPSR3.EKKO DDIC/status evidence verified in MR workflow", lambda after, size, p=po: _build_po_header_query(p, after, size)),
-                        ("EKET", "SAPSR3.EKET@S4", "MANDT, EBELN, EBELP, ETENR, EINDT, MENGE, WEMNG, GLMNG, DABMG, BANFN, BNFPO, CHARG", ("ETENR",), "SAPSR3.EKET DDIC verified 2026-10-29", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKET@S4", fields="MANDT, EBELN, EBELP, ETENR, EINDT, MENGE, WEMNG, GLMNG, DABMG, BANFN, BNFPO, CHARG", po=p, item=i, cursor_columns=("ETENR",), after=after, size=size)),
-                        ("EKES", "SAPSR3.EKES@S4", "MANDT, EBELN, EBELP, ETENS, EBTYP, EINDT, MENGE", ("ETENS",), "SAPSR3.EKES DDIC verified 2026-10-29; confirmation category/type retained", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKES@S4", fields="MANDT, EBELN, EBELP, ETENS, EBTYP, EINDT, MENGE", po=p, item=i, cursor_columns=("ETENS",), after=after, size=size)),
-                        ("EKBE", "SAPSR3.EKBE@S4", "MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI, BUDAT, BWART, MENGE, DMBTR, WRBTR, WAERS, SHKZG, LFBNR, LFPOS, LFGJA, MATNR, WERKS, CHARG", ("ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"), "SAPSR3.EKBE DDIC verified 2026-10-29: reversal references and valuation/batch identity", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKBE@S4", fields="MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI, BUDAT, BWART, MENGE, DMBTR, WRBTR, WAERS, SHKZG, LFBNR, LFPOS, LFGJA, MATNR, WERKS, CHARG", po=p, item=i, cursor_columns=("ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"), after=after, size=size)),
+                        ("EKET", "SAPSR3.EKET@S4", "MANDT, EBELN, EBELP, ETENR, EINDT, MENGE, WEMNG, GLMNG, DABMG, BANFN, BNFPO, CHARG", ("ETENR",), "SAPSR3.EKET live DDIC verified 2026-12-07", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKET@S4", fields="MANDT, EBELN, EBELP, ETENR, EINDT, MENGE, WEMNG, GLMNG, DABMG, BANFN, BNFPO, CHARG", po=p, item=i, cursor_columns=("ETENR",), after=after, size=size)),
+                        ("EKES", "SAPSR3.EKES@S4", "MANDT, EBELN, EBELP, ETENS, EBTYP, EINDT, MENGE", ("ETENS",), "SAPSR3.EKES live DDIC verified 2026-12-07; confirmation category/type retained", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKES@S4", fields="MANDT, EBELN, EBELP, ETENS, EBTYP, EINDT, MENGE", po=p, item=i, cursor_columns=("ETENS",), after=after, size=size)),
+                        ("EKBE", "SAPSR3.EKBE@S4", "MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI, BUDAT, BWART, MENGE, DMBTR, WRBTR, WAERS, SHKZG, LFBNR, LFPOS, LFGJA, MATNR, WERKS, CHARG", ("ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"), "SAPSR3.EKBE live DDIC verified 2026-12-07: reversal references and valuation/batch identity", lambda after, size, p=po, i=item_no: _build_po_child_query(source="SAPSR3.EKBE@S4", fields="MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI, BUDAT, BWART, MENGE, DMBTR, WRBTR, WAERS, SHKZG, LFBNR, LFPOS, LFGJA, MATNR, WERKS, CHARG", po=p, item=i, cursor_columns=("ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"), after=after, size=size)),
                     ]:
                         try:
                             base_binds = {"client": MANDT, "ebeln": po}
@@ -3386,13 +3400,13 @@ def main() -> int:
                             lot_evidence: dict[str, Any] = {"inspection_lot": lot}
                             for object_name, source, columns, directions, schema_id, builder_factory in [
                                 (
-                                    "QAVE", "SAPSR3.QAVE@S4", ("ZAEHLER",), ("DESC",),
-                                    "SAPSR3.QAVE DDIC verified 2026-10-29: MANDANT/PRUEFLOS/ZAEHLER and usage-decision fields",
+                                    "QAVE", "SAPSR3.QAVE@S4", ("KZART", "ZAEHLER"), ("DESC", "DESC"),
+                                    "SAPSR3.QAVE live DDIC verified 2026-12-07: full key MANDANT/PRUEFLOS/KZART/ZAEHLER",
                                     lambda current_lot: lambda after, size: _build_qave_query(current_lot, after, size),
                                 ),
                                 (
                                     "QAMB", "SAPSR3.QAMB@S4", ("ZAEHLER",), ("ASC",),
-                                    "SAPSR3.QAMB DDIC verified 2026-10-29: MANDANT/PRUEFLOS/ZAEHLER/TYP/MBLNR/MJAHR/ZEILE/CPUDT/CPUTM",
+                                    "SAPSR3.QAMB live DDIC verified 2026-12-07: MANDANT/PRUEFLOS/ZAEHLER/TYP/MBLNR/MJAHR/ZEILE/CPUDT/CPUTM",
                                     lambda current_lot: lambda after, size: _build_qamb_query(current_lot, after, size),
                                 ),
                             ]:
@@ -3468,7 +3482,6 @@ def main() -> int:
             component_evidence = asyncio.run(gather_component_evidence())
             for material, evidence in component_evidence.items():
                 snapshot["streams"].setdefault("COMPONENT_EVIDENCE", {})[material] = evidence
-            store.prune_old_scopes(max_age_hours=168)
         except Exception as exc:
             snapshot["status"] = "PARTIAL"
             snapshot["source_errors"].append({"stage": "primary", "type": type(exc).__name__, "message": str(exc)[:500]})

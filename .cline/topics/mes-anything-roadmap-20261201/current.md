@@ -1,13 +1,15 @@
 ## Current SAP authorization — active read-only access (2026-12-05)
 
-Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, deployment, or Material Readiness worker/miner activation. The Material Readiness background worker/miner remains paused unless separately re-enabled.
+> **Historical checkpoint — 2026-12-01.** This file preserves dated project history; it is not authoritative for current host identity, worker authorization, or live runtime state. Use `mes-mcp/docs/operations/RDC_HOST_IDENTITY_AND_REMOTE_WORKSPACE_2026-12-07.md`, `mes-mcp/.cline/topics/material-readiness-worker-policy-20261206/current.md`, and the current repository `AGENTS.md` for those decisions.
+
+Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-relevant evidence through authenticated Local Cline MCP → unified MES MCP. This permission does not authorize production writes, DDL/DML, allowlist bypass, direct database or alternate transports, service/configuration/credential changes, or deployment. Material Readiness worker/miner activation was explicitly authorized on 2026-12-06, subject to the 11 pre-activation gates in `.cline/topics/material-readiness-worker-policy-20261206/current.md`; authorization does not prove runtime activation.
 
 # MES Anything Roadmap Execution — 2026-12-01
 
 ## CURRENT USER OVERRIDE — 2026-12-01 (highest authority)
 - User instruction: query when evidence is needed; do not impose obsolete blanket restrictions.
 - Live SAP S/4HANA / @S4 read-only queries are permitted on demand through authenticated Local Cline MCP → Unified MES MCP. No separate per-query approval prompt.
-- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. The automated Material Readiness background worker/miner remains paused unless separately re-enabled.
+- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. Material Readiness worker/miner activation is authorized as of 2026-12-06, subject to all 11 pre-activation gates; verify the live timer/service state before describing it as active.
 - Production remains read-only. No direct Oracle/SQL*Plus/SAP/HANA clients, raw Elasticsearch, alternate transports, production writes/DDL, secrets/config changes, service restarts, deployments, knowledge promotion or Git cleanup/commit/push without separate authorization.
 - This override supersedes every older pause/authorization note below, which remains historical context only.
 
@@ -21,7 +23,7 @@ Live SAP S/4 read-only and DDIC/catalog metadata access is enabled for task-rele
 - Execute the assigned work and verify it with captured tool output, source evidence, file inspection and tests where appropriate.
 - Live SAP S/4HANA / @S4 read-only queries are permitted on demand through authenticated Local Cline MCP → Unified MES MCP.
 - MES production reads must use authenticated Local Cline MCP → approved unified MES MCP read-only tools. Never use direct Oracle/SQL*Plus, raw Elasticsearch, direct database clients or alternate transports.
-- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. The automated Material Readiness background worker/miner remains paused unless separately re-enabled.
+- One-off coordinator-led SAP S/4 read-only queries are permitted when task-relevant. Material Readiness worker/miner activation is authorized as of 2026-12-06, subject to all 11 pre-activation gates; verify the live timer/service state before describing it as active.
 - No production writes, DDL, MV refresh, service restart/reload, deployment, secret/config changes, publisher/PPDS retry, Git reset/clean/stash/checkout/commit/push, or bulk staging.
 - Preserve all pre-existing dirty work and runtime data. If authorization or an approved tool is missing, mark BLOCKED with the exact evidence; do not bypass it.
 - Project-authored content and reports must be English only.
@@ -479,7 +481,7 @@ Blockers preventing W4 completion:
 
 ## 2026-12-03 — authenticated Local Cline access recovery and UQ-004 metadata audit
 
-- Recovered the existing authenticated Local Cline MCP client path through RDC on FVN-ML-001: `/home/jason_nguyen/local-cline-mcp/.venv/bin/cline-mcp-client`. Runner status reported readiness=true; MCP initialization and tools/list succeeded. Task list/status/events/logs and plan-list APIs responded. The task APIs are operable from this ChatGPT session through the authenticated client over RDC; they are not separately registered as native ChatGPT tool-menu entries. No credentials/configuration were read or changed; no service restart/reload was performed.
+- Recovered the existing authenticated Local Cline MCP client path through the then-used remote access route to FVN-ML-001 (current access is NB-151 RDC plus SSH alias): `/home/jason_nguyen/local-cline-mcp/.venv/bin/cline-mcp-client`. Runner status reported readiness=true; MCP initialization and tools/list succeeded. Task list/status/events/logs and plan-list APIs responded. The task APIs are operable from this ChatGPT session through the authenticated client over RDC; they are not separately registered as native ChatGPT tool-menu entries. No credentials/configuration were read or changed; no service restart/reload was performed.
 - Provider routing remains LiteLLM-only. The active task result model reported provider `litellm`, alias `agent`; a separate completed December 3 task also verified that route. No direct Ollama/provider bypass was used.
 - Final queue reconciliation after the audit attempts: zero running tasks and zero running plans. Failed audit attempts remain terminal FAILED and were not relabelled successful: task-3fbb66185fca (missing desktop-commander__read_multiple_files allowlist / ignored charter path); task-65a6696747b5 (missing mes-mcp__get_agent_profile); task-493d2b0f8e5b (missing mes-mcp__get_library_manifest); task-15ebcf7ef750 (run_commands not allowlisted and external_abort). Their persisted events were inspected. No production query was executed by these attempts.
 - Coordinator completed the static source audit from the existing repository using read-only file inspection. `oracle_mes_schema(owner, table_name)` is columns-only. `oracle_mes_inventory` contains ALL_INDEXES/ALL_IND_COLUMNS and ALL_CONSTRAINTS/ALL_CONS_COLUMNS queries, but is schema-wide, samples rows from every discovered object, has 1,000-row index/constraint fetch limits, and no index/constraint completeness or continuation flags. It is not a table-scoped metadata-only proof tool. No dedicated public metadata-only index/constraint tool was found.
@@ -499,7 +501,7 @@ Blockers preventing W4 completion:
 ## Coordinator checkpoint — 2026-12-03 22:50 +07
 
 ### Runtime and task reconciliation
-- FVN-ML-001 is online. Current registered RDC device ID observed from Desktop Commander: `7e009664-da5f-4eb4-b08a-f276ff45e518`. The supplied historical ID `2f84e9ab-0af8-4133-a778-1571416ef7bc` is not the current registered ID; do not use it for new RDC calls.
+- Live OS hostname observed: `FVN-ML-001`. Project identity is hostname-only; do not store or use internal RDC routing keys in checkpoints.
 - Authenticated Local Cline client `/home/jason_nguyen/local-cline-mcp/.venv/bin/cline-mcp-client` reports runner `ok`, `readiness=true`, `auth_enabled=true`, streamable HTTP transport. All configured routes/profiles are LiteLLM-only.
 - Requested task `task-76d6f6e272db` is terminal COMPLETED (2026-11-16T18:26:02.863681Z, return code 0). Its final summary reports Cycle 1 indexed-SAP counts (MV_PP_ORDER 24, AUFK 24, AFPO 54, AFKO 60, RESB 842, STPO 522, EKBE 7,380), three BOM families, ENMNG=0 across the reported component demand, S/4 link unavailable, and no active LINECONTROL WIP for order 1030731. Treat these as historical task-summary claims only: structured summary shows no changed-evidence files or verification record; the task relied on handoff storage, and its direct follow-up child `task-c01d2e8abaf6` failed at tool policy before completing. Do not use the obsolete suggestion to query via a local Oracle connection.
 - No running/queued task existed at the initial reconciliation. During this run, another continuation appeared. `task-7761af0133d9` failed before data/file operations because `mes-mcp__get_workspace_plan` was not allowlisted (also recorded external abort). A separate corrected UQ-002/UQ-003 task `task-e6a3867185eb` is currently RUNNING and is the sole active task. It owns the exact 14-UID historical FG lookup; do not create overlapping UQ-002/UQ-003 work. Verify its terminal state and report before continuing.
@@ -620,8 +622,25 @@ Append to the coordinator report (`outputs/mes-anything-teams/2026-12-03/mes-uq0
 
 ## RDC host identity and remote workspace checkpoint — 2026-12-07
 
-- Primary RDC control device is FVN-NB-151, stable RDC device ID 4195078a-b9ca-4e15-a84c-0596d16928b0. Resolve RDC by exact ID and read the dynamic OS hostname each run.
+- Primary RDC control host is identified by live OS hostname `FVN-NB-151`; verify it before every run.
 - Canonical repositories and current runtime remain on remote host FVN-ML-001. From NB-151, use SSH aliases mes-workspace, mes-anything-workspace, local-cline-workspace and iaef-workspace; verify the remote hostname and exact repository root.
 - This updates RDC control identity and workspace routing only. It does not migrate repository data, model weights, Docker/Elasticsearch/Qdrant state, credentials or running services.
 - Preserve all pre-existing dirty work. Do not mass-replace ML-001 service endpoints or historical evidence. Do not restart services, deploy or change credentials as part of this checkpoint.
 - Canonical policy: /home/jason_nguyen/mes-mcp/docs/operations/RDC_HOST_IDENTITY_AND_REMOTE_WORKSPACE_2026-12-07.md.
+
+## Hostname identity synchronization — 2026-12-10
+
+- Current Primary control device: FVN-NB-151, OS hostname `FVN-NB-151`.
+- Current canonical workspace/runtime host: FVN-ML-001, OS hostname `FVN-ML-001`.
+- Historical RDC routing tokens are intentionally omitted; host identity is recorded only as FVN-NB-151 / FVN-ML-001.
+- Live registry, get_config, hostname and user were verified on 2026-12-10. No host migration, service endpoint change or runtime restart was performed.
+
+
+## 2026-12-10 — Hostname-only identity policy applied
+
+- User directive: project/device identity must use live OS hostname only. `FVN-NB-151` is the primary RDC control host; canonical MES MCP, MES Anything and Local Cline workspaces/runtime remain on `FVN-ML-001`.
+- Live verification: RDC session on NB-151 reports Linux WSL2, user `jason_nguyen`; SSH aliases `mes-workspace`, `mes-anything-workspace` and `local-cline-workspace` each resolve to `FVN-ML-001` and their canonical repository roots.
+- Non-interactive SSH remote commands are rejected by the configured route; interactive `ssh -tt <alias>` works. An SSH session on ML-001 is not represented as direct RDC on ML-001.
+- Active instructions and device-identity checkpoint references were normalized to hostnames. The hosted RDC tool schema still requires an internal routing key when multiple devices are online; it is resolved by exact hostname and used ephemerally only. Native hostname selection requires an external hosted-adapter/schema change and remains BLOCKED outside these repositories.
+- No vendor package, RDC service configuration, service state, production data, secrets or endpoints were changed.
+- Existing dirty worktrees were preserved; no stage/commit/push/reset/clean/stash/checkout performed.

@@ -1,7 +1,7 @@
 """Focused offline tests for Material Readiness source contracts.
 
 Tests cover: RESB/EBAN/EKKO/EKPO/EKKN/EKET/EKES/EKBE/MATDOC/MARD/MCHB/QALS/QAVE/
-QAMB/MSKU/MSLB/AFKO/AFPO, client 500, verified columns, bounded page size,
+QAMB/MSKU/MSLB/AFKO/AFPO/ZTB_PPDS_HISTORY, client 500, verified columns, bounded page size,
 deterministic composite keyset pagination, error-vs-empty classification,
 checkpoint/resume, idempotent keys, source_updated_at vs indexed_at distinction,
 per-source status/completeness tracking, and BLOCKED status where oracle_mes_read_only_query
@@ -43,7 +43,7 @@ class TestSourceObjectInventory:
     REQUIRED_OBJECTS = [
         "RESB", "EBAN", "EKKO", "EKPO", "EKKN", "EKET", "EKES", "EKBE",
         "MATDOC", "MARD", "MCHB", "QALS", "QAVE", "QAMB",
-        "MSKU", "MSLB", "AFKO", "AFPO",
+        "MSKU", "MSLB", "AFKO", "AFPO", "ZTB_PPDS_HISTORY",
     ]
 
     @pytest.mark.parametrize("obj_name", REQUIRED_OBJECTS)
@@ -374,3 +374,30 @@ class TestNoSyntheticColumnsInVerifiedList:
         for field in ("LABST", "INSME", "SPEME"):
             assert field in mard.verified_columns, \
                 f"MARD verified_columns must include {field} (from SAP MARD stock categories)"
+
+
+def test_ppds_history_contract_is_registered_with_live_projection():
+    contract = CONTRACTS_BY_OBJECT['ZTB_PPDS_HISTORY']
+    assert contract.object_name == 'ZTB_PPDS_HISTORY'
+    assert contract.client_mandt == '500'
+    assert len(contract.verified_columns) == 36
+    assert {'MANDT', 'ORDNO', 'CREATE_DATE', 'CREATE_TIME', 'ITEM', 'MATNR', 'WERKS'} <= set(contract.verified_columns)
+    assert contract.grain_key == ('MANDT', 'ORDNO', 'CREATE_DATE', 'CREATE_TIME', 'ITEM')
+
+
+def test_ppds_history_contract_preserves_readiness_semantic_gates():
+    contract = CONTRACTS_BY_OBJECT['ZTB_PPDS_HISTORY']
+    names = {gate.gate_name for gate in contract.required_evidence_gates}
+    assert names == {
+        'PPDS_SNAPSHOT_NOT_TRANSACTION',
+        'PPDS_CURSOR_EMPIRICAL_SCOPE_ONLY',
+        'PPDS_NEVER_REPLACES_RESB_OR_BOM',
+        'PPDS_FLAGS_NOT_PHYSICAL_FULFILLMENT',
+        'PPDS_RAW_CODES_AND_QUANTITIES_UNMAPPED',
+        'PPDS_EMPTY_AND_STALE_SCOPES_EXPLICIT',
+    }
+    notes = ' '.join(gate.note for gate in contract.required_evidence_gates).lower()
+    assert 'never sum' in notes
+    assert 'not a claimed sap ddic primary key' in notes
+    assert 'complete live resb' in notes
+    assert 'do not prove mes physical issue' in notes or 'do not prove mes physical' in notes

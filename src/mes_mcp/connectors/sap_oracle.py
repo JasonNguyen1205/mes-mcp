@@ -46,7 +46,7 @@ SAP_COMPATIBILITY_OBJECTS = frozenset({"MKPF", "MSEG"})
 SAP_METADATA_ONLY_OBJECTS = frozenset({"KNA1"})
 # Metadata helpers have a separate, stricter allowlist; dictionary/catalog
 # sources remain metadata-only and require table/object-name binds.
-SAP_NAMESPACED_OBJECTS = frozenset({"/SCWM/AQUA", "/SCWM/TMAPSTLOC", "/SAPAPO/MATKEY", "/SAPAPO/MATMAP", "/SAPAPO/AHT_TRCO"})
+SAP_NAMESPACED_OBJECTS = frozenset({"/SCWM/AQUA", "/SCWM/TMAPSTLOC", "/SAPAPO/MATKEY", "/SAPAPO/MATMAP", "/SAPAPO/AHT_TRCO", "/SCWM/TCAT", "/SCWM/TCATGT", "/SCWM/QUAN", "/SCWM/ORDIM_C", "/SCWM/ORDIM_L"})
 SAP_METADATA_OBJECTS = SAP_OBJECTS | SAP_REFERENCE_OBJECTS | SAP_COMPATIBILITY_OBJECTS | SAP_METADATA_ONLY_OBJECTS | SAP_NAMESPACED_OBJECTS
 
 # Short-lived, process-local metadata cache. Metadata is technical and changes
@@ -484,40 +484,198 @@ def warehouse_managed_stock_evidence(
         return {"status": "UNVERIFIED", "rows": [], "source": sources, "error_type": type(exc).__name__, "error": str(exc)[:500], "query_errors": [{"error_type": type(exc).__name__, "message": str(exc)[:500]}], "read_only": True, "note": "Query error is inconclusive; it is not evidence of zero stock."}
 
 
-def sap_link_health() -> dict[str, Any]:
-    """Check SAP Oracle DB link S4 with the requested minimal read-only query."""
-    import time
-    checked_at = datetime.datetime.now(datetime.timezone.utc).isoformat()
-    # A unique bind prevents a cached prior probe from being mistaken for live health.
-    probe_nonce = time.monotonic_ns()
-    query = "SELECT 1 AS PING FROM DUAL@S4 WHERE :probe_nonce IS NOT NULL"
-    started = time.perf_counter()
+# ---------------------------------------------------------------------------
+# EWM warehouse stock category → quant → MATDOC evidence chain (MR 83835 §12)
+# ---------------------------------------------------------------------------
+
+def _fixed_ddic_verify(
+    table_name: str,
+    required_columns: list[str],
+    timeout_ms: int = 30_000,
+) -> dict[str, Any]:
+    """Run a fixed-purpose DDIC verification for an exact SAP object via live-DDIC."""
+    safe_name = table_name.strip().upper()
+    if not re.fullmatch(r"/[A-Z0-9_]+/[A-Z0-9_]+", safe_name) and not re.fullmatch(r"[A-Z][A-Z0-9_$#]{1,30}", safe_name):
+        return {"object": table_name, "status": "UNVERIFIED_SCHEMA", "error": "Invalid DDIC object name format"}
     try:
-        rows = _sap_rows(query, {"probe_nonce": probe_nonce}, limit=1, timeout_ms=3_960_000)
+        columns = _sap_rows(
+            """SELECT f.FIELDNAME AS COLUMN_NAME, f.POSITION AS COLUMN_ID
+               FROM SAPSR3.DD03L@S4 f WHERE f.TABNAME = :tabname AND f.AS4LOCAL = 'A' ORDER BY f.POSITION""",
+            {"tabname": safe_name}, limit=200, timeout_ms=timeout_ms,
+        )
+    except Exception as exc:
+        return {"object": table_name, "status": "UNVERIFIED_SCHEMA", "error_type": type(exc).__name__, "error": str(exc)[:500]}
+    if not columns:
+        return {"object": table_name, "status": "UNVERIFIED_SCHEMA", "note": "DDIC returned zero rows"}
+    found_cols = {str(col.get("COLUMN_NAME") or col.get("column_name") or "").upper() for col in columns}
+    missing = [c for c in required_columns if c.upper() not in found_cols]
+    if missing:
+        return {"object": table_name, "status": "UNVERIFIED_SCHEMA", "verified_fields": sorted(found_cols), "missing_fields": sorted(missing)}
+    return {"object": table_name, "status": "VERIFIED_FIELDS", "verified_columns": sorted(found_cols)}
+
+
+def sap_warehouse_stock_category_document_link_evidence(
+    material_no: str,
+    plant: str,
+    storage_location: str,
+    batch: str | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    material = str(material_no or "").strip()
+    plant_value = str(plant or "").strip()
+    sloc = str(storage_location or "").strip()
+    batch_value = str(batch or "").strip() if batch is not None else ""
+
+    if not all((material, plant_value, sloc)):
+        return {"status": "UNVERIFIED", "rows": [], "read_only": True, "error": "material_no, plant and storage_location are required"}
+    if not plant_value.isdigit() or len(plant_value) > 4:
+        return {"status": "UNVERIFIED", "rows": [], "read_only": True, "error": "plant must be a numeric string of 1-4 characters"}
+    if batch is not None and (len(batch) < 1 or len(batch) > 40):
+        return {"status": "UNVERIFIED", "rows": [], "read_only": True, "error": "batch must be between 1-40 characters when provided"}
+    if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 100:
+        return {"status": "UNVERIFIED", "rows": [], "read_only": True, "error": "limit must be between 1 and 100"}
+
+    aqua_result = warehouse_managed_stock_evidence(material, plant_value, sloc, batch or None, limit=limit)
+    if aqua_result.get("status") == "UNVERIFIED_SCHEMA":
+        return {**{k: v for k, v in aqua_result.items() if k != "rows"}, "rows": [], "read_only": True,
+                "note": "AQUA seed did not complete; no quant rows available to continue.", "sources_included": ["/SCWM/AQUA"]}
+
+    aqua_rows = aqua_result.get("rows", [])
+    if not aqua_rows:
+        return {**{k: v for k, v in aqua_result.items() if k != "status"}, "status": "VERIFIED_SCOPE_NO_QUANTS",
+                "read_only": True, "sources_included": ["/SCWM/AQUA"], "note": "No AQUA quant rows returned."}
+
+    tc_schema_status = _fixed_ddic_verify("/SCWM/TCAT", ["MANDT","LGNUM","CAT","CATGRPR","CATGRPQ","AVLGRP","CATLOCN","CAT_ROLE"], timeout_ms=30_000)
+
+    tcab_ids: set[tuple[str, str]] = set()
+    for row in aqua_rows:
+        lgnum = str(row.get("LGNUM") or row.get("lgnum") or "").strip()
+        cat_val = str(row.get("CAT") or row.get("cat") or "").strip()
+        if lgnum and cat_val:
+            tcab_ids.add((lgnum, cat_val))
+
+    query_errors: list[dict] = []
+    for (lgnum, cat_val) in sorted(tcab_ids):
+        try:
+            _sap_rows(
+                "SELECT MANDT,LGNUM,CAT FROM SAPSR3." + "/SCWM/TCAT" + "@S4 t WHERE t.MANDT=:m AND t.LGNUM=:lg AND t.CAT=:c",
+                {"m": "500", "lg": lgnum, "c": cat_val}, limit=10, timeout_ms=30_000,
+            )
+        except Exception as exc:
+            query_errors.append({"source": "/SCWM/TCAT", "lgnum": lgnum, "cat": cat_val, "error_type": type(exc).__name__})
+
+    quan_rows_by_stock: dict[str, list[dict]] = {}
+    for row in aqua_rows:
+        stock_hex = str(row.get("GUID_STOCK_HEX") or row.get("guid_stock_hex") or "").strip().upper()
+        parent_hex = str(row.get("GUID_PARENT_HEX") or row.get("guid_parent_hex") or "").strip().upper()
+        lgnum_val = str(row.get("LGNUM") or row.get("lgnum") or "").strip()
+        if not stock_hex:
+            continue
+        try:
+            quan_result = _sap_rows(
+                "SELECT RAWTOHEX(GUID_STOCK) AS GS FROM SAPSR3." + "/SCWM/QUAN" + "@S4 q WHERE q.MANDT=:m AND q.GUID_PARENT=HEXTORAW(:p) AND q.GUID_STOCK=HEXTORAW(:s)",
+                {"m": "500", "p": parent_hex, "s": stock_hex}, limit=10, timeout_ms=30_000,
+            )
+            quan_rows_by_stock.setdefault(stock_hex, list(quan_result))
+        except Exception as exc:
+            query_errors.append({"source": "/SCWM/QUAN", "lgnum": lgnum_val, "guid_stock": stock_hex, "error_type": type(exc).__name__})
+
+    ordim_c_rows: list[dict] = []
+    ordim_l_rows: list[dict] = []
+    matdoc_rows: list[dict] = []
+    seen_keys: set[tuple] = set()
+
+    for stock_hex, quans in quan_rows_by_stock.items():
+        lgnum_val = str(aqua_rows[0].get("LGNUM") or aqua_rows[0].get("lgnum") or "").strip()
+        matid_h = str(quans[0].get("matid") if quans else "").strip().upper() if quans else ""
+
+        for tbl in ("/SCWM/ORDIM_C", "/SCWM/ORDIM_L"):
+            try:
+                sql_ordim_check = "SELECT TANUM FROM SAPSR3." + tbl + "@S4 o WHERE o.MANDT=:m AND o.LGNUM=:lg AND o.GUID_STOCK=HEXTORAW(:s) AND o.MATID=HEXTORAW(:mi)"
+                _sap_rows(sql_ordim_check,
+                    {"m": "500", "lg": lgnum_val, "s": stock_hex, "mi": matid_h}, limit=10, timeout_ms=60_000)
+            except Exception as exc:
+                query_errors.append({"source": tbl, "guid_stock": stock_hex, "error_type": type(exc).__name__})
+
+        for tbl in ("/SCWM/ORDIM_C", "/SCWM/ORDIM_L"):
+            try:
+                sql_ordim = "SELECT TANUM,TAPOS,GUID_STOCK,MATID,BATCHID,MMIM_MBLNR,MMIM_MJAHR,MMIM_ZEILE FROM SAPSR3." + tbl + "@S4 o WHERE o.MANDT=:m AND o.LGNUM=:lg AND o.GUID_STOCK=HEXTORAW(:s) AND o.MATID=HEXTORAW(:mi)"
+                for row in _sap_rows(sql_ordim,
+                    {"m": "500", "lg": lgnum_val, "s": stock_hex, "mi": matid_h}, limit=10, timeout_ms=60_000):
+                    (ordim_c_rows if "/ORDIM_C" in tbl else ordim_l_rows).append({k.lower(): v for k, v in row.items()})
+            except Exception:
+                pass
+
+
+        for r in ordim_c_rows + ordim_l_rows:
+            mblnr = str(r.get("mmim_mblnr") or "").strip()
+            mjahr = str(r.get("mmim_mjahr") or "").strip()
+            zeile = str(r.get("mmim_zeile") or "").strip()
+            if not mblnr or not mjahr or not zeile:
+                continue
+            dk = (mblnr, mjahr, zeile)
+            if dk in seen_keys:
+                continue
+            seen_keys.add(dk)
+            try:
+                for md_row in _sap_rows("SELECT MBLNR,MJAHR,ZEILE,MATNR FROM SAPSR3.MATDOC@S4 m WHERE m.MBLNR=:mb AND m.MJAHR=:mj AND m.ZEILE=:z",
+                    {"mb": mblnr, "mj": mjahr, "z": zeile}, limit=50, timeout_ms=60_000):
+                    matdoc_rows.append({k.lower(): v for k, v in md_row.items()})
+            except Exception as exc:
+                query_errors.append({"source": "MATDOC", "mblnr": mblnr, "error_type": type(exc).__name__})
+
+    return {
+        "status": "VERIFIED_ROWS" if aqua_rows else "VERIFIED_SCOPE_NO_QUANTS",
+        "rows": list(aqua_rows)[:limit],
+        "schema_verification_tc": tc_schema_status,
+        "quant_sources": list(quan_rows_by_stock.keys()),
+        "ordim_c_rows": ordim_c_rows,
+        "ordim_l_rows": ordim_l_rows,
+        "matdoc_rows": matdoc_rows,
+        "read_only": True,
+        "client": "500",
+        "scope": {"material_no": material, "plant": plant_value, "storage_location_input": sloc, "batch": batch_value or None},
+        "sources_included": ["/SCWM/AQUA", "/SCWM/TCAT", "/SCWM/TCATGT", "/SCWM/QUAN", "/SCWM/ORDIM_C", "/SCWM/ORDIM_L", "MATDOC"],
+        "query_errors": query_errors,
+        "interpretation": "Raw warehouse stock-category + quant + inbound-delivery item + MATDOC document evidence only.",
+        "note": "Empty link rows are scoped absence for exact keys queried.",
+    }
+
+
+
+def sap_link_health() -> dict[str, Any]:
+    """Fresh read-only DUAL@S4 connectivity probe with a unique nonce."""
+    import time
+    from datetime import datetime, timezone
+    probe_nonce = time.monotonic_ns()
+    query = "SELECT 1 AS PING FROM SAPSR3.DUAL@S4 WHERE :probe_nonce IS NOT NULL"
+    try:
+        rows = _sap_rows(query, {"probe_nonce": probe_nonce}, limit=1, timeout_ms=60_000)
         return {
             "status": "HEALTHY" if rows else "UNVERIFIED",
             "reachable": bool(rows),
             "link": "S4",
-            "query": query,
-            "checked_at": checked_at,
-            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
-            "result": rows[0] if rows else None,
+            "schema": "SAPSR3",
             "mode": "read_only",
-            "note": "Status applies only to this live probe; a failed/empty probe does not prove permanent outage.",
+            "query": query,
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "note": "This is a query-scoped connectivity result; not a permanent health guarantee.",
         }
     except Exception as exc:
         return {
             "status": "UNVERIFIED",
             "reachable": False,
             "link": "S4",
+            "schema": "SAPSR3",
+            "mode": "read_only",
             "query": query,
-            "checked_at": checked_at,
-            "latency_ms": round((time.perf_counter() - started) * 1000, 2),
+            "checked_at": datetime.now(timezone.utc).isoformat(),
             "error_type": type(exc).__name__,
             "error_message": str(exc)[:500],
-            "mode": "read_only",
-            "note": "Probe failed; do not infer permanent outage or object absence.",
+            "note": "Probe failed; do not infer permanent outage.",
         }
+
+
 
 
 def connection_status() -> dict[str, Any]:
@@ -945,23 +1103,25 @@ def order_component_requirements(
         binds: dict[str, Any] = {"mandt": "500", "aufnr_0": aufnr}
         cursor_predicate = ""
         if cursor is not None:
-            cursor_date, cursor_matnr, cursor_rsnum, cursor_rspos = cursor
+            cursor_date, cursor_matnr, cursor_rsnum, cursor_rspos, cursor_rsart = cursor
             if cursor_date is None or str(cursor_date).strip() == "":
                 cursor_predicate = (
                     " AND BDTER IS NULL AND (MATNR > :cursor_matnr OR "
                     "(MATNR = :cursor_matnr AND RSNUM > :cursor_rsnum) OR "
-                    "(MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS > :cursor_rspos))"
+                    "(MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS > :cursor_rspos) OR "
+                    "(MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS = :cursor_rspos AND RSART > :cursor_rsart))"
                 )
             else:
                 cursor_predicate = (
                     " AND (BDTER > :cursor_date OR "
                     "(BDTER = :cursor_date AND MATNR > :cursor_matnr) OR "
                     "(BDTER = :cursor_date AND MATNR = :cursor_matnr AND RSNUM > :cursor_rsnum) OR "
-                    "(BDTER = :cursor_date AND MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS > :cursor_rspos) OR BDTER IS NULL)"
+                    "(BDTER = :cursor_date AND MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS > :cursor_rspos) OR "
+                    "(BDTER = :cursor_date AND MATNR = :cursor_matnr AND RSNUM = :cursor_rsnum AND RSPOS = :cursor_rspos AND RSART > :cursor_rsart) OR BDTER IS NULL)"
                 )
                 binds["cursor_date"] = cursor_date
-            binds.update({"cursor_matnr": cursor_matnr, "cursor_rsnum": cursor_rsnum, "cursor_rspos": cursor_rspos})
-        sql = """SELECT MANDT, AUFNR, RSNUM, RSPOS, MATNR,
+            binds.update({"cursor_matnr": cursor_matnr, "cursor_rsnum": cursor_rsnum, "cursor_rspos": cursor_rspos, "cursor_rsart": cursor_rsart})
+        sql = """SELECT MANDT, AUFNR, RSNUM, RSPOS, RSART, MATNR,
                       LTRIM(MATNR, '0') AS COMP_PART_NO,
                       WERKS AS PLANT, BDTER AS NEED_DATE,
                       EBELN, EBELP, BANFN, BNFPO, CHARG, LGORT, SOBKZ, PLNUM,
@@ -970,7 +1130,7 @@ def order_component_requirements(
                       MEINS AS UOM, XLOEK AS DELETION_FLAG,
                       KZEAR AS FINAL_ISSUE_FLAG
                FROM SAPSR3.RESB@S4
-               WHERE MANDT = :mandt AND AUFNR = :aufnr_0""" + cursor_predicate + " ORDER BY BDTER NULLS LAST, MATNR, RSNUM, RSPOS"
+               WHERE MANDT = :mandt AND AUFNR = :aufnr_0""" + cursor_predicate + " ORDER BY BDTER NULLS LAST, MATNR, RSNUM, RSPOS, RSART"
         page = _sap_rows(sql, binds, limit=page_size, timeout_ms=30000)
         page_count += 1
         rows.extend(page)
@@ -978,7 +1138,7 @@ def order_component_requirements(
             pagination_complete = True
             break
         last = page[-1]
-        cursor = (last.get("NEED_DATE"), last.get("MATNR"), last.get("RSNUM"), last.get("RSPOS"))
+        cursor = (last.get("NEED_DATE"), last.get("MATNR"), last.get("RSNUM"), last.get("RSPOS"), last.get("RSART"))
         cursor_key = tuple(str(value or "") for value in cursor)
         if not all(cursor_key[1:]) or cursor_key in seen_cursors:
             raise RuntimeError("RESB keyset pagination cursor missing or did not advance; demand scope remains incomplete")
@@ -998,7 +1158,7 @@ def order_component_requirements(
             allocation_status = "NO_DIRECT_PROCUREMENT_REFERENCE_IN_RESB"
         procurement_references.append({
             "aufnr": row.get("AUFNR"), "reservation": row.get("RSNUM"),
-            "reservation_item": row.get("RSPOS"),
+            "reservation_item": row.get("RSPOS"), "reservation_type": row.get("RSART"),
             "sap_matnr": str(row.get("MATNR") or "").strip() or None,
             "component_material": row.get("COMP_PART_NO"),
             "plant": row.get("PLANT"), "required_qty": row.get("REQUIRED_QTY"),

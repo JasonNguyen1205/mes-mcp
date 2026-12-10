@@ -27,6 +27,7 @@ DEFAULT_LOG_ROOT = ROOT / "outputs/mes-learning/zp01-queue-runs"
 RUNNER_PATH = ROOT / "scripts/material-readiness-mining/runner.py"
 RUNNER_LOCK_PATH = Path.home() / ".cache/mes-mcp/material-readiness/runner.lock"
 ALLOWED_PLANTS = {"1020", "6730"}
+MAX_CONCURRENT_WORKERS = 2
 
 
 def _utc_now() -> str:
@@ -218,8 +219,12 @@ def run_queue(
     """Run approved orders concurrently with isolated runner locks and shared WAL checkpoints."""
     if budget_seconds < 60:
         raise ValueError("Queue budget must be at least 60 seconds")
-    if isinstance(max_workers, bool) or not isinstance(max_workers, int) or not 1 <= max_workers <= 8:
-        raise ValueError("max_workers must be between 1 and 8")
+    if (
+        isinstance(max_workers, bool)
+        or not isinstance(max_workers, int)
+        or not 1 <= max_workers <= MAX_CONCURRENT_WORKERS
+    ):
+        raise ValueError(f"max_workers must be between 1 and {MAX_CONCURRENT_WORKERS}")
     orders = load_orders(orders_file)
     if dry_run:
         print(json.dumps({"orders": orders, "budget_seconds": budget_seconds, "max_workers": max_workers}, indent=2))

@@ -5,22 +5,57 @@ from pathlib import Path
 
 from ..bundles import ToolBundle
 from ..config import AppSettings
-from ..models.library import ToolDescriptor
 from ..connectors.oracle_mes import (
-    columns, connection_status, daily_production_report, database_link_status,
-    result_data_blob_sample, result_data_blob_samples, ict_unit_test_evidence,
-    deliver_daily_production_report, ict_failures, order_station_history, latest_packed_order, order_research, station_fpy_by_serials, station_fpy_by_mapped_orders,
-    schema_objects, semantic_objects, semantic_sample, semantic_overlap,
-    semantic_column_candidates, materialized_view_ddl, schema_inventory,
-    write_daily_production_report, so_station_throughput, so_station_remaining, so_station_wip_by_routing,
-    oracle_mes_program_inventory, oracle_mes_source_search,
-    find_orders_by_part, resolve_so_routing, resolve_so_genealogy,
-    so_production_evidence, so_report, so_timeline, so_material_transfer_evidence,
-    so_quality_wip_material, table_access_metadata,
-    line_current_state, line_events, line_timeline, line_output, kanban_layout_evidence,
-    customer_barcode_ict_failures, internal_barcode_traceability, so_unit_traceability,
-    so_unit_station_evidence, box_traceability, pallet_traceability,
+    box_traceability,
+    columns,
+    connection_status,
+    customer_barcode_ict_failures,
+    daily_production_report,
+    database_link_status,
+    deliver_daily_production_report,
+    find_orders_by_part,
+    ict_failures,
+    ict_unit_test_evidence,
+    internal_barcode_traceability,
+    kanban_layout_evidence,
+    latest_packed_order,
+    line_current_state,
+    line_events,
+    line_output,
+    line_timeline,
+    materialized_view_ddl,
+    oracle_mes_program_inventory,
+    oracle_mes_source_search,
+    order_research,
+    order_station_history,
+    pallet_traceability,
+    resolve_so_genealogy,
+    resolve_so_routing,
+    result_data_blob_sample,
+    result_data_blob_samples,
+    schema_inventory,
+    schema_objects,
+    semantic_column_candidates,
+    semantic_objects,
+    semantic_overlap,
+    semantic_sample,
+    so_material_transfer_evidence,
+    so_production_evidence,
+    so_quality_wip_material,
+    so_report,
+    so_station_remaining,
+    so_station_throughput,
+    so_station_wip_by_routing,
+    so_timeline,
+    so_unit_station_evidence,
+    so_unit_traceability,
+    station_fpy_by_mapped_orders,
+    station_fpy_by_serials,
+    table_access_metadata,
+    write_daily_production_report,
 )
+from ..models.library import ToolDescriptor
+from ..tool_metadata import register_tool
 
 
 def _sanitize_public_knowledge(value: str) -> str:
@@ -312,7 +347,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                        description="Read Line Control actual/target PPH observations from LINECONTROL.V_LINE_OUTPUT.",
                        tags=["oracle", "mes", "line-control", "output", "pph"]),
         ToolDescriptor(name="oracle_mes_table_access_metadata", namespace="oracle_mes",
-                       description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns index, constraint, and column metadata from ALL_INDEXES / ALL_IND_COLUMNS / ALL_IND_EXPRESSIONS / ALL_CONSTRAINTS / ALL_CONS_COLUMNS. No business-row SELECT.",
+                       description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns object, table statistics, partitioning, index, constraint, and column metadata with per-source completeness/truncation/error states. No business-row SELECT.",
                        tags=["oracle", "mes", "metadata", "dictionary", "readonly"]),
         ToolDescriptor(name="mes_report_evidence_validate", namespace="oracle_mes",
                        description="MANDATORY final evidence gate before delivering an MES report. For each material claim, provide retrieved knowledge source filenames and live Oracle source identifiers. Blocks claims missing required knowledge or Oracle provenance; does not replace human/agent semantic validation.",
@@ -332,33 +367,33 @@ def build_oracle_mes_bundle() -> ToolBundle:
     )
 
     def register(server, settings: AppSettings, library) -> None:
-        @server.tool(name="mes_report_evidence_validate", description="MANDATORY final gate for MES reports. Each claim must reference retrieved knowledge source filenames and live Oracle source identifiers; missing evidence blocks delivery. This checks reference presence, not semantic correctness.")
+        @register_tool(server, name="mes_report_evidence_validate", description="MANDATORY final gate for MES reports. Each claim must reference retrieved knowledge source filenames and live Oracle source identifiers; missing evidence blocks delivery. This checks reference presence, not semantic correctness.")
         def mes_report_evidence_validate(
             claims: list[dict], knowledge_sources: list[dict], oracle_sources: list[dict],
         ) -> dict:
             return _validate_mes_report_evidence(claims, knowledge_sources, oracle_sources)
 
-        @server.tool(name="mes_rag_search", description="MANDATORY first step for MES analysis/reporting. Search relevant business domains before planning Oracle queries; record returned source and section. RAG defines semantics only; verify current facts and all figures in live Oracle. Empty retrieval must be disclosed as a knowledge gap.")
+        @register_tool(server, name="mes_rag_search", description="MANDATORY first step for MES analysis/reporting. Search relevant business domains before planning Oracle queries; record returned source and section. RAG defines semantics only; verify current facts and all figures in live Oracle. Empty retrieval must be disclosed as a knowledge gap.")
         def mes_rag_search(query: str, limit: int = 8) -> dict:
             return _mes_rag_search(query=query, limit=limit)
 
-        @server.tool(name="oracle_mes_daily_production_report", description="Build a read-only daily production report using live Oracle MES queries only (TRACE.FINISHED_GOOD_PS and TRACE.SEMI_GOOD_SMD) for a 06:00->06:00 shift day. RAG is never used for report data. Defaults to yesterday. Does not write or send.")
+        @register_tool(server, name="oracle_mes_daily_production_report", description="Build a read-only daily production report using live Oracle MES queries only (TRACE.FINISHED_GOOD_PS and TRACE.SEMI_GOOD_SMD) for a 06:00->06:00 shift day. RAG is never used for report data. Defaults to yesterday. Does not write or send.")
         def oracle_mes_daily_production_report(report_date: str | None = None) -> dict:
             return daily_production_report(report_date=report_date)
 
-        @server.tool(name="oracle_mes_write_daily_report", description="Query live Oracle MES and write the resulting daily production report to outputs/mes/<date>.md as Markdown. RAG is knowledge-only and is not used for figures.")
+        @register_tool(server, name="oracle_mes_write_daily_report", description="Query live Oracle MES and write the resulting daily production report to outputs/mes/<date>.md as Markdown. RAG is knowledge-only and is not used for figures.")
         def oracle_mes_write_daily_report(report_date: str | None = None, output_dir: str | None = None) -> dict:
             return write_daily_production_report(report_date=report_date, output_dir=output_dir)
 
-        @server.tool(name="oracle_mes_deliver_daily_report", description="Send the daily production report by email or Slack webhook. Credentials are read from environment variables only (never passed as arguments).")
+        @register_tool(server, name="oracle_mes_deliver_daily_report", description="Send the daily production report by email or Slack webhook. Credentials are read from environment variables only (never passed as arguments).")
         def oracle_mes_deliver_daily_report(channel: str, target: str | None = None, report_date: str | None = None) -> dict:
             return deliver_daily_production_report(channel=channel, target=target, report_date=report_date)
 
-        @server.tool(name="oracle_mes_inventory", description="Inventory all non-APEX tables and materialized views in TRACE or LINECONTROL, with complete column metadata and a small pseudonymized sample per object. BLOBs are parsed as JSON when valid.")
+        @register_tool(server, name="oracle_mes_inventory", description="Inventory all non-APEX tables and materialized views in TRACE or LINECONTROL, with complete column metadata and a small pseudonymized sample per object. BLOBs are parsed as JSON when valid.")
         def oracle_mes_inventory(owner: str, sample_limit: int = 3, max_objects: int = 500) -> dict:
             return schema_inventory(owner=owner, sample_limit=sample_limit, max_objects=max_objects)
 
-        @server.tool(name="oracle_mes_schema", description="Discover local TRACE/LINECONTROL metadata and named SAPSR3 metadata candidates through @S4. SAP metadata access is allowlisted and does not grant business-row query access; empty/error results are inconclusive.")
+        @register_tool(server, name="oracle_mes_schema", description="Discover local TRACE/LINECONTROL metadata and named SAPSR3 metadata candidates through @S4. SAP metadata access is allowlisted and does not grant business-row query access; empty/error results are inconclusive.")
         def oracle_mes_schema(owner: str | None = None, table_name: str | None = None) -> dict:
             if table_name:
                 schema = (owner or "TRACE").upper()
@@ -370,31 +405,31 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 }
             return schema_objects(owner)
 
-        @server.tool(name="oracle_mes_semantic_objects", description="Discover TRACE %MES_SERIAL%, link, order, packaging and history objects from dictionary metadata. No FK assumptions.")
+        @register_tool(server, name="oracle_mes_semantic_objects", description="Discover TRACE %MES_SERIAL%, link, order, packaging and history objects from dictionary metadata. No FK assumptions.")
         def oracle_mes_semantic_objects(owner: str = "TRACE", limit: int = 100) -> dict:
             return semantic_objects(owner=owner, limit=limit)
 
-        @server.tool(name="oracle_mes_semantic_sample", description="Sample up to 100 rows from a dictionary-discovered semantic object. Identifier values are stable-pseudonymized by default.")
+        @register_tool(server, name="oracle_mes_semantic_sample", description="Sample up to 100 rows from a dictionary-discovered semantic object. Identifier values are stable-pseudonymized by default.")
         def oracle_mes_semantic_sample(owner: str, table_name: str, limit: int = 20) -> dict:
             return semantic_sample(owner=owner, table_name=table_name, limit=limit)
 
-        @server.tool(name="oracle_mes_semantic_overlap", description="Compare stable pseudonymized identifier values across bounded samples of two TRACE objects. Output is candidate evidence, not a proven relationship.")
+        @register_tool(server, name="oracle_mes_semantic_overlap", description="Compare stable pseudonymized identifier values across bounded samples of two TRACE objects. Output is candidate evidence, not a proven relationship.")
         def oracle_mes_semantic_overlap(owner: str, table_a: str, table_b: str, limit: int = 100) -> dict:
             return semantic_overlap(owner=owner, table_a=table_a, table_b=table_b, limit=limit)
 
-        @server.tool(name="oracle_mes_semantic_column_candidates", description="Compare TRACE dictionary columns between two discovered objects and return candidate join columns, not verified relationships.")
+        @register_tool(server, name="oracle_mes_semantic_column_candidates", description="Compare TRACE dictionary columns between two discovered objects and return candidate join columns, not verified relationships.")
         def oracle_mes_semantic_column_candidates(owner: str, table_a: str, table_b: str) -> dict:
             return semantic_column_candidates(owner=owner, table_a=table_a, table_b=table_b)
 
-        @server.tool(name="oracle_mes_materialized_view_ddl", description="Return DBMS_METADATA DDL and Oracle refresh/validity metadata for a local materialized view.")
+        @register_tool(server, name="oracle_mes_materialized_view_ddl", description="Return DBMS_METADATA DDL and Oracle refresh/validity metadata for a local materialized view.")
         def oracle_mes_materialized_view_ddl(owner: str, view_name: str) -> dict:
             return materialized_view_ddl(owner=owner, view_name=view_name)
 
-        @server.tool(name="oracle_mes_program_inventory", description="Query live Oracle ALL_OBJECTS for bounded TRACE/LINECONTROL package, package body, procedure and function inventory. Read-only; local snapshots and RAG are not current database truth.")
+        @register_tool(server, name="oracle_mes_program_inventory", description="Query live Oracle ALL_OBJECTS for bounded TRACE/LINECONTROL package, package body, procedure and function inventory. Read-only; local snapshots and RAG are not current database truth.")
         def oracle_mes_program_inventory_tool(owner: str | None = None, include_standalone: bool = True) -> dict:
             return oracle_mes_program_inventory(owner=owner, include_standalone=include_standalone)
 
-        @server.tool(name="oracle_mes_source_search", description="Search live Oracle ALL_SOURCE for PL/SQL text using a bounded term and optional TRACE/LINECONTROL owner/object filters. Read-only; result limit is enforced by the connector.")
+        @register_tool(server, name="oracle_mes_source_search", description="Search live Oracle ALL_SOURCE for PL/SQL text using a bounded term and optional TRACE/LINECONTROL owner/object filters. Read-only; result limit is enforced by the connector.")
         def oracle_mes_source_search_tool(
             query: str,
             owner: str | None = None,
@@ -407,15 +442,15 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 object_types=object_types, limit=limit,
             )
 
-        @server.tool(name="oracle_mes_connection_status", description="Report whether Oracle and pseudonym configuration are present without returning secret values.")
+        @register_tool(server, name="oracle_mes_connection_status", description="Report whether Oracle and pseudonym configuration are present without returning secret values.")
         def oracle_mes_connection_status() -> dict:
             return connection_status()
 
-        @server.tool(name="oracle_mes_db_link_status", description="Run a bounded read-only connectivity probe through database link S4. Status is query-scoped; failure does not prove permanent outage.")
+        @register_tool(server, name="oracle_mes_db_link_status", description="Run a bounded read-only connectivity probe through database link S4. Status is query-scoped; failure does not prove permanent outage.")
         def oracle_mes_db_link_status() -> dict:
             return database_link_status()
 
-        @server.tool(name="oracle_mes_result_data_blob_sample", description="Read one bounded raw TRACE.DATA_ICT.RESULT_DATA BLOB prefix using exact order_no, part_no and barcode filters. Returns Base64, UTF-8 preview, source size and truncation status; read-only, max 16KB.")
+        @register_tool(server, name="oracle_mes_result_data_blob_sample", description="Read one bounded raw TRACE.DATA_ICT.RESULT_DATA BLOB prefix using exact order_no, part_no and barcode filters. Returns Base64, UTF-8 preview, source size and truncation status; read-only, max 16KB.")
         def oracle_mes_result_data_blob_sample(
             order_no: str | None = None,
             barcode: str | None = None,
@@ -429,7 +464,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 max_bytes=max_bytes,
             )
 
-        @server.tool(name="oracle_mes_ict_unit_test_evidence", description="Read exact-barcode ICT attempt history and parse each RESULT_DATA payload; all raw measurement values and openFail records are preserved.")
+        @register_tool(server, name="oracle_mes_ict_unit_test_evidence", description="Read exact-barcode ICT attempt history and parse each RESULT_DATA payload; all raw measurement values and openFail records are preserved.")
         def oracle_mes_ict_unit_test_evidence(
             order_no: str,
             part_no: str,
@@ -447,7 +482,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 include_raw_payload=include_raw_payload,
             )
 
-        @server.tool(name="oracle_mes_result_data_blob_samples", description="NOT IMPLEMENTED: placeholder currently returns an empty list. Do not rely on random multi-SO BLOB sampling.")
+        @register_tool(server, name="oracle_mes_result_data_blob_samples", description="NOT IMPLEMENTED: placeholder currently returns an empty list. Do not rely on random multi-SO BLOB sampling.")
         def oracle_mes_result_data_blob_samples(
             table_name: str,
             sample_size: int = 100,
@@ -459,21 +494,21 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 max_bytes=max_bytes,
             )
 
-        @server.tool(name="oracle_mes_ict_failures", description="Read first-time ICT failures. Exact-match filters; max 1000 rows.")
+        @register_tool(server, name="oracle_mes_ict_failures", description="Read first-time ICT failures. Exact-match filters; max 1000 rows.")
         def oracle_mes_ict_failures(order_no: str | None = None, barcode: str | None = None,
                                     part_no: str | None = None, limit: int = 100) -> dict:
             rows = ict_failures(order_no=order_no, barcode=barcode, part_no=part_no, limit=limit)
             return {"count": len(rows), "rows": rows}
 
-        @server.tool(name="oracle_mes_customer_barcode_ict_failures", description="Resolve an exact customer barcode through LINK_BARCODE_HOUSING and return only matching first-time ICT failures from DATA_ICT.")
+        @register_tool(server, name="oracle_mes_customer_barcode_ict_failures", description="Resolve an exact customer barcode through LINK_BARCODE_HOUSING and return only matching first-time ICT failures from DATA_ICT.")
         def oracle_mes_customer_barcode_ict_failures(customer_barcode: str, limit: int = 100) -> dict:
             return customer_barcode_ict_failures(customer_barcode=customer_barcode, limit=limit)
 
-        @server.tool(name="oracle_mes_internal_barcode_traceability", description="Trace an exact MES internal UID/FRIWO barcode through LINK_BARCODE_PANEL, MES_INTERNAL_UID, housing link, linked order station histories and finished packing.")
+        @register_tool(server, name="oracle_mes_internal_barcode_traceability", description="Trace an exact MES internal UID/FRIWO barcode through LINK_BARCODE_PANEL, MES_INTERNAL_UID, housing link, linked order station histories and finished packing.")
         def oracle_mes_internal_barcode_traceability(internal_barcode: str, limit: int = 100) -> dict:
             return internal_barcode_traceability(internal_barcode=internal_barcode, limit=limit)
 
-        @server.tool(name="oracle_mes_so_unit_traceability", description="Build one keyset-paginated FA/PCBA unit traceability page using exact MES_INTERNAL_UID, LINK_BARCODE_PANEL, LINK_BARCODE_HOUSING and FINISHED_GOOD_PS keys. Continue with next_after_internal_uid only when continuation.safe_to_continue=true. Preserves full barcode, Box and Pallet identifiers; no history scan or serial normalization.")
+        @register_tool(server, name="oracle_mes_so_unit_traceability", description="Build one keyset-paginated FA/PCBA unit traceability page using exact MES_INTERNAL_UID, LINK_BARCODE_PANEL, LINK_BARCODE_HOUSING and FINISHED_GOOD_PS keys. Continue with next_after_internal_uid only when continuation.safe_to_continue=true. Preserves full barcode, Box and Pallet identifiers; no history scan or serial normalization.")
         def oracle_mes_so_unit_traceability(
             fa_order_no: str,
             fa_part_no: str,
@@ -491,7 +526,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 after_internal_uid=after_internal_uid,
             )
 
-        @server.tool(name="oracle_mes_so_unit_station_evidence", description="Retrieve exact station-event timelines in bulk for up to 500 supplied MES internal UIDs across exact FA/PCBA order-part pairs. Each station source is independently keyset-paginated by INPUT_DATE and IDX; returns per-UID events, source checkpoints and explicit partial/error states. No inferred disposition.")
+        @register_tool(server, name="oracle_mes_so_unit_station_evidence", description="Retrieve exact station-event timelines in bulk for up to 500 supplied MES internal UIDs across exact FA/PCBA order-part pairs. Each station source is independently keyset-paginated by INPUT_DATE and IDX; returns per-UID events, source checkpoints and explicit partial/error states. No inferred disposition.")
         def oracle_mes_so_unit_station_evidence(
             fa_order_no: str,
             fa_part_no: str,
@@ -509,35 +544,35 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 page_size=page_size,
             )
 
-        @server.tool(name="oracle_mes_box_traceability", description="Resolve exact Box membership from FINISHED_GOOD_PS. Uses exact-scope COUNT(DISTINCT BARCODE) validation and optional after_barcode keyset continuation; continue until page_exhausted=true.")
+        @register_tool(server, name="oracle_mes_box_traceability", description="Resolve exact Box membership from FINISHED_GOOD_PS. Uses exact-scope COUNT(DISTINCT BARCODE) validation and optional after_barcode keyset continuation; continue until page_exhausted=true.")
         def oracle_mes_box_traceability(
             box_barcode: str, limit: int = 250, after_barcode: str | None = None,
         ) -> dict:
             return box_traceability(box_barcode=box_barcode, limit=limit, after_barcode=after_barcode)
 
-        @server.tool(name="oracle_mes_pallet_traceability", description="Resolve exact Pallet unit/box membership from FINISHED_GOOD_PS. Uses exact-scope COUNT(DISTINCT BARCODE) validation and optional after_barcode keyset continuation; continue until page_exhausted=true.")
+        @register_tool(server, name="oracle_mes_pallet_traceability", description="Resolve exact Pallet unit/box membership from FINISHED_GOOD_PS. Uses exact-scope COUNT(DISTINCT BARCODE) validation and optional after_barcode keyset continuation; continue until page_exhausted=true.")
         def oracle_mes_pallet_traceability(
             pallet_barcode: str, limit: int = 250, after_barcode: str | None = None,
         ) -> dict:
             return pallet_traceability(pallet_barcode=pallet_barcode, limit=limit, after_barcode=after_barcode)
 
-        @server.tool(name="oracle_mes_find_orders_by_part", description="Find production-order candidates from TRACE.MV_PP_ORDER using the exact MES PART_NO mapping in TRACE.SHOP_ORDER_HISTORY. Join production order master to MES order history by normalized ORDER_NO/AUFNR. Do not use released-only TRACE.V_PRODUCTION_PLAN as the production-order population. A match does not prove execution.")
+        @register_tool(server, name="oracle_mes_find_orders_by_part", description="Find production-order candidates from TRACE.MV_PP_ORDER using the exact MES PART_NO mapping in TRACE.SHOP_ORDER_HISTORY. Join production order master to MES order history by normalized ORDER_NO/AUFNR. Do not use released-only TRACE.V_PRODUCTION_PLAN as the production-order population. A match does not prove execution.")
         def oracle_mes_find_orders_by_part(part_no: str, limit: int = 100) -> dict:
             return find_orders_by_part(part_no=part_no, limit=limit)
 
-        @server.tool(name="oracle_mes_resolve_so_routing", description="Resolve SAP operation/Work Center rows from TRACE.SAP_OPERATION_LIST; expose Work Center-based production-level classification as UNVERIFIED until the local mapping is validated. Resolve Part-level ROUTING and SO-level V_PRODUCTION_PLAN independently; reject VPP rows whose ORDER_NO does not match the exact requested order with status scope_mismatch. Neither route nor Work Center proves actual execution.")
+        @register_tool(server, name="oracle_mes_resolve_so_routing", description="Resolve SAP operation/Work Center rows from TRACE.SAP_OPERATION_LIST; expose Work Center-based production-level classification as UNVERIFIED until the local mapping is validated. Resolve Part-level ROUTING and SO-level V_PRODUCTION_PLAN independently; reject VPP rows whose ORDER_NO does not match the exact requested order with status scope_mismatch. Neither route nor Work Center proves actual execution.")
         def oracle_mes_resolve_so_routing(order_no: str, part_no: str) -> dict:
             return resolve_so_routing(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_resolve_so_genealogy", description="Resolve FA↔PCBA order links through TRACE.MES_INTERNAL_UID, with source-scoped LINK_BARCODE_HOUSING and LINK_BARCODE_PANEL fallback evidence; do not infer unverified cross-order joins.")
+        @register_tool(server, name="oracle_mes_resolve_so_genealogy", description="Resolve FA↔PCBA order links through TRACE.MES_INTERNAL_UID, with source-scoped LINK_BARCODE_HOUSING and LINK_BARCODE_PANEL fallback evidence; do not infer unverified cross-order joins.")
         def oracle_mes_resolve_so_genealogy(order_no: str, part_no: str | None = None) -> dict:
             return resolve_so_genealogy(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_so_production_evidence", description="Collect direct and genealogy-derived actual production evidence for an SO. Empty sources are not proof of absence.")
+        @register_tool(server, name="oracle_mes_so_production_evidence", description="Collect direct and genealogy-derived actual production evidence for an SO. Empty sources are not proof of absence.")
         def oracle_mes_so_production_evidence(order_no: str, part_no: str | None = None) -> dict:
             return so_production_evidence(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_so_report", description="Build an evidence-gated read-only semantic report for one MES SO; optionally include exact unit-level barcode and packaging genealogy.")
+        @register_tool(server, name="oracle_mes_so_report", description="Build an evidence-gated read-only semantic report for one MES SO; optionally include exact unit-level barcode and packaging genealogy.")
         def oracle_mes_so_report(
             order_no: str, part_no: str, include_unit_traceability: bool = False
         ) -> dict:
@@ -547,15 +582,15 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 include_unit_traceability=include_unit_traceability,
             )
 
-        @server.tool(name="oracle_mes_latest_packed_order", description="Find the most recently packed order for a part from live TRACE.FINISHED_GOOD_PS records. Read-only.")
+        @register_tool(server, name="oracle_mes_latest_packed_order", description="Find the most recently packed order for a part from live TRACE.FINISHED_GOOD_PS records. Read-only.")
         def oracle_mes_latest_packed_order(part_no: str) -> dict:
             return latest_packed_order(part_no)
 
-        @server.tool(name="oracle_mes_order_research", description="Read-only order evidence pack. Uses TRACE.MV_PP_ORDER for production-order identity, TRACE.SHOP_ORDER_HISTORY for MES Part mapping, and TRACE.ROUTING by exact PART_NO for the shared Part-level baseline (part_level_routing; mes_route_candidates is a legacy alias only). Released-only TRACE.V_PRODUCTION_PLAN is SO-level planned-route evidence, not the order population. Query errors are not treated as empty. No production writes.")
+        @register_tool(server, name="oracle_mes_order_research", description="Read-only order evidence pack. Uses TRACE.MV_PP_ORDER for production-order identity, TRACE.SHOP_ORDER_HISTORY for MES Part mapping, and TRACE.ROUTING by exact PART_NO for the shared Part-level baseline (part_level_routing; mes_route_candidates is a legacy alias only). Released-only TRACE.V_PRODUCTION_PLAN is SO-level planned-route evidence, not the order population. Query errors are not treated as empty. No production writes.")
         def oracle_mes_order_research(order_no: str, part_no: str) -> dict:
             return order_research(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_so_station_remaining", description="Native MES MCP workflow replacing the retired Cline workflow. Mandatory sequence: retrieve RAG references, then execute live TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC; return station QTY and remaining_qty = REVISED_QTY_DUE - QTY with both evidence sources.")
+        @register_tool(server, name="oracle_mes_so_station_remaining", description="Native MES MCP workflow replacing the retired Cline workflow. Mandatory sequence: retrieve RAG references, then execute live TRACE.GET_ALL_ORDER_NO_FULLFIL_1_PRC; return station QTY and remaining_qty = REVISED_QTY_DUE - QTY with both evidence sources.")
         def oracle_mes_so_station_remaining(order_no: str, part_no: str | None = None,
                                             date_in: str | None = None) -> dict:
             knowledge = _mes_rag_search(
@@ -578,7 +613,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 result["status"] = "LIVE_ORACLE_WITH_RAG_CONTEXT"
             return result
 
-        @server.tool(name="oracle_mes_so_wip_by_routing", description="Live reproduction of MESystem_FullStack BB ShopOrderStatus routing-delta WIP calculation. Calls current revision, MES routing and per-station counters; waiting_qty is previous counter minus current counter. Not serial-level location proof.")
+        @register_tool(server, name="oracle_mes_so_wip_by_routing", description="Live reproduction of MESystem_FullStack BB ShopOrderStatus routing-delta WIP calculation. Calls current revision, MES routing and per-station counters; waiting_qty is previous counter minus current counter. Not serial-level location proof.")
         def oracle_mes_so_wip_by_routing(order_no: str, part_no: str) -> dict:
             knowledge = _mes_rag_search("BB ShopOrderStatus WIP routing GET_CURRENT_ORDER_NO_REV_PRC GET_STATION_PRC COUNT_BY_ORDER_NO_PRC waiting quantity", limit=10)
             result = so_station_wip_by_routing(order_no=order_no, part_no=part_no)
@@ -587,14 +622,14 @@ def build_oracle_mes_bundle() -> ToolBundle:
             result["status"] = "LIVE_ORACLE_WITH_RAG_CONTEXT" if knowledge["results"] else "PARTIAL_KNOWLEDGE_GAP"
             return result
 
-        @server.tool(name="oracle_mes_so_material_transfer", description="Read bounded newest-first material transfer evidence from TRACE.MATERIAL_TRANSFER (COMPONENT_PART_NO) and TRACE.MATERIAL_TRANSFER_BB (COMP_PART_NO). Source errors/empty results remain separate; transfers do not prove current readiness.")
+        @register_tool(server, name="oracle_mes_so_material_transfer", description="Read bounded newest-first material transfer evidence from TRACE.MATERIAL_TRANSFER (COMPONENT_PART_NO) and TRACE.MATERIAL_TRANSFER_BB (COMP_PART_NO). Source errors/empty results remain separate; transfers do not prove current readiness.")
         def oracle_mes_so_material_transfer(
             order_no: str,
             part_no: str | None = None,
         ) -> dict:
             return so_material_transfer_evidence(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_so_quality_wip_material", description="Build a read-only SO quality/WIP/material evidence snapshot. FPY scopes remain separate, routing WIP remains separate from station remaining, and material transfer is not treated as readiness.")
+        @register_tool(server, name="oracle_mes_so_quality_wip_material", description="Build a read-only SO quality/WIP/material evidence snapshot. FPY scopes remain separate, routing WIP remains separate from station remaining, and material transfer is not treated as readiness.")
         def oracle_mes_so_quality_wip_material(
             order_no: str,
             part_no: str,
@@ -632,11 +667,11 @@ def build_oracle_mes_bundle() -> ToolBundle:
             )
             return result
 
-        @server.tool(name="oracle_mes_so_station_throughput", description="Returns UNVERIFIED until an approved non-excluded production-plan source and SO-to-production-order bridge are verified. Does not query prohibited legacy planning objects or report current stuck WIP.")
+        @register_tool(server, name="oracle_mes_so_station_throughput", description="Returns UNVERIFIED until an approved non-excluded production-plan source and SO-to-production-order bridge are verified. Does not query prohibited legacy planning objects or report current stuck WIP.")
         def oracle_mes_so_station_throughput(order_no: str, station: str) -> dict:
             return so_station_throughput(order_no=order_no, station=station)
 
-        @server.tool(name="oracle_mes_station_fpy", description="FPY by mapped SO or by exact linked unit-serial scope. mapped_so returns each mapped SO separately; serial_scope uses only the supplied serials.")
+        @register_tool(server, name="oracle_mes_station_fpy", description="FPY by mapped SO or by exact linked unit-serial scope. mapped_so returns each mapped SO separately; serial_scope uses only the supplied serials.")
         def oracle_mes_station_fpy(
             mode: str, station: str, target_order_no: str,
             unit_serials: list[str] | None = None,
@@ -655,15 +690,15 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 )
             raise ValueError("mode must be 'mapped_so' or 'serial_scope'")
 
-        @server.tool(name="oracle_mes_so_timeline", description="Build a unified provenance-backed SO timeline from routing, genealogy, station/test/rework, Line Control current state and finished/packing evidence.")
+        @register_tool(server, name="oracle_mes_so_timeline", description="Build a unified provenance-backed SO timeline from routing, genealogy, station/test/rework, Line Control current state and finished/packing evidence.")
         def oracle_mes_so_timeline(order_no: str, part_no: str) -> dict:
             return so_timeline(order_no=order_no, part_no=part_no)
 
-        @server.tool(name="oracle_mes_kanban_layout_evidence", description="Read bounded Line Control layout and order equipment-plan evidence through fixed read-only queries. Candidate destination mapping only; does not establish material readiness or fulfillment.")
+        @register_tool(server, name="oracle_mes_kanban_layout_evidence", description="Read bounded Line Control layout and order equipment-plan evidence through fixed read-only queries. Candidate destination mapping only; does not establish material readiness or fulfillment.")
         def oracle_mes_kanban_layout_evidence(order_no: str, part_no: str, limit: int = 500) -> dict:
             return kanban_layout_evidence(order_no=order_no, part_no=part_no, limit=limit)
 
-        @server.tool(name="oracle_mes_line_current_state", description="Read current Line Control state from LINECONTROL.LINE_LAST_STATE by MES order, line or part. ORDER_NO_WIP remains a distinct WIP field.")
+        @register_tool(server, name="oracle_mes_line_current_state", description="Read current Line Control state from LINECONTROL.LINE_LAST_STATE by MES order, line or part. ORDER_NO_WIP remains a distinct WIP field.")
         def oracle_mes_line_current_state(
             order_no: str | None = None,
             line: str | None = None,
@@ -672,7 +707,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
         ) -> dict:
             return line_current_state(order_no=order_no, line=line, part_no=part_no, limit=limit)
 
-        @server.tool(name="oracle_mes_line_events", description="Read Line Control event history from LINECONTROL.LINE_EVENTS. ORDER_ID is a numeric Line Control bridge and is not assumed to equal TRACE.ORDER_NO.")
+        @register_tool(server, name="oracle_mes_line_events", description="Read Line Control event history from LINECONTROL.LINE_EVENTS. ORDER_ID is a numeric Line Control bridge and is not assumed to equal TRACE.ORDER_NO.")
         def oracle_mes_line_events(
             line_id: int | None = None,
             order_id: int | None = None,
@@ -686,7 +721,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 limit=limit,
             )
 
-        @server.tool(name="oracle_mes_line_timeline", description="Read Line Control state intervals. Optional date_from/date_to apply interval-overlap filtering.")
+        @register_tool(server, name="oracle_mes_line_timeline", description="Read Line Control state intervals. Optional date_from/date_to apply interval-overlap filtering.")
         def oracle_mes_line_timeline(
             line_description: str,
             limit: int = 250,
@@ -704,7 +739,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 after_id=after_id,
             )
 
-        @server.tool(name="oracle_mes_line_output", description="Read Line Control actual/target PPH observations from LINECONTROL.V_LINE_OUTPUT.")
+        @register_tool(server, name="oracle_mes_line_output", description="Read Line Control actual/target PPH observations from LINECONTROL.V_LINE_OUTPUT.")
         def oracle_mes_line_output(
             line_id: int | None = None,
             order_id: int | None = None,
@@ -712,7 +747,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
         ) -> dict:
             return line_output(line_id=line_id, order_id=order_id, limit=limit)
 
-        @server.tool(name="oracle_mes_order_timeline", description="Build a complete order-scoped MES timeline. Each source is fetched through bounded deterministic keyset pages with checkpoints; query errors are distinct from empty results and make the timeline incomplete. Optional part_no narrows the scope.")
+        @register_tool(server, name="oracle_mes_order_timeline", description="Build a complete order-scoped MES timeline. Each source is fetched through bounded deterministic keyset pages with checkpoints; query errors are distinct from empty results and make the timeline incomplete. Optional part_no narrows the scope.")
         def oracle_mes_order_timeline(
             order_no: str,
             limit: int = 200,
@@ -732,7 +767,7 @@ def build_oracle_mes_bundle() -> ToolBundle:
                 "truncated": timeline["truncated"],
             }
 
-        @server.tool(name="oracle_mes_table_access_metadata", description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns index, constraint, and column metadata from ALL_INDEXES / ALL_IND_COLUMNS / ALL_IND_EXPRESSIONS / ALL_CONSTRAINTS / ALL_CONS_COLUMNS. No business-row SELECT.")
+        @register_tool(server, name="oracle_mes_table_access_metadata", description="Zero-argument metadata-only DICTIONARY query for fixed target TRACE.SHOP_ORDER_HISTORY. Returns object, table statistics, partitioning, index, constraint, and column metadata with per-source completeness/truncation/error states. No business-row SELECT.")
         def oracle_mes_table_access_metadata() -> dict:
             return table_access_metadata()
 

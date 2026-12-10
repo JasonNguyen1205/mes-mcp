@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import json
-from os import environ
 from datetime import UTC, datetime
+from os import environ
 from pathlib import Path
 from typing import Any
 from uuid import uuid4
@@ -11,8 +11,6 @@ from fastmcp import FastMCP
 
 from ..bundles import ToolBundle
 from ..config import AppSettings
-from ..runtime.model_runtime import invoke_model as invoke_model_runtime
-from ..runtime.workspace_memory import memory_store
 from ..models.library import ToolDescriptor
 from ..models.providers import (
     CostTier,
@@ -20,16 +18,19 @@ from ..models.providers import (
     ModelComplexity,
     ModelInvocationResult,
     ModelProviderProfile,
+    ModelRouteRecommendation,
     ModelSession,
     ModelSessionPolicy,
     ModelSessionState,
     ModelSessionStatus,
-    ModelRouteRecommendation,
     ModelStrategy,
     ModelTaskKind,
     ProviderKind,
     RoutingMode,
 )
+from ..runtime.model_runtime import invoke_model as invoke_model_runtime
+from ..runtime.workspace_memory import memory_store
+from ..tool_metadata import register_tool
 
 
 def _env_present(env_name: str | None) -> bool:
@@ -690,21 +691,21 @@ def build_model_bundle() -> ToolBundle:
     )
 
     def register(server: FastMCP, settings: AppSettings, library) -> None:
-        @server.tool(
+        @register_tool(server,
             name="list_model_providers",
             description="List configured local and hosted model providers.",
         )
         def list_model_providers() -> list[dict[str, Any]]:
             return [provider.model_dump(mode="json") for provider in _build_model_providers(settings)]
 
-        @server.tool(
+        @register_tool(server,
             name="get_workspace_memory",
             description="Return the current workspace memory summary.",
         )
         def get_workspace_memory() -> dict[str, Any]:
             return _memory_summary()
 
-        @server.tool(
+        @register_tool(server,
             name="remember_workspace_context",
             description="Remember manifest, snapshot, or plan hashes for the current workspace.",
         )
@@ -723,7 +724,7 @@ def build_model_bundle() -> ToolBundle:
                 notes=notes,
             )
 
-        @server.tool(
+        @register_tool(server,
             name="clear_workspace_memory",
             description="Clear the current workspace memory cache.",
         )
@@ -733,7 +734,7 @@ def build_model_bundle() -> ToolBundle:
                 store.path.unlink()
             return {"workspace_root": str(store.workspace_root), "cleared": True}
 
-        @server.tool(
+        @register_tool(server,
             name="start_model_session",
             description="Start a budget-aware model session.",
         )
@@ -767,7 +768,7 @@ def build_model_bundle() -> ToolBundle:
             )
             return _session_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="update_model_session",
             description="Update a model session with new usage or notes.",
         )
@@ -793,14 +794,14 @@ def build_model_bundle() -> ToolBundle:
             )
             return _session_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="get_model_session",
             description="Read a model session by session identifier.",
         )
         def get_model_session(session_id: str) -> dict[str, Any]:
             return _session_summary(_get_model_session(session_id))
 
-        @server.tool(
+        @register_tool(server,
             name="list_model_sessions",
             description="List active model sessions.",
         )
@@ -815,7 +816,7 @@ def build_model_bundle() -> ToolBundle:
                 sessions = [session for session in sessions if session.status == status]
             return [_session_summary(session) for session in sessions[:limit]]
 
-        @server.tool(
+        @register_tool(server,
             name="recommend_model_route",
             description="Recommend the cheapest viable route for a model task.",
         )
@@ -834,7 +835,7 @@ def build_model_bundle() -> ToolBundle:
             )
             return recommendation.model_dump(mode="json")
 
-        @server.tool(
+        @register_tool(server,
             name="invoke_model",
             description="Invoke a real provider through the Industrial model runtime.",
         )
@@ -925,7 +926,7 @@ def build_model_bundle() -> ToolBundle:
 
             return result.model_dump(mode="json") | {"policy_notes": policy_notes or result.policy_notes}
 
-        @server.tool(
+        @register_tool(server,
             name="get_model_strategy",
             description="Return the active model routing strategy for MES MCP.",
         )

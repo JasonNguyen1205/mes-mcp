@@ -39,11 +39,11 @@ class SourceScope:
 
 RESB_SCOPE = SourceScope(
     name="SAPSR3.RESB@S4",
-    verified_columns=("MANDT", "RSNUM", "RSPOS", "MATNR", "BDART", "MEINS", "BDMNG", "ENMNG", "BDTER", "XLOEK"),
-    cursor_columns=("MANDT", "RSNUM", "RSPOS"),
-    query_template="SELECT MANDT, RSNUM, RSPOS, MATNR, BDART, MEINS, BDMNG, ENMNG, BDTER, XLOEK FROM SAPSR3.RESB@S4 WHERE AUFNR = :aufnr AND _snapshot_id.keyword = :_snapshot ORDER BY MANDT ASC, RSNUM ASC, RSPOS ASC FETCH FIRST :lim ROWS ONLY",
+    verified_columns=("MANDT", "RSNUM", "RSPOS", "RSART", "MATNR", "BDART", "MEINS", "BDMNG", "ENMNG", "BDTER", "XLOEK"),
+    cursor_columns=("MANDT", "RSNUM", "RSPOS", "RSART"),
+    query_template="SELECT MANDT, RSNUM, RSPOS, RSART, MATNR, BDART, MEINS, BDMNG, ENMNG, BDTER, XLOEK FROM SAPSR3.RESB@S4 WHERE AUFNR = :aufnr AND _snapshot_id.keyword = :_snapshot ORDER BY MANDT ASC, RSNUM ASC, RSPOS ASC, RSART ASC FETCH FIRST :lim ROWS ONLY",
     base_binds={},
-    id_fields=("MANDT", "RSNUM", "RSPOS"),
+    id_fields=("MANDT", "RSNUM", "RSPOS", "RSART"),
 )
 
 EBAN_SCOPE = SourceScope(
@@ -93,11 +93,12 @@ EKES_SCOPE = SourceScope(
 
 EKBE_SCOPE = SourceScope(
     name="SAPSR3.EKBE@S4",
-    verified_columns=("MANDT", "BELNR", "GJAHR", "BUZEI", "AWTYP", "AWKEY", "SHKZG", "DMBTR", "DATUV"),
-    cursor_columns=("MANDT", "BELNR", "GJAHR", "BUZEI"),
-    query_template="SELECT MANDT, BELNR, GJAHR, BUZEI, AWTYP, AWKEY, SHKZG, DMBTR, DATUV FROM SAPSR3.EKBE@S4 WHERE _snapshot_id.keyword = :_snapshot ORDER BY MANDT ASC, BELNR ASC, GJAHR ASC, BUZEI ASC FETCH FIRST :lim ROWS ONLY",
+    verified_columns=("MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI",
+                      "AWTYP", "AWKEY", "SHKZG", "DMBTR", "DATUV"),
+    cursor_columns=("MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"),
+    query_template="SELECT MANDT, EBELN, EBELP, ZEKKN, VGABE, GJAHR, BELNR, BUZEI, AWTYP, AWKEY, SHKZG, DMBTR, DATUV FROM SAPSR3.EKBE@S4 WHERE _snapshot_id.keyword = :_snapshot ORDER BY MANDT ASC, EBELN ASC, EBELP ASC, ZEKKN ASC, VGABE ASC, GJAHR ASC, BELNR ASC, BUZEI ASC FETCH FIRST :lim ROWS ONLY",
     base_binds={},
-    id_fields=("MANDT", "BELNR", "GJAHR", "BUZEI"),
+    id_fields=("MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"),
 )
 
 # ---------------------------------------------------------------------------
@@ -137,11 +138,11 @@ QALS_SCOPE = SourceScope(
 
 QAVE_SCOPE = SourceScope(
     name="SAPSR3.QAVE@S4",
-    verified_columns=("MANDANT", "PRUEFLOS", "ZAEHLER", "USAGE_DECISION_CODE", "USAGE_DECISION_DATE"),
-    cursor_columns=("MANDANT", "PRUEFLOS", "ZAEHLER"),
-    query_template="SELECT MANDANT, PRUEFLOS, ZAEHLER, USAGE_DECISION_CODE, USAGE_DECISION_DATE FROM SAPSR3.QAVE@S4 WHERE _snapshot_id.keyword = :_snapshot ORDER BY MANDANT ASC, PRUEFLOS ASC, ZAEHLER ASC FETCH FIRST :lim ROWS ONLY",
+    verified_columns=("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER", "USAGE_DECISION_CODE", "USAGE_DECISION_DATE"),
+    cursor_columns=("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER"),
+    query_template="SELECT MANDANT, PRUEFLOS, KZART, ZAEHLER, USAGE_DECISION_CODE, USAGE_DECISION_DATE FROM SAPSR3.QAVE@S4 WHERE _snapshot_id.keyword = :_snapshot ORDER BY MANDANT ASC, PRUEFLOS ASC, KZART ASC, ZAEHLER ASC FETCH FIRST :lim ROWS ONLY",
     base_binds={},
-    id_fields=("MANDANT", "PRUEFLOS", "ZAEHLER"),
+    id_fields=("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER"),
 )
 
 QAMB_SCOPE = SourceScope(
@@ -203,11 +204,11 @@ AFPO_SCOPE = SourceScope(
 
 MATDOC_SCOPE = SourceScope(
     name="SAPSR3.MATDOC@S4",
-    verified_columns=("MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"),
-    cursor_columns=("MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"),
-    query_template="SELECT MANDT, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE FROM SAPSR3.MATDOC@S4 WHERE _snapshot_id.keyword = :_snapshot AND MATNR IN (:matnr_list) ORDER BY MANDT ASC, MBLNR ASC, MJAHR ASC, ZEILE ASC, LINE_ID ASC, PARENT_ID ASC, RECORD_TYPE ASC FETCH FIRST :lim ROWS ONLY",
+    verified_columns=("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"),
+    cursor_columns=("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"),
+    query_template="SELECT MANDT, RAWTOHEX(KEY1) AS KEY1, RAWTOHEX(KEY2) AS KEY2, RAWTOHEX(KEY3) AS KEY3, RAWTOHEX(KEY4) AS KEY4, RAWTOHEX(KEY5) AS KEY5, RAWTOHEX(KEY6) AS KEY6, MBLNR, MJAHR, ZEILE, LINE_ID, PARENT_ID, RECORD_TYPE FROM SAPSR3.MATDOC@S4 WHERE _snapshot_id.keyword = :_snapshot AND MATNR IN (:matnr_list) ORDER BY MANDT ASC, KEY1 ASC, KEY2 ASC, KEY3 ASC, KEY4 ASC, KEY5 ASC, KEY6 ASC FETCH FIRST :lim ROWS ONLY",
     base_binds={},
-    id_fields=("MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"),
+    id_fields=("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"),
 )
 
 # ---------------------------------------------------------------------------

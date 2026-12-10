@@ -219,6 +219,123 @@ def test_authenticated_bridge_caller_uses_fixed_local_cline_tool_without_task_di
     assert client.calls == [("local_cline-mes_read_only_query", ARGS)]
 
 
+def test_authenticated_bridge_retries_transient_transport_failures(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 2)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_INITIAL_DELAY_SECONDS", 0)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_MAX_DELAY_SECONDS", 0)
+    attempts = []
+
+    class FlakyBridgeClient:
+        async def call(self, name, arguments=None):
+            attempts.append(name)
+            if len(attempts) == 1:
+                raise ConnectionResetError("simulated connection reset")
+            if len(attempts) == 2:
+                raise TimeoutError("simulated transport timeout")
+            return {
+                "result_type": "mes_read_only_query",
+                "source_tool": TOOL_NAME,
+                "result": RESULT,
+            }
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FlakyBridgeClient(),
+    )
+
+    assert caller(TOOL_NAME, ARGS) == RESULT
+    assert len(attempts) == 3
+    assert set(attempts) == {"local_cline-mes_read_only_query"}
+
+
+def test_authenticated_bridge_retries_transient_db_link_result(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 1)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_INITIAL_DELAY_SECONDS", 0)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_MAX_DELAY_SECONDS", 0)
+    responses = [
+        {
+            "result_type": "mes_read_only_query",
+            "source_tool": TOOL_NAME,
+            "result": {"result_status": "ERROR", "error": "ORA-03135: connection lost contact"},
+        },
+        {
+            "result_type": "mes_read_only_query",
+            "source_tool": TOOL_NAME,
+            "result": RESULT,
+        },
+    ]
+    attempts = []
+
+    class FlakyDbLinkClient:
+        async def call(self, name, arguments=None):
+            attempts.append(name)
+            return responses[len(attempts) - 1]
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FlakyDbLinkClient(),
+    )
+
+    assert caller(TOOL_NAME, ARGS) == RESULT
+    assert len(attempts) == 2
+
+
+def test_authenticated_bridge_does_not_retry_permanent_transport_error(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 2)
+    attempts = []
+
+    class PermanentBridgeClient:
+        async def call(self, name, arguments=None):
+            attempts.append(name)
+            raise ValueError("invalid bridge request")
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: PermanentBridgeClient(),
+    )
+
+    with pytest.raises(PaginationContractError, match="ValueError"):
+        caller(TOOL_NAME, ARGS)
+    assert len(attempts) == 1
+
+
+def test_authenticated_bridge_retry_exhaustion_fails_closed(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 2)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_INITIAL_DELAY_SECONDS", 0)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_MAX_DELAY_SECONDS", 0)
+    attempts = []
+
+    class FailingBridgeClient:
+        async def call(self, name, arguments=None):
+            attempts.append(name)
+            raise ConnectionResetError("simulated persistent transport reset")
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FailingBridgeClient(),
+    )
+
+    with pytest.raises(PaginationContractError, match="exhausted bounded transient retries"):
+        caller(TOOL_NAME, ARGS)
+    assert len(attempts) == 3
+
+
 def test_authenticated_bridge_caller_rejects_unexpected_bridge_result():
     class FakeBridgeClient:
         async def call(self, name, arguments=None):
@@ -243,6 +360,7 @@ def test_authenticated_bridge_caller_enforces_total_transport_deadline(monkeypat
     import mes_mcp.mining.local_cline_dispatch as dispatch
 
     monkeypatch.setattr(dispatch, "TRANSPORT_CLEANUP_MARGIN_SECONDS", 0)
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 0)
     class HangingBridgeClient:
         async def call(self, name, arguments=None):
             await asyncio.Event().wait()
@@ -258,11 +376,14 @@ def test_authenticated_bridge_caller_enforces_total_transport_deadline(monkeypat
         caller(TOOL_NAME, ARGS)
 
 
-def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog):
+def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog, monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 0)
+
     class FailingBridgeClient:
         async def call(self, name, arguments=None):
             try:
-                raise OSError("simulated bridge transport reset")
+                raise ConnectionResetError("simulated bridge transport reset")
             except OSError as inner:
                 raise ExceptionGroup("bridge request failed", [inner])
 
@@ -280,7 +401,7 @@ def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog):
     diagnostic = caplog.text
     assert "Authenticated Local Cline read-only bridge call failed" in diagnostic
     assert "ExceptionGroup: bridge request failed" in diagnostic
-    assert "OSError: simulated bridge transport reset" in diagnostic
+    assert "ConnectionResetError: simulated bridge transport reset" in diagnostic
     assert "Traceback (most recent call last)" in diagnostic
     assert "offline-test-token" not in diagnostic
     assert ARGS["sql"] not in diagnostic

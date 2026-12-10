@@ -72,11 +72,11 @@ Treat user-authored recurring instructions as ADMIN RULES. They outrank reposito
 
 ## Cline Tools Constraints
 
-11. **ONLY-use-Cline-tools:** All tool access, file I/O, search, browser, database, system administration, and external communication MUST go exclusively through the Cline toolset exposed in this session. Never use direct shell commands for operations that have a designated Cline equivalent (read_text_file, write_file, edit_block, start_search, etc.). Do not invoke `ssh`, `scp`, `curl`, `wget`, `sqlplus`, `mysql`, `psql`, or any non-Cline external client unless explicitly authorized by the user in writing.
+11. **Cline-agent tool boundary:** Cline workers use the Cline tools exposed in their own execution context. This does not prohibit the ChatGPT coordinator from using Direct RDC when explicitly authorized; the primary RDC control host is `FVN-NB-151`, and ML-001 workspaces are reached through the configured SSH aliases. All MCP calls remain LiteLLM-mediated, and production reads remain on the authenticated Local Cline MCP → Unified MES MCP path. Never use direct database clients or alternate production transports.
 
 12. **Cline web_search-only:** Web search MUST use only Cline's `web_search` tool with the Exa provider. Never invoke external search engines, browser-based searches, fetch_unauthenticated URLs, or direct HTTP requests to perform research. If `web_search` is unavailable, report the failure and stop — do not fall through to alternative search methods.
 
-13. **Remote-work mode (updated 2026-12-07):** Use RDC device FVN-NB-151 (stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0) as the Primary control target; read the dynamic OS hostname each run. Canonical repositories and existing Local Cline/MES runtime remain on FVN-ML-001, accessed from NB-151 through SSH workspace aliases after verifying remote hostname and repository root. For an explicit direct-RDC request, use RDC on NB-151 plus SSH for remote workspace operations and do not create a Cline task. Otherwise, authenticated Local Cline MCP remains the default engineering agent. MCP calls remain LiteLLM-mediated; production reads remain on authenticated Local Cline MCP → Unified MES MCP fixed-purpose tools. Preserve ML-001 service endpoints and historical evidence until a separately authorized cutover.
+13. **Remote-work mode — hostname only (2026-12-10):** identify the primary RDC control host by live OS hostname `FVN-NB-151`. Canonical repositories/runtime remain on `FVN-ML-001`, reached from NB-151 through the configured SSH aliases; verify live hostname/user/root after connection. Do not store or use device IDs as project identity. If the hosted RDC tool requires an internal routing key, resolve it from the live registry by exact hostname and pass it only ephemerally; the hosted schema cannot be changed from this repository. Preserve ML-001 service endpoints and historical evidence.
 
 ### SAP S/4 DB-link timeout policy (2026-10-21; active under re-enabled access)
 
@@ -195,3 +195,10 @@ New Local Cline task dispatches MUST use the named capability profiles from the 
 - `mes-mcp__workspace_snapshot` persists a derived SHA-256 fingerprint and note in `.mes_mcp/workspace_memory.json`; it requires explicit `profile:workspace_fingerprint` selection and a compatible role. It is not part of discovery.
 
 For the complete alias inventory and role compatibility matrix, read `../local-cline-mcp/docs/TASK_TOOL_PROFILES.md`.
+
+## Direct workspace CLI — 2026-12-10
+
+- The primary control host `FVN-NB-151` has an SSH-backed `mes-rdc` CLI at `~/.local/bin/mes-rdc`.
+- Use `mes-rdc exec <workspace> -- <command>` for non-interactive commands on `FVN-ML-001`; use `mes-rdc shell <workspace>` or the legacy TTY aliases for interactive shells.
+- `mes-rdc` validates the live remote hostname and allowlists the canonical `mes-mcp`, `mes-anything`, and `local-cline-mcp` roots. It is not the vendor Desktop Commander MCP protocol and does not grant production database or MCP permissions.
+- See `/home/jason_nguyen/mes-anything/docs/operations/DIRECT_RDC_CLI_2026-12-10.md`.

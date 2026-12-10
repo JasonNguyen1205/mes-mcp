@@ -27,16 +27,17 @@ from ..models.agent import (
 from ..models.audit import AuditAction, AuditRecord
 from ..models.library import ToolDescriptor
 from ..models.runtime import AgentBootstrap, IntegrationEntrypoint, RuntimeContract
-from .models import _default_session_policy, _model_strategy
-from ..runtime.workspace_memory import memory_store
 from ..models.thinking import ThinkingSession, ThinkingSessionStatus, ThinkingStep
 from ..models.workspace import (
     WorkspacePlan,
-    WorkspacePlanStep,
     WorkspacePlanStatus,
+    WorkspacePlanStep,
     WorkspaceSnapshot,
     WorkspaceSnapshotFile,
 )
+from ..runtime.workspace_memory import memory_store
+from ..tool_metadata import register_tool
+from .models import _default_session_policy, _model_strategy
 
 _APPROVALS: dict[str, WorkspaceWriteRequest] = {}
 _THINKING_SESSIONS: dict[str, ThinkingSession] = {}
@@ -887,27 +888,26 @@ def _agent_profile(settings: AppSettings, library) -> dict[str, object]:
             ],
         },
         "recommended_flow": [
-            "bootstrap_agent_runtime",
+            "get_runtime_contract",
+            "get_model_strategy",
             "get_workspace_memory",
-            "start_thinking_session",
-            "start_model_session",
-            "workspace_snapshot",
-            "create_workspace_plan",
-            "remember_workspace_context",
             "get_library_manifest",
             "list_library_tools",
             "list_model_providers",
-            "get_model_strategy",
             "list_workspace_files",
             "search_workspace",
             "read_workspace_file",
-            "request_workspace_write_approval",
-            "approve_workspace_write",
-            "edit_workspace_file",
-            "apply_patch_workspace",
+            "health_check",
         ],
+        "capability_gated_operations": {
+            "bootstrap_agent_runtime": "Persists the library manifest in workspace memory.",
+            "workspace_snapshot": "Persists a workspace fingerprint.",
+            "create_workspace_plan": "Creates or updates workspace planning state.",
+            "remember_workspace_context": "Writes workspace memory context.",
+            "workspace_write_tools": "Require their dedicated write and approval capabilities.",
+        },
         "workspace_root": str(_workspace_root()),
-        "audit_path": str(_audit_path()),
+        "audit_path": str(_workspace_root() / ".mes_mcp" / "audit.jsonl"),
     }
 
 
@@ -916,13 +916,13 @@ def build_agent_bundle() -> ToolBundle:
         ToolDescriptor(
             name="get_agent_profile",
             namespace="agent",
-            description="Return the recommended agent-mode operating profile for MES MCP.",
+            description="Read the recommended agent-mode operating profile without changing workspace state.",
             tags=["agent", "profile", "industrial"],
         ),
         ToolDescriptor(
             name="bootstrap_agent_runtime",
             namespace="agent",
-            description="Return the combined bootstrap payload for IDE and agent runtimes.",
+            description="Persist the current library manifest in workspace memory and return the combined bootstrap payload; requires explicit write authorization.",
             tags=["agent", "bootstrap", "runtime", "industrial"],
         ),
         ToolDescriptor(
@@ -1056,23 +1056,20 @@ def build_agent_bundle() -> ToolBundle:
     def register(server: FastMCP, settings: AppSettings, library) -> None:
         policy = _policy(settings)
 
-        @server.tool(
+        @register_tool(server,
             name="get_agent_profile",
-            description="Return the recommended agent-mode operating profile for MES MCP.",
+            description="Read the recommended agent-mode operating profile without changing workspace state.",
         )
         def get_agent_profile() -> dict[str, object]:
-            store = memory_store()
-            manifest = library.manifest(settings)
-            store.remember_context(
-                manifest_hash=store.fingerprint(manifest.model_dump(mode="json")),
-                source="agent",
-                notes=["Agent profile requested; manifest remembered."],
-            )
             return _agent_profile(settings, library)
 
-        @server.tool(
+        @register_tool(server,
             name="bootstrap_agent_runtime",
-            description="Return the combined bootstrap payload for IDE and agent runtimes.",
+            description=(
+                "Persist the current library manifest in workspace memory and return the combined "
+                "bootstrap payload. This tool has a workspace-write side effect and requires explicit "
+                "authorization from the active task profile."
+            ),
         )
         def bootstrap_agent_runtime() -> dict[str, object]:
             store = memory_store()
@@ -1097,7 +1094,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return bootstrap.model_dump(mode="json")
 
-        @server.tool(
+        @register_tool(server,
             name="start_thinking_session",
             description="Start a structured agent-thinking session.",
         )
@@ -1123,7 +1120,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return _thinking_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="update_thinking_session",
             description="Update a structured thinking session by ID or the `current` active-session alias.",
         )
@@ -1160,7 +1157,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return _thinking_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="complete_thinking_session",
             description="Complete a structured thinking session by ID or the `current` active-session alias.",
         )
@@ -1178,7 +1175,7 @@ def build_agent_bundle() -> ToolBundle:
             session = _complete_thinking_session(resolved_id, summary=summary)
             return _thinking_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="get_thinking_session",
             description="Read a structured thinking session by ID or the `current` active-session alias.",
         )
@@ -1197,7 +1194,7 @@ def build_agent_bundle() -> ToolBundle:
                 raise KeyError(f"Unknown session_id: {resolved_id}")
             return _thinking_summary(session)
 
-        @server.tool(
+        @register_tool(server,
             name="list_thinking_sessions",
             description="List structured thinking sessions.",
         )
@@ -1212,7 +1209,7 @@ def build_agent_bundle() -> ToolBundle:
                 sessions = [session for session in sessions if session.status == status]
             return [_thinking_summary(session) for session in sessions[:limit]]
 
-        @server.tool(
+        @register_tool(server,
             name="workspace_snapshot",
             description="Return a compact workspace snapshot for agent planning.",
         )
@@ -1236,7 +1233,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return snapshot.model_dump(mode="json")
 
-        @server.tool(
+        @register_tool(server,
             name="create_workspace_plan",
             description="Create a persistent workspace execution plan.",
         )
@@ -1264,7 +1261,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return _plan_summary(plan)
 
-        @server.tool(
+        @register_tool(server,
             name="update_workspace_plan",
             description="Update a persistent workspace execution plan.",
         )
@@ -1294,7 +1291,7 @@ def build_agent_bundle() -> ToolBundle:
             )
             return _plan_summary(plan)
 
-        @server.tool(
+        @register_tool(server,
             name="get_workspace_plan",
             description="Get a persistent workspace execution plan.",
         )
@@ -1304,7 +1301,7 @@ def build_agent_bundle() -> ToolBundle:
                 raise KeyError(f"Unknown plan_id: {plan_id}")
             return _plan_summary(plan)
 
-        @server.tool(
+        @register_tool(server,
             name="list_workspace_plans",
             description="List workspace execution plans.",
         )
@@ -1319,7 +1316,7 @@ def build_agent_bundle() -> ToolBundle:
                 plans = [plan for plan in plans if plan.status == status]
             return [_plan_summary(plan) for plan in plans[:limit]]
 
-        @server.tool(
+        @register_tool(server,
             name="list_workspace_files",
             description="List files under the current workspace root.",
         )
@@ -1333,7 +1330,7 @@ def build_agent_bundle() -> ToolBundle:
                 raise FileNotFoundError(root)
             return _list_files(workspace, max_depth=max_depth, limit=limit)
 
-        @server.tool(
+        @register_tool(server,
             name="search_workspace",
             description="Search the current workspace for a pattern.",
         )
@@ -1351,7 +1348,7 @@ def build_agent_bundle() -> ToolBundle:
                 return matches
             return _search_with_python(pattern, workspace, limit)
 
-        @server.tool(
+        @register_tool(server,
             name="read_workspace_file",
             description="Read a file from the current workspace root with line bounds.",
         )
@@ -1375,7 +1372,7 @@ def build_agent_bundle() -> ToolBundle:
                 "content": "\n".join(selected),
             }
 
-        @server.tool(
+        @register_tool(server,
             name="request_workspace_write_approval",
             description="Create a pending approval request for a workspace write.",
         )
@@ -1397,7 +1394,7 @@ def build_agent_bundle() -> ToolBundle:
                 notes=["Approval request created. Approve it before writing."],
             )
 
-        @server.tool(
+        @register_tool(server,
             name="list_pending_workspace_writes",
             description="List pending or completed workspace write approvals.",
         )
@@ -1409,7 +1406,7 @@ def build_agent_bundle() -> ToolBundle:
                 requests = [request for request in requests if request.status == status]
             return [_serialize_request(request) for request in requests]
 
-        @server.tool(
+        @register_tool(server,
             name="approve_workspace_write",
             description="Approve a pending workspace write request.",
         )
@@ -1442,7 +1439,7 @@ def build_agent_bundle() -> ToolBundle:
                 ],
             }
 
-        @server.tool(
+        @register_tool(server,
             name="reject_workspace_write",
             description="Reject a pending workspace write request.",
         )
@@ -1471,7 +1468,7 @@ def build_agent_bundle() -> ToolBundle:
                 "request": updated.model_dump(mode="json"),
             }
 
-        @server.tool(
+        @register_tool(server,
             name="edit_workspace_file",
             description="Safely write a full file after approval is granted.",
         )
@@ -1546,7 +1543,7 @@ def build_agent_bundle() -> ToolBundle:
                 "notes": ["Workspace file updated."],
             }
 
-        @server.tool(
+        @register_tool(server,
             name="apply_patch_workspace",
             description="Apply a unified diff patch after approval is granted.",
         )
@@ -1612,7 +1609,7 @@ def build_agent_bundle() -> ToolBundle:
                 "notes": [result["output"]] if result["output"] else [],
             }
 
-        @server.tool(
+        @register_tool(server,
             name="list_audit_events",
             description="List workspace audit events recorded by the agent runtime.",
         )
@@ -1626,7 +1623,7 @@ def build_agent_bundle() -> ToolBundle:
             records = sorted(records, key=lambda record: record.created_at, reverse=True)
             return [record.model_dump(mode="json") for record in records[:limit]]
 
-        @server.tool(
+        @register_tool(server,
             name="get_runtime_contract",
             description="Return the canonical integration contract for IDE and agent runtimes.",
         )

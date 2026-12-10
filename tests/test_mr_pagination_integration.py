@@ -324,6 +324,53 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
             self.assertEqual(sorted(row["ID"] for row in restarted_store.read_rows(self.scope_id)), [1, 2, 3, 4, 5])
             self.assertEqual(calls, [None, 2, 4])
 
+    def test_completed_scope_reuses_persisted_stage_rows_without_requery(self):
+        from mes_mcp.mining.worker import MinerWorker
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "completed-scope.sqlite"
+            store = DurablePaginationStore(path)
+            rows = [{"ID": 1, "VALUE": "one"}, {"ID": 2, "VALUE": "two"}]
+            checkpoint = KeysetCheckpoint(
+                cursor_columns=("ID",),
+                scope_id="completed-stage",
+                after_values=(2,),
+                pages_completed=1,
+                rows_seen=2,
+                scope_complete=True,
+                cursor_directions=("ASC",),
+            )
+            store.commit_page(rows, checkpoint)
+
+            restarted_store = DurablePaginationStore(path)
+            tool_call = Mock()
+            fetcher = UnifiedMcpPageFetcher(
+                tool_call,
+                lambda _after, _size: (
+                    "SELECT ID FROM SAPSR3.Z_TEST@S4 WHERE PLANT = :plant ORDER BY ID",
+                    {"plant": "6730"},
+                ),
+                page_size=2,
+                cursor_columns=("ID",),
+                verified_columns=("ID",),
+                schema_evidence_id="verified-stage-resume-test",
+            )
+            result = MinerWorker().run_scope(
+                object_name="RESB",
+                scan_id=123,
+                page_fetcher=fetcher,
+                store=restarted_store,
+                scope_id="completed-stage",
+                cursor_columns=("ID",),
+                cursor_directions=("ASC",),
+                page_size=2,
+            )
+
+            self.assertEqual(result["status"], "COMPLETED_ALREADY")
+            self.assertTrue(result["scope_complete"])
+            self.assertEqual(restarted_store.read_rows("completed-stage"), rows)
+            tool_call.assert_not_called()
+
     def test_fetcher_requires_verified_cursor_schema_and_stable_order(self):
         caller = Mock(return_value=mcp_page([], 2))
         with self.assertRaisesRegex(ValueError, "verified schema"):

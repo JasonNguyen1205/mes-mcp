@@ -12,6 +12,7 @@ from ..connectors.sap_oracle import (
     query_sap_link,
 )
 from ..models.library import ToolDescriptor
+from ..tool_metadata import register_tool
 
 
 def _qualify_target_source(sql: str, object_name: str) -> str:
@@ -53,7 +54,7 @@ def build_sap_query_bundle() -> ToolBundle:
     )
 
     def register(server, settings, library) -> None:
-        @server.tool(name="sap_query", description=descriptors[0].description)
+        @register_tool(server, name="sap_query", description=descriptors[0].description)
         def sap_query(
             object_name: str,
             sql_select: str,
@@ -82,7 +83,7 @@ def build_sap_query_bundle() -> ToolBundle:
                 binds=binds,
             )
 
-        @server.tool(name="sap_query_metadata", description=descriptors[1].description)
+        @register_tool(server, name="sap_query_metadata", description=descriptors[1].description)
         def sap_query_metadata(
             object_name: str,
             after_column_id: int = 0,
@@ -110,7 +111,7 @@ def build_sap_query_bundle() -> ToolBundle:
                 "note": "Metadata visibility does not authorize business-row access.",
             }
 
-        @server.tool(name="sap_query_allowed_objects", description=descriptors[2].description)
+        @register_tool(server, name="sap_query_allowed_objects", description=descriptors[2].description)
         def sap_query_allowed_objects() -> dict[str, Any]:
             return {
                 "schema": "SAPSR3",

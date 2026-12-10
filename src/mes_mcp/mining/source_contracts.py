@@ -46,15 +46,15 @@ CONTRACTS_BY_OBJECT: Mapping[str, SourceContract] = {
     # Production-order component demand (RESB)
     "RESB": SourceContract(
         object_name="RESB",
-        verified_columns=("MANDT", "RSNUM", "RSPOS", "MATNR", "MEINS", "BDMNG",
+        verified_columns=("MANDT", "RSNUM", "RSPOS", "RSART", "MATNR", "MEINS", "BDMNG",
                           "ENMNG", "KZEAR", "LOEKZ", "BEDAT", "BSTAE"),
-        grain_key=("MANDT", "RSNUM", "RSPOS"),
+        grain_key=("MANDT", "RSNUM", "RSPOS", "RSART"),
         plant_scope=("6730",),
         required_evidence_gates=[
             GateNote(
                 gate_name="RESB_GRAIN_PRESERVED",
                 note=(
-                    "Grain is MANDT + RSNUM + RSPOS per order-level reservation. "
+                    "Grain is MANDT + RSNUM + RSPOS + RSART per order-level reservation. "
                     "Do not aggregate across different RSNUM values without preserving each row."
                 ),
             ),
@@ -155,11 +155,11 @@ CONTRACTS_BY_OBJECT: Mapping[str, SourceContract] = {
     # Material document items (MATDOC) — MR-enriched variant of MSEG+MKPF
     "MATDOC": SourceContract(
         object_name="MATDOC",
-        verified_columns=("MANDT", "MATNR", "WERKS", "LGORT", "CHARG", "BUDAT",
-                          "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID",
-                          "RECORD_TYPE", "BWART", "SHKZG", "MENGE"),
-        grain_key=("MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID",
-                   "RECORD_TYPE"),
+        verified_columns=("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6",
+                          "MATNR", "WERKS", "LGORT", "CHARG", "BUDAT", "MBLNR",
+                          "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE",
+                          "BWART", "SHKZG", "MENGE"),
+        grain_key=("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"),
         required_evidence_gates=[
             GateNote(
                 gate_name="MATDOC_GR_REVERSAL_LINKED",
@@ -199,9 +199,9 @@ CONTRACTS_BY_OBJECT: Mapping[str, SourceContract] = {
     # Quality usage decisions (QAVE) — raw decision codes only
     "QAVE": SourceContract(
         object_name="QAVE",
-        verified_columns=("MANDANT", "PRUEFLOS", "ZAEHLER", "VKATART", "VWERKS",
+        verified_columns=("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER", "VKATART", "VWERKS",
                           "VAUSWAHLMG", "VCODEGRP", "VCODE"),
-        grain_key=("MANDANT", "PRUEFLOS", "ZAEHLER"),
+        grain_key=("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER"),
         required_evidence_gates=[
             GateNote(
                 gate_name="QAVE_RAW_CODES_ONLY",
@@ -301,3 +301,77 @@ class SourceScopeStatus:
             "indexed_at": self.indexed_at.isoformat() if self.indexed_at else None,
             "status_label": self.status_label,
         }
+
+# ---------------------------------------------------------------------------
+# APO/PPDS planning-history evidence (direct S/4 snapshot source, not stock)
+# ---------------------------------------------------------------------------
+CONTRACTS_BY_OBJECT = {
+    **CONTRACTS_BY_OBJECT,
+    "ZTB_PPDS_HISTORY": SourceContract(
+        object_name="ZTB_PPDS_HISTORY",
+        verified_columns=(
+            "MANDT", "ORDNO", "CREATE_DATE", "CREATE_TIME", "ITEM",
+            "CATEGORY", "CATEGORY_TYPE", "QUANTITY", "REAL_QUANTITY",
+            "ORIGINAL_QUANTITY", "CONF_QUANTITY", "DEVQUANTITY",
+            "PEG_QUANTITY", "NO_PEG_QTY", "REMAIN_QUANTITY", "TYPE",
+            "STATUS", "ORDTYPE", "ORDID", "MATNR", "MAKTX", "WERKS",
+            "IO_TIME", "IO_END_TIME", "RELEASED", "STARTED", "IS_ISSUED",
+            "PART_CONFIRMED", "FINAL_CONFIRMED", "DELKZ", "PEG_ORDNO",
+            "PEG_TEXT10", "FIRST_REQ_DATE", "FREI_DAT", "FREI_MNG",
+            "SPERRGRUND",
+        ),
+        grain_key=("MANDT", "ORDNO", "CREATE_DATE", "CREATE_TIME", "ITEM"),
+        client_mandt="500",
+        required_evidence_gates=[
+            GateNote(
+                gate_name="PPDS_SNAPSHOT_NOT_TRANSACTION",
+                note=(
+                    "Each row belongs to a dated PPDS planning snapshot. Never sum "
+                    "quantity fields across CREATE_DATE/CREATE_TIME snapshots or "
+                    "treat row counts as demand, receipt, consumption or production output."
+                ),
+            ),
+            GateNote(
+                gate_name="PPDS_CURSOR_EMPIRICAL_SCOPE_ONLY",
+                note=(
+                    "(MANDT, ORDNO, CREATE_DATE, CREATE_TIME, ITEM) was empirically "
+                    "unique/non-null for each order scope in the 2026-12-08 capture. "
+                    "This is not a claimed SAP DDIC primary key; revalidate per order and snapshot."
+                ),
+            ),
+            GateNote(
+                gate_name="PPDS_NEVER_REPLACES_RESB_OR_BOM",
+                note=(
+                    "PPDS material presence is planning context only. Do not use it as "
+                    "the complete component-demand denominator or replace effectivity-aware "
+                    "BOM/STPO and complete live RESB reservation evidence. Differences are gaps."
+                ),
+            ),
+            GateNote(
+                gate_name="PPDS_FLAGS_NOT_PHYSICAL_FULFILLMENT",
+                note=(
+                    "IS_ISSUED, RELEASED, STARTED and confirmation flags are PPDS source "
+                    "flags only. They do not prove MES physical issue, warehouse picking, "
+                    "line receipt, MI/BB fulfillment or QM usage-decision release. Actual "
+                    "material issue remains sourced from approved TRACE material-issue evidence."
+                ),
+            ),
+            GateNote(
+                gate_name="PPDS_RAW_CODES_AND_QUANTITIES_UNMAPPED",
+                note=(
+                    "CATEGORY, CATEGORY_TYPE, TYPE, ORDTYPE, STATUS and DELKZ remain raw "
+                    "codes until approved domain semantics are verified. Preserve signs, "
+                    "source UOM and timestamp fields; never infer stock/shortage from raw quantities."
+                ),
+            ),
+            GateNote(
+                gate_name="PPDS_EMPTY_AND_STALE_SCOPES_EXPLICIT",
+                note=(
+                    "A verified empty result means no PPDS history in that exact client/order "
+                    "scope only, not no BOM or material demand. Select the latest per-order "
+                    "snapshot and report source date/time; stale snapshots are historical context only."
+                ),
+            ),
+        ],
+    ),
+}

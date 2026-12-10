@@ -202,3 +202,30 @@ Canonical detailed evidence: rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28
 - Latest focused validation: 117 tests passed across SAP tools, registry, guardrails and mining repair/safe-path. The worktree remains dirty; preserve all existing changes.
 - SAP-to-ES mining was not verified active at the latest checkpoint: ES HTTP 200 but no mining* indices, and no separate miner process was visible. Discovery should read ES; missing/stale index data is a pipeline gap, not a business conclusion. Do not claim continuous mining is active or restart/enable services as part of knowledge sync.
 - Current Material Readiness remains UNVERIFIED. No READY_FOR_RELEASE or formal SHORTAGE verdict is justified until effective BOM, recursive material classification, UOM, eligible stock, GR/reversal/QM, allocation and need-date coverage are verified.
+
+## 8. PPDS planning-history supplement — 2026-12-08
+
+`SAPSR3.ZTB_PPDS_HISTORY@S4` is an additional, direct-S/4 planning-history source for order-level context. Use the capture only with its exact client/order/date scope and timestamp. It supplements, but never replaces, the complete effectivity-aware BOM/STPO and live RESB component-demand denominator.
+
+### How to include PPDS in an MR response
+
+- Link by client `MANDT` and order `ORDNO`; keep `ORDID` as a separate APO identifier. Preserve material `MATNR`, plant `WERKS`, item `ITEM`, `CATEGORY`, `CATEGORY_TYPE`, `STATUS`, `DELKZ`, date/time and raw quantity fields.
+- Select the latest available `(CREATE_DATE, CREATE_TIME)` snapshot per order. Report its timestamp. Mark older snapshots stale and no-history results explicitly; no-history means no row in that exact captured scope, not no BOM/component demand.
+- Use order/material presence as a candidate cross-check against live BOM/STPO and complete RESB scopes. Preserve item grain and UOM. A mismatch is `PPDS_RESB_RECONCILIATION_GAP`, not a basis to choose the larger/smaller quantity.
+- Treat PPDS rows as dated planning snapshots, not transaction deltas. Never sum quantity fields across snapshots. Raw signs/zeroes and values for `QUANTITY`, `REAL_QUANTITY`, `ORIGINAL_QUANTITY`, `CONF_QUANTITY`, `DEVQUANTITY`, `PEG_QUANTITY`, `NO_PEG_QTY`, `REMAIN_QUANTITY`, and `FREI_MNG` are not an MR stock, shortage, consumption or production-output calculation.
+- Keep `CATEGORY`, `CATEGORY_TYPE`, `TYPE`, `ORDTYPE`, `STATUS`, and `DELKZ` as unmapped source codes until approved domain-value semantics are established. `DD07T` domain-value text was not retrievable through the current SAP business-query allowlist; do not widen that allowlist or invent code meanings.
+- `IS_ISSUED`, `RELEASED`, `STARTED`, `PART_CONFIRMED`, and `FINAL_CONFIRMED` are PPDS planning/order flags, not proof of MES physical issue, warehouse pick, line receipt, MI/BB fulfillment or QM usage decision. Actual material-issued quantities continue to require approved `TRACE.MV_MATERIAL_ISSUE` / `TRACE.MV_MATERIAL_ISSUE_SMT` evidence as applicable.
+- Null `PEG_ORDNO`, `PEG_TEXT10`, or `SPERRGRUND` values do not prove there is no allocation or block reason elsewhere. PPDS alone does not establish order-to-PR/PO allocation, eligible stock, GR/reversal, QM release, UOM compatibility or need-date coverage.
+
+### 2026-12-08 capture evidence (descriptive, not a readiness verdict)
+
+- Source `SAPSR3.ZTB_PPDS_HISTORY@S4`, MANDT 500; cohort from `TRACE.MV_PP_ORDER.GSTRP` inclusive `20261209`–`20261215`, all AUART values; live DDIC 135 columns and 36-column explicit projection.
+- Capture completed 148/148 order scopes, 119,684 rows, 682 pages of up to 200 rows, with no failed scopes. It covers 142 orders with PPDS history and 6 orders without history in this exact capture. All returned rows have WERKS 6730; this does not establish plant coverage for empty scopes.
+- Snapshot date range is `2026-09-25` through `2026-12-06`. Seven orders have a latest snapshot earlier than `2026-12-06`; those rows are historical context, not current-state proof.
+- Raw `CATEGORY` row counts across all snapshots: AU 87,294; AV 26,741; AC 4,581; AD 1,068. These are source-code counts, not interpreted demand/supply categories.
+- `PEG_ORDNO`, `PEG_TEXT10`, and `SPERRGRUND` were null across this capture. `REMAIN_QUANTITY` and `FREI_MNG` were zero throughout; neither observation is a readiness conclusion.
+- The per-order cursor `(CREATE_DATE, CREATE_TIME, ITEM)` passed an empirical uniqueness/non-null check for each of the 148 captured order scopes. This is not a globally declared DDIC primary key and must be revalidated for each future scope.
+
+Detailed report: `outputs/mes-mom-reports/2026-12-08/ppds/material_readiness_ppds_supplement_20261208.md`; structured per-order evidence: `outputs/mes-mom-reports/2026-12-08/ppds/material_readiness_ppds_supplement_20261208.json`.
+
+The PPDS supplement does not change the overall Material Readiness verdict. Keep `UNVERIFIED` until the independent demand, allocation, eligible-stock, receipt/reversal, QM, UOM, need-date and MES staging/fulfillment gates are supported.

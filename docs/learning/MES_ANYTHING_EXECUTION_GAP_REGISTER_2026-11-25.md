@@ -9,7 +9,7 @@
 
 **Status: COMPLETE for current inspection.**
 
-- FVN-ML-001 online; current RDC device ID: `df2a4ee1-9ef0-4035-9ef3-ee330d4839c6`.
+- FVN-ML-001 online; current OS hostname: `FVN-ML-001`.
 - No active RDC terminal sessions.
 - No active MES/MOM mining worker, ZP01 queue coordinator or Material Readiness runner found. Lock files under `~/.cache/mes-mcp/material-readiness` have last-modified times on 2026-11-13; no owner was found. They were not deleted.
 - Local Cline MCP daemon is running. Keep it available.
@@ -282,7 +282,7 @@ Required W7 closure:
 ## 2026-11-26 continuation — current runtime, report smoke and exact-entity routing
 
 ### W0 — refreshed baseline
-- FVN-ML-001 online at RDC device `df2a4ee1-9ef0-4035-9ef3-ee330d4839c6`.
+- FVN-ML-001 online; live OS hostname verified.
 - Authenticated Local Cline MCP runner reports `status=ok`, `readiness=true`, bearer auth enabled, Cline installed. Runtime catalog exposes 38 tools, including `mes_read_only_query`, `sap_query_mined_data`, `sap_mining_inventory` and `knowledge_sync_trigger`.
 - MES MCP read-only bridge successfully called `oracle_mes_read_only_query` through the configured Local Cline MCP route. MES MCP and Local Cline MCP are therefore runtime reachable; this supersedes the earlier 2026-11-25 inactive-service snapshot.
 - Persistent task database: 6,909 historical tasks; zero `queued` or `running` tasks at baseline. Six plans are historical; none is running. No active RDC terminal session was found. Existing `knowledge/.sync.lock` was not removed; no owner was found during the bounded check.
@@ -500,7 +500,7 @@ Required W7 closure:
 
 ## 2026-11-26 — execution of prioritized recovery and verification actions
 
-- Refreshed FVN-ML-001 through RDC. Local Cline authenticated runner reports `status=ok`, `readiness=true`, Bearer authentication enabled; current running/queued task lists are empty. Runtime tool catalog includes `mes_read_only_query`, `sap_query_mined_data`, `sap_mining_inventory`, `knowledge_sync_trigger` and task lifecycle tools.
+- Refreshed the FVN-ML-001 workspace through the configured SSH alias from NB-151. Local Cline authenticated runner reports `status=ok`, `readiness=true`, Bearer authentication enabled; current running/queued task lists are empty. Runtime tool catalog includes `mes_read_only_query`, `sap_query_mined_data`, `sap_mining_inventory`, `knowledge_sync_trigger` and task lifecycle tools.
 - MES MCP full repository suite: **1,169 passed, 2 skipped** in 51.59s. Local Cline MCP full suite: **511 passed** in 91.05s. Python compileall passed for MES MCP, Local Cline MCP, chatbot app, shared knowledge and knowledge-sync scripts.
 - `git diff --check` passed for MES MCP and Local Cline MCP. Targeted `git diff --check` for MES Anything chatbot, tests and publisher paths passed. Whole-repository MES Anything `git diff --check` still reports pre-existing trailing whitespace in generated `knowledge/generated/MES_INTELLIGENCE.md`, `MES_SAP_INTEGRATION.md` and `SAP_INTELLIGENCE.md` (the policy metadata lines appended to these generated files); these files were not modified to avoid unrelated changes.
 - Runtime probes: Local Cline `/health` HTTP 200 on its bound host interface; AnythingLLM `/api/ping` HTTP 200; Qdrant root HTTP 200. AnythingLLM, Redis and Qdrant containers are running; Qdrant version observed as 1.20.2.

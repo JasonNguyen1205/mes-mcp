@@ -42,7 +42,7 @@ A read-only follow-up inventory was performed on FVN-ML-001. This addendum recor
 
 | Consumer / target | Follow-up evidence | Updated status |
 |---|---|---|
-| FVN-ML-001 / Local Cline MCP | Device online; Local Cline MCP process is running. | PASS — service process present only; does not prove MES skill retrieval. |
+| FVN-ML-001 / Local Cline MCP | Host online; Local Cline MCP process is running. | PASS — service process present only; does not prove MES skill retrieval. |
 | Cline runtime | A Cline process is active with `--cwd /home/jason_nguyen/work-instruction-system` and a translation task. It is not a MES MCP workspace session and was not touched. | NOT VERIFIED for MES/MOM retrieval. |
 | MES MCP HTTP service | Listener on `127.0.0.1:8000` is PID 540405, started 2026-11-16 19:38:47. `src/mes_mcp/tools/oracle_mes.py` was modified 2026-11-16 23:54:41. Registration is built at server startup (`create_server` / bundle registration); no hot-reload path was found in the inspected startup code. | STALE RUNTIME — source change postdates the serving process; reload/restart not performed. |
 | Additional MES MCP process | A separate `mes_mcp` child was observed under the unrelated Cline translation session; it is not the listener on port 8000 and does not establish the deployed MES MCP service reload. | NOT_APPLICABLE as proof of the deployed service. |

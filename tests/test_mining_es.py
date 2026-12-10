@@ -290,13 +290,16 @@ def test_plaf_and_mrp_type_text_have_stable_keys_and_explicit_es_mappings():
         field.name for field in mapping_config_for_object("T438T").fields
     }
     assert _INDEX_ROW_KEY_FIELDS["MATDOC"] == (
-        "MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"
+        "MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"
     )
+    assert {"KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"} <= {
+        field.name for field in mapping_config_for_object("MATDOC").fields
+    }
     assert _INDEX_ROW_KEY_FIELDS["EKKN"] == ("MANDT", "EBELN", "EBELP", "ZEKKN")
     assert {"MANDT", "EBELN", "EBELP", "ZEKKN", "AUFNR", "MENGE", "VPROZ"} <= {
         field.name for field in mapping_config_for_object("EKKN").fields
     }
-    assert _INDEX_ROW_KEY_FIELDS["QAVE"] == ("MANDANT", "PRUEFLOS", "ZAEHLER")
+    assert _INDEX_ROW_KEY_FIELDS["QAVE"] == ("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER")
     assert _INDEX_ROW_KEY_FIELDS["QAMB"] == ("MANDANT", "PRUEFLOS", "ZAEHLER")
     assert _INDEX_ROW_KEY_FIELDS["MKAL"] == ("MANDT", "MATNR", "WERKS", "VERID")
     assert _INDEX_ROW_KEY_FIELDS["MSKU"] == ("MANDT", "MATNR", "WERKS", "KUNNR", "CHARG", "SOBKZ")
@@ -435,6 +438,45 @@ class TestMiningIndexRows:
         retry_id = fake.operations[1][0]["index"]["_id"]
         assert first_id == retry_id
         assert first_id
+
+    def test_snapshot_history_mode_uses_distinct_ids_and_disables_stale_pruning(self, monkeypatch):
+        import asyncio
+        from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient
+
+        class FakeIndices:
+            async def exists(self, *, index):
+                return True
+
+        class FakeES:
+            def __init__(self):
+                self.operations = []
+                self.indices = FakeIndices()
+                self.delete_calls = []
+
+            async def bulk(self, *, operations, refresh):
+                self.operations.append(operations)
+                return {"items": [{"index": {"status": 201}}]}
+
+            async def delete_by_query(self, **kwargs):
+                self.delete_calls.append(kwargs)
+                return {"deleted": 1}
+
+        monkeypatch.setenv("MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY", "true")
+        monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+        fake = FakeES()
+        client = MiningElasticsearchClient(es_client=fake)
+        row = {"MANDT": "500", "RSNUM": "0001", "RSPOS": "0001", "RSART": "1"}
+
+        assert ESSettings.preserve_snapshot_history_enabled() is True
+        asyncio.run(client.index_rows("RESB", 100, [row], idempotency_scope="scope-a", snapshot_id="snapshot-a"))
+        asyncio.run(client.index_rows("RESB", 200, [row], idempotency_scope="scope-a", snapshot_id="snapshot-b"))
+        first_id = fake.operations[0][0]["index"]["_id"]
+        second_id = fake.operations[1][0]["index"]["_id"]
+        assert first_id != second_id
+
+        deleted = asyncio.run(client.prune_stale_scope_docs("RESB", "scope-a", "snapshot-b"))
+        assert deleted == 0
+        assert fake.delete_calls == []
 
     def test_partial_bulk_failure_raises_instead_of_reporting_success(self, monkeypatch):
         import asyncio
@@ -633,3 +675,26 @@ class TestMinedDataFilterCompatibility:
         result, _ = self._run_search(monkeypatch, ["not", "an", "object"])
 
         assert result["status"] == "INVALID_FILTERS"
+
+
+def test_material_readiness_es_ids_use_complete_ddic_business_keys():
+    from mes_mcp.mining.es import _INDEX_ROW_KEY_FIELDS, mapping_config_for_object
+
+    expected = {
+        "RESB": ("MANDT", "RSNUM", "RSPOS", "RSART"),
+        "QAVE": ("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER"),
+        "MATDOC": ("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"),
+        "EKBE": ("MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"),
+        "T006": ("MANDT", "MSEHI"),
+        "T460A": ("MANDT", "WERKS", "SOBSL"),
+        "T460T": ("MANDT", "SPRAS", "WERKS", "SOBSL"),
+        "MAST": ("MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"),
+        "STKO": ("MANDT", "STLTY", "STLNR", "STLAL", "STKOZ"),
+        "STAS": ("MANDT", "STLTY", "STLNR", "STLAL", "STLKN", "STASZ"),
+        "STPO": ("MANDT", "STLTY", "STLNR", "STLKN", "STPOZ"),
+        "EKES": ("MANDT", "EBELN", "EBELP", "ETENS"),
+    }
+    for object_name, key_fields in expected.items():
+        assert _INDEX_ROW_KEY_FIELDS[object_name] == key_fields
+        mapped = {field.name for field in mapping_config_for_object(object_name).fields}
+        assert set(key_fields) <= mapped

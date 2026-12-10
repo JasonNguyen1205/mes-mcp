@@ -1,3 +1,5 @@
+> **Runtime correction — 2026-12-08:** The October 22 query-tool checkpoint below is historical. Current bridge exposure and tool-name distinction are recorded in docs/operations/PROJECT_POLICY_RUNTIME_SYNC_2026-12-08.md.
+
 # MES Intelligence Roadmap
 
 ## North Star

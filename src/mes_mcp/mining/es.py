@@ -41,7 +41,7 @@ _INDEX_ROW_KEY_FIELDS: dict[str, tuple[str, ...]] = {
     "PLAF": ("MANDT", "PLNUM"),
     "T438T": ("MANDT", "SPRAS", "DISMM"),
     "AUFK": ("MANDT", "AUFNR"),
-    "RESB": ("MANDT", "RSNUM", "RSPOS"),
+    "RESB": ("MANDT", "RSNUM", "RSPOS", "RSART"),
     "MARC": ("MANDT", "MATNR", "WERKS"),
     "MARD": ("MANDT", "MATNR", "WERKS", "LGORT"),
     "MCHB": ("MANDT", "MATNR", "WERKS", "LGORT", "CHARG"),
@@ -50,18 +50,20 @@ _INDEX_ROW_KEY_FIELDS: dict[str, tuple[str, ...]] = {
     "EKPO": ("MANDT", "EBELN", "EBELP"),
     "EKKN": ("MANDT", "EBELN", "EBELP", "ZEKKN"),
     "EKET": ("MANDT", "EBELN", "EBELP", "ETENR"),
-    "EKBE": ("MANDT", "BELNR", "GJAHR", "BUZEI"),
+    "EKBE": ("MANDT", "EBELN", "EBELP", "ZEKKN", "VGABE", "GJAHR", "BELNR", "BUZEI"),
     # MATDOC may contain complementary MDOC/MDOC_CP rows for the same document item.
     # Include all verified sub-item identity fields so one record type cannot overwrite another.
-    "MATDOC": ("MANDT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE"),
+    "MATDOC": ("MANDT", "KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6"),
     "MSEG": ("MANDT", "MBLNR", "MJAHR", "ZEILE"),
     "MARM": ("MANDT", "MATNR", "MEINH"),
     "MKAL": ("MANDT", "MATNR", "WERKS", "VERID"),
     "MSKU": ("MANDT", "MATNR", "WERKS", "KUNNR", "CHARG", "SOBKZ"),
     "MSLB": ("MANDT", "MATNR", "WERKS", "LIFNR", "CHARG", "SOBKZ"),
-    "T006": ("MSEHI",),
+    "T006": ("MANDT", "MSEHI"),
+    "T460A": ("MANDT", "WERKS", "SOBSL"),
+    "T460T": ("MANDT", "SPRAS", "WERKS", "SOBSL"),
     "QALS": ("MANDANT", "PRUEFLOS"),
-    "QAVE": ("MANDANT", "PRUEFLOS", "ZAEHLER"),
+    "QAVE": ("MANDANT", "PRUEFLOS", "KZART", "ZAEHLER"),
     "QAMB": ("MANDANT", "PRUEFLOS", "ZAEHLER"),
     "QPAC": ("MANDT", "WERKS", "KATALOGART", "AUSWAHLMGE", "CODEGRUPPE", "CODE", "VERSIONAM"),
     "QPAM": ("MANDT", "WERKS", "KATALOGART", "AUSWAHLMGE"),
@@ -111,13 +113,22 @@ class ESSettings(BaseSettings):
     replica_shards: int = 0  # single-node dev — no replicas needed
     primary_shards: int = 1
     timeout_ms: int = 30_000
-
     model_config = ConfigDict(env_prefix="MES_MCP_ES_")
 
     @classmethod
     def is_enabled(cls) -> bool:
         """Return True if MES mining to Elasticsearch is enabled."""
         raw = os.environ.get("MES_MCP_ES_ENABLED", "false")
+        return raw.strip().lower() in ("true", "1", "yes")
+
+    @classmethod
+    def preserve_snapshot_history_enabled(cls) -> bool:
+        """Return the explicit opt-in for append-only snapshot IDs.
+
+        Read directly from os.environ, matching is_enabled(), because the existing
+        deployment loads these safety-critical toggles outside Pydantic Settings.
+        """
+        raw = os.environ.get("MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY", "false")
         return raw.strip().lower() in ("true", "1", "yes")
 
 
@@ -291,10 +302,11 @@ class MiningElasticsearchClient:
     ) -> int:
         """Bulk-index a batch idempotently and fail on any partial bulk error.
 
-        When idempotency_scope is supplied, stable business keys overwrite the
-        same scope's prior snapshot rather than creating one document per run.
-        snapshot_id marks freshness so old rows no longer returned by a source
-        query can be excluded by consumers. This does not delete stale docs.
+        By default, stable business keys overwrite the same scope's prior snapshot.
+        When MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY is enabled and snapshot_id is
+        supplied, snapshot_id is included in the document ID so completed runs
+        coexist. In that mode stale-scope pruning is disabled; retention must be
+        designed and approved separately before enabling it in a live service.
         """
         if not self._client or not ESSettings.is_enabled() or not rows:
             return 0
@@ -324,6 +336,7 @@ class MiningElasticsearchClient:
                     "object_type": object_name,
                     "scope": idempotency_scope if idempotency_scope else None,
                     "scan_id": None if idempotency_scope else scan_id,
+                    "snapshot_id": snapshot_id if ESSettings.preserve_snapshot_history_enabled() else None,
                     "identity": identity,
                 },
                 sort_keys=True, separators=(",", ":"), default=str,
@@ -430,6 +443,12 @@ class MiningElasticsearchClient:
             raise ES_UNAVAILABLE(object_type=object_type)
         if not scope_id or not snapshot_id:
             raise ValueError("scope_id and snapshot_id are required for scoped cache pruning")
+        if ESSettings.preserve_snapshot_history_enabled():
+            logger.info(
+                "Skipping stale-scope pruning because snapshot history preservation is enabled: object=%s scope=%s",
+                object_type.upper(), scope_id,
+            )
+            return 0
         idx = self._index_name_for_object_type(object_type.upper())
         try:
             if not await self._client.indices.exists(index=idx):
@@ -943,7 +962,9 @@ def _default_fields_for_object(object_type: str) -> List[MappingField]:
             MappingField("schema_evidence_id", "keyword"), MappingField("_indexed_at", "date"),
         ],
         "MATDOC": [
-            MappingField("MANDT", "keyword"), MappingField("MATNR", "keyword"), MappingField("WERKS", "keyword"),
+            MappingField("MANDT", "keyword"), MappingField("KEY1", "keyword"), MappingField("KEY2", "keyword"),
+            MappingField("KEY3", "keyword"), MappingField("KEY4", "keyword"), MappingField("KEY5", "keyword"),
+            MappingField("KEY6", "keyword"), MappingField("MATNR", "keyword"), MappingField("WERKS", "keyword"),
             MappingField("LGORT", "keyword"), MappingField("CHARG", "keyword"), MappingField("BUDAT", "keyword"),
             MappingField("MBLNR", "keyword"), MappingField("MJAHR", "keyword"), MappingField("ZEILE", "keyword"),
             MappingField("LINE_ID", "keyword"), MappingField("PARENT_ID", "keyword"), MappingField("RECORD_TYPE", "keyword"),
@@ -972,7 +993,7 @@ def _default_fields_for_object(object_type: str) -> List[MappingField]:
         ],
         "QAVE": [
             MappingField("MANDANT", "keyword"), MappingField("PRUEFLOS", "keyword"),
-            MappingField("ZAEHLER", "keyword"), MappingField("VKATART", "keyword"), MappingField("VWERKS", "keyword"),
+            MappingField("KZART", "keyword"), MappingField("ZAEHLER", "keyword"), MappingField("VKATART", "keyword"), MappingField("VWERKS", "keyword"),
             MappingField("VAUSWAHLMG", "keyword"), MappingField("VCODEGRP", "keyword"), MappingField("VCODE", "keyword"),
             MappingField("VBEWERTUNG", "keyword"), MappingField("DBEWERTUNG", "keyword"), MappingField("VFOLGEAKTI", "keyword"),
             MappingField("VDATUM", "keyword"), MappingField("QFOL_UP_EXE", "keyword"),

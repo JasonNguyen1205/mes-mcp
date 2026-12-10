@@ -1,0 +1,32 @@
+Đã triển khai bước **Line Control knowledge learning** cho `mes-mcp`.
+
+Kết quả chính:
+
+- Đã review repository `JasonNguyen1205/LineControlApI`; repository này hiện chỉ có `README`, chưa có implementation API để khai thác sâu.
+- Đã dùng `JasonNguyen1205/LineControlApp` để học logic thực tế của Line Control, gồm:
+  - line identity
+  - `LINE_EVENTS` / event lifecycle
+  - `LINE_LAST_STATE`
+  - timeline
+  - order + operation context
+  - hourly output / PPH
+  - FPY quantities
+  - production-line layout
+  - material fulfillment / Kanban
+- Đã bổ sung tài liệu mới vào MES MCP:
+  `rag/mes/LINE_CONTROL_API_LOGIC.md`
+- Đã nối tài liệu này vào `rag/mes/RAG_INDEX.md`.
+
+Một số logic quan trọng đã được đưa vào knowledge:
+`ORDER → OPERATION → LINE → EVENT → CURRENT STATE → TIMELINE → OUTPUT/FPY`, đồng thời tách rõ **routing evidence**, **execution evidence**, **material fulfillment evidence**.
+
+Đặc biệt đã ghi rõ guardrail: Line Control `ORDER_ID` không được mặc định coi là canonical MES SO; routing/layout cũng không tự chứng minh execution. Đây phù hợp với evidence-gated workflow hiện tại. Phần endpoint/model được xem là **repository-derived**, còn server-side semantics và KPI formula vẫn phải xác minh bằng live Oracle/source.
+
+Validation:
+- `RAG_INDEX.md` đã cập nhật thành công.
+- `git diff --check` chạy không báo lỗi trước bước test.
+- Test suite chưa chạy được trong `.venv` vì environment thiếu `pytest`; `authlib` thì có sẵn.
+
+Nguồn trực tiếp cho flow hiện tại cũng khớp với tài liệu Line Control đã có: production line → Line Control → `GetLineData` trả `orderNo` và `partNo`, sau đó material fulfillment theo `orderNo`. fileciteturn2file0L5-L8
+
+Bước tiếp theo hợp lý là **đi sâu vào source PL/SQL của LINECONTROL/TRACE để map từng endpoint của Line Control xuống Oracle tables/views/procedures**, rồi bổ sung thành native MES MCP tools thay vì chỉ RAG.

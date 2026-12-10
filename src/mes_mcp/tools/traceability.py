@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from ..bundles import ToolBundle
 from ..config import AppSettings
 from ..models.library import ToolDescriptor
+from ..tool_metadata import register_tool
 
 
 class TraceabilityQuery(BaseModel):
@@ -43,7 +44,7 @@ def build_traceability_bundle() -> ToolBundle:
     )
 
     def register(server, settings: AppSettings, library) -> None:
-        @server.tool(
+        @register_tool(server,
             name="preview_traceability",
             description="Return a stub traceability record for a lot number.",
         )

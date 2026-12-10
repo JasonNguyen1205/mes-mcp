@@ -6053,51 +6053,99 @@ def line_timeline(
 # UQ-004: oracle_mes_table_access_metadata — zero-arg, fixed-target tool
 # ---------------------------------------------------------------------------
 
-# Private closed key mapping for the five allowed dictionary queries.
+# Private closed key mapping for the nine allowed dictionary queries.
+
+_TABLE_ACCESS_ROW_LIMIT = 100
+_TABLE_ACCESS_FETCH_LIMIT = _TABLE_ACCESS_ROW_LIMIT + 1
+
 _TABLE_ACCESS_SQL: tuple[tuple[str, str], ...] = (
     (
+        "ALL_OBJECTS",
+        "\n".join([
+            "SELECT OWNER, OBJECT_NAME, OBJECT_TYPE",
+            "FROM ALL_OBJECTS",
+            "WHERE OWNER = :t_owner AND OBJECT_NAME = :t_table",
+            "ORDER BY OBJECT_TYPE FETCH NEXT 101 ROWS ONLY",
+        ]),
+    ),
+    (
+        "ALL_TABLES",
+        "\n".join([
+            "SELECT OWNER, TABLE_NAME, PARTITIONED, NUM_ROWS, BLOCKS, LAST_ANALYZED, TEMPORARY, IOT_TYPE, CLUSTER_NAME",
+            "FROM ALL_TABLES",
+            "WHERE OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY TABLE_NAME FETCH NEXT 101 ROWS ONLY",
+        ]),
+    ),
+    (
+        "ALL_PART_TABLES",
+        "\n".join([
+            "SELECT OWNER, TABLE_NAME, PARTITIONING_TYPE, SUBPARTITIONING_TYPE, PARTITION_COUNT, DEF_TABLESPACE_NAME",
+            "FROM ALL_PART_TABLES",
+            "WHERE OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY TABLE_NAME FETCH NEXT 101 ROWS ONLY",
+        ]),
+    ),
+    (
+        "ALL_PART_KEY_COLUMNS",
+        "\n".join([
+            "SELECT OWNER, NAME, OBJECT_TYPE, COLUMN_NAME, COLUMN_POSITION",
+            "FROM ALL_PART_KEY_COLUMNS",
+            "WHERE OWNER = :t_owner AND NAME = :t_table AND OBJECT_TYPE = 'TABLE'",
+            "ORDER BY COLUMN_POSITION FETCH NEXT 101 ROWS ONLY",
+        ]),
+    ),
+    (
         "ALL_INDEXES",
-        f"""SELECT OWNER, INDEX_NAME, INDEX_TYPE, TABLE_OWNER, TABLE_NAME,
-                UNIQUENESS, STATUS, BLEVEL, LEAF_BLOCKS, DISTINCT_KEYS,
-                NUM_ROWS, CLUSTERING_FACTOR, FUNCIDX_STATUS, VISIBILITY, COMPRESSION
-           FROM ALL_INDEXES
-          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
-          ORDER BY INDEX_NAME FETCH NEXT 100 ROWS ONLY""",
+        "\n".join([
+            "SELECT OWNER, INDEX_NAME, INDEX_TYPE, TABLE_OWNER, TABLE_NAME,",
+            "UNIQUENESS, STATUS, BLEVEL, LEAF_BLOCKS, DISTINCT_KEYS,",
+            "NUM_ROWS, CLUSTERING_FACTOR, FUNCIDX_STATUS, VISIBILITY, COMPRESSION",
+            "FROM ALL_INDEXES",
+            "WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY INDEX_NAME FETCH NEXT 101 ROWS ONLY",
+        ]),
     ),
     (
         "ALL_IND_COLUMNS",
-        f"""SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,
-                COLUMN_NAME, COLUMN_POSITION, COLUMN_LENGTH, CHAR_LENGTH,
-                DESCEND, COLLATION
-           FROM ALL_IND_COLUMNS
-          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
-          ORDER BY INDEX_NAME, COLUMN_POSITION""",
+        "\n".join([
+            "SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,",
+            "COLUMN_NAME, COLUMN_POSITION, COLUMN_LENGTH, CHAR_LENGTH, DESCEND",
+            "FROM ALL_IND_COLUMNS",
+            "WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY INDEX_NAME, COLUMN_POSITION FETCH NEXT 101 ROWS ONLY",
+        ]),
     ),
     (
         "ALL_IND_EXPRESSIONS",
-        f"""SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,
-                COLUMN_EXPRESSION, COLUMN_POSITION
-           FROM ALL_IND_EXPRESSIONS
-          WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table
-          ORDER BY INDEX_NAME, COLUMN_POSITION""",
+        "\n".join([
+            "SELECT INDEX_OWNER, INDEX_NAME, TABLE_OWNER, TABLE_NAME,",
+            "COLUMN_EXPRESSION, COLUMN_POSITION",
+            "FROM ALL_IND_EXPRESSIONS",
+            "WHERE TABLE_OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY INDEX_NAME, COLUMN_POSITION FETCH NEXT 101 ROWS ONLY",
+        ]),
     ),
     (
         "ALL_CONSTRAINTS",
-        f"""SELECT OWNER, CONSTRAINT_NAME, CONSTRAINT_TYPE, TABLE_NAME,
-                R_OWNER, R_CONSTRAINT_NAME, DELETE_RULE, STATUS, DEFERRABLE,
-                DEFERRED, VALIDATED, GENERATED, BAD, RELY, LAST_CHANGE,
-                INDEX_OWNER, INDEX_NAME, INVALID, VIEW_RELATED
-           FROM ALL_CONSTRAINTS
-          WHERE OWNER = :t_owner AND TABLE_NAME = :t_table
-          ORDER BY CONSTRAINT_TYPE, CONSTRAINT_NAME""",
+        "\n".join([
+            "SELECT OWNER, CONSTRAINT_NAME, CONSTRAINT_TYPE, TABLE_NAME,",
+            "R_OWNER, R_CONSTRAINT_NAME, DELETE_RULE, STATUS, DEFERRABLE,",
+            "DEFERRED, VALIDATED, GENERATED, BAD, RELY, LAST_CHANGE,",
+            "INDEX_OWNER, INDEX_NAME, INVALID, VIEW_RELATED",
+            "FROM ALL_CONSTRAINTS",
+            "WHERE OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY CONSTRAINT_TYPE, CONSTRAINT_NAME FETCH NEXT 101 ROWS ONLY",
+        ]),
     ),
     (
         "ALL_CONS_COLUMNS",
-        f"""SELECT OWNER, CONSTRAINT_NAME, TABLE_NAME,
-                COLUMN_NAME, POSITION
-           FROM ALL_CONS_COLUMNS
-          WHERE OWNER = :t_owner AND TABLE_NAME = :t_table
-          ORDER BY CONSTRAINT_NAME, POSITION""",
+        "\n".join([
+            "SELECT OWNER, CONSTRAINT_NAME, TABLE_NAME, COLUMN_NAME, POSITION",
+            "FROM ALL_CONS_COLUMNS",
+            "WHERE OWNER = :t_owner AND TABLE_NAME = :t_table",
+            "ORDER BY CONSTRAINT_NAME, POSITION FETCH NEXT 101 ROWS ONLY",
+        ]),
     ),
 )
 
@@ -6108,51 +6156,71 @@ _TABLE_ACCESS_BINDS: dict[str, str] = {
 
 
 def table_access_metadata() -> dict[str, Any]:
-    """Return dictionary-metadata for the fixed target TRACE.SHOP_ORDER_HISTORY.
-
-    Queries five read-only dictionary views via the private _rows helper:
-    - ALL_INDEXES            (index metadata)
-    - ALL_IND_COLUMNS       (indexed column position and length)
-    - ALL_IND_EXPRESSIONS   (function-based index expressions)
-    - ALL_CONSTRAINTS       (PK / UNIQUE / FK / C constraints)
-    - ALL_CONS_COLUMNS      (constraint-to-column mapping)
-
-    Fixed-purpose: zero inputs, fixed target TRACE.SHOP_ORDER_HISTORY.
-    No business-row SELECTs on the target table.  All queries use explicit
-    column projections, deterministic ordering, row cap <=100 and 30 s timeout.
-    """
+    # Fixed-target metadata only; one sentinel row detects truncation at the 100-row response cap.
     result: dict[str, Any] = {
         "owner": "TRACE",
         "table": "SHOP_ORDER_HISTORY",
+        "page_limit": _TABLE_ACCESS_ROW_LIMIT,
         "metadata_sources": [],
         "errors": [],
+        "scope_complete": False,
+        "truncated": False,
     }
-
     has_metadata = False
     has_any_error = False
+    has_any_truncation = False
 
     for source_name, sql in _TABLE_ACCESS_SQL:
-        rows: list[dict[str, Any]] = []
         try:
-            rows = _rows(sql, _TABLE_ACCESS_BINDS, limit=100, timeout_ms=30_000) or []
+            fetched_rows = _rows(
+                sql,
+                _TABLE_ACCESS_BINDS,
+                limit=_TABLE_ACCESS_FETCH_LIMIT,
+                timeout_ms=30_000,
+            ) or []
         except Exception as exc:  # noqa: BLE001
             has_any_error = True
-            result["errors"].append(
-                {"source": source_name, "error": type(exc).__name__, "message": str(exc)[:240]}
-            )
+            result["errors"].append({
+                "source": source_name,
+                "error": type(exc).__name__,
+                "message": str(exc)[:240],
+            })
+            result["metadata_sources"].append({
+                "source": source_name,
+                "status": "ERROR",
+                "row_count": 0,
+                "fetched_count": 0,
+                "page_limit": _TABLE_ACCESS_ROW_LIMIT,
+                "has_more": False,
+                "scope_complete": False,
+                "rows": [],
+            })
             continue
 
-        if rows:
-            has_metadata = True
-        result["metadata_sources"].append(
-            {
-                "source": source_name,
-                "status": "OK" if rows else "EMPTY",
-                "row_count": len(rows),
-                "rows": rows,
-            }
-        )
+        has_more = len(fetched_rows) > _TABLE_ACCESS_ROW_LIMIT
+        rows = fetched_rows[:_TABLE_ACCESS_ROW_LIMIT]
+        has_metadata = has_metadata or bool(rows)
+        has_any_truncation = has_any_truncation or has_more
+        result["metadata_sources"].append({
+            "source": source_name,
+            "status": "TRUNCATED" if has_more else ("OK" if rows else "EMPTY"),
+            "row_count": len(rows),
+            "fetched_count": len(fetched_rows),
+            "page_limit": _TABLE_ACCESS_ROW_LIMIT,
+            "has_more": has_more,
+            "scope_complete": not has_more,
+            "rows": rows,
+        })
 
-    status = "OK" if has_metadata and not has_any_error else ("PARTIAL_ERROR" if has_any_error else "NO_METADATA_ROWS")
-    result["status"] = status
+    result["scope_complete"] = not has_any_error and not has_any_truncation
+    result["truncated"] = has_any_truncation
+    result["completeness"] = "COMPLETE" if result["scope_complete"] else "PARTIAL"
+    if has_any_error:
+        result["status"] = "PARTIAL_ERROR"
+    elif has_any_truncation:
+        result["status"] = "TRUNCATED"
+    elif has_metadata:
+        result["status"] = "OK"
+    else:
+        result["status"] = "NO_METADATA_ROWS"
     return result

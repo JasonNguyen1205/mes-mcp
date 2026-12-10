@@ -6,6 +6,7 @@ from ..bundles import ToolBundle
 from ..config import AppSettings
 from ..models.library import ToolDescriptor
 from ..runtime.workspace_memory import memory_store
+from ..tool_metadata import register_tool
 
 
 def build_library_bundle() -> ToolBundle:
@@ -25,7 +26,7 @@ def build_library_bundle() -> ToolBundle:
     )
 
     def register(server: FastMCP, settings: AppSettings, library) -> None:
-        @server.tool(
+        @register_tool(server,
             name="get_library_manifest",
             description="Return the machine-readable manifest for this MCP tool library.",
         )
@@ -39,7 +40,7 @@ def build_library_bundle() -> ToolBundle:
             )
             return manifest.model_dump(mode="json")
 
-        @server.tool(
+        @register_tool(server,
             name="list_library_tools",
             description="List all tools available in the current library.",
         )

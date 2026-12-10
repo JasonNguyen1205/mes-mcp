@@ -7,6 +7,7 @@ source of query data. Missing or ambiguous evidence fails closed.
 from __future__ import annotations
 
 import asyncio
+import errno
 import ipaddress
 import json
 import logging
@@ -41,7 +42,77 @@ _ALLOWED_TOOL_SLUGS: tuple[str, ...] = (_UNIFIED_CLINE_NAME, "attempt_completion
 _ALLOWED_TOOLS: tuple[str, ...] = _ALLOWED_TOOL_SLUGS
 _TERMINAL = {"completed", "failed", "cancelled"}
 _MAX_PAGE_SIZE = 1000
+BRIDGE_MAX_RETRIES = 2
+BRIDGE_RETRY_INITIAL_DELAY_SECONDS = 0.5
+BRIDGE_RETRY_MAX_DELAY_SECONDS = 4.0
+_TRANSIENT_ORACLE_CODES = (
+    "ORA-03113", "ORA-03114", "ORA-03135", "ORA-12170",
+    "ORA-12537", "ORA-12541", "ORA-12547", "ORA-12560",
+)
+_TRANSIENT_RESULT_STATUSES = {
+    "TIMEOUT", "TIMED_OUT", "DB_LINK_TIMEOUT", "TRANSIENT_ERROR",
+    "SERVICE_UNAVAILABLE", "UNAVAILABLE", "CONNECTION_ERROR",
+}
+_RETRYABLE_HTTP_STATUSES = {408, 425, 429, 500, 502, 503, 504}
 logger = logging.getLogger(__name__)
+
+
+def _is_transient_bridge_exception(exc: BaseException, seen: set[int] | None = None) -> bool:
+    """Recognize transport failures only; policy/SQL/authorization errors are permanent."""
+    visited = seen if seen is not None else set()
+    if id(exc) in visited:
+        return False
+    visited.add(id(exc))
+    if isinstance(exc, (asyncio.TimeoutError, TimeoutError, ConnectionError)):
+        return True
+    if isinstance(exc, OSError) and exc.errno in {
+        errno.ECONNABORTED, errno.ECONNREFUSED, errno.ECONNRESET,
+        errno.EHOSTUNREACH, errno.ENETUNREACH, errno.EPIPE, errno.ETIMEDOUT,
+    }:
+        return True
+    response = getattr(exc, "response", None)
+    if getattr(response, "status_code", None) in _RETRYABLE_HTTP_STATUSES:
+        return True
+    name = type(exc).__name__.lower()
+    if any(token in name for token in (
+        "connecttimeout", "readtimeout", "writetimeout", "connecterror",
+        "readerror", "writeerror", "networkerror", "remoteprotocolerror",
+        "endofstream", "connectionclosed", "serverdisconnected",
+    )):
+        return True
+    nested = getattr(exc, "exceptions", ())
+    if any(_is_transient_bridge_exception(item, visited) for item in nested):
+        return True
+    for item in (getattr(exc, "__cause__", None), getattr(exc, "__context__", None)):
+        if isinstance(item, BaseException) and _is_transient_bridge_exception(item, visited):
+            return True
+    return False
+
+
+def _transient_bridge_result_status(payload: Any) -> str | None:
+    """Return a retryable status only for explicit transient bridge/Oracle failures."""
+    if not isinstance(payload, Mapping):
+        return None
+    candidates = [payload]
+    for key in ("structuredContent", "structured_content", "result"):
+        nested = payload.get(key)
+        if isinstance(nested, Mapping):
+            candidates.append(nested)
+    for candidate in candidates:
+        status = str(candidate.get("result_status", candidate.get("status", ""))).upper()
+        error = str(candidate.get("error", candidate.get("message", ""))).upper()
+        if status in _TRANSIENT_RESULT_STATUSES:
+            return status
+        if any(code in error for code in _TRANSIENT_ORACLE_CODES):
+            return next(code for code in _TRANSIENT_ORACLE_CODES if code in error)
+        content = candidate.get("content")
+        if isinstance(content, list):
+            text = " ".join(
+                str(item.get("text", "")) for item in content if isinstance(item, Mapping)
+            ).upper()
+            if any(code in text for code in _TRANSIENT_ORACLE_CODES):
+                return next(code for code in _TRANSIENT_ORACLE_CODES if code in text)
+    return None
 
 
 def _canonical(value: Any) -> str:
@@ -353,42 +424,89 @@ class AuthenticatedLocalClineBridgeCaller(AuthenticatedLocalClineToolCaller):
         )
 
     async def _dispatch(self, arguments: dict[str, Any]) -> dict[str, Any]:
-        """Call the registered Local Cline bridge through LiteLLM; never create an LLM task per page."""
-        client = self._make_bridge_client(arguments["timeout_ms"])
+        """Call the registered bridge through LiteLLM with bounded transient-only retries."""
         transport_deadline = (
             arguments["timeout_ms"] / 1000 + TRANSPORT_CLEANUP_MARGIN_SECONDS
         )
-        try:
-            response = await asyncio.wait_for(
-                client.call("local_cline-mes_read_only_query", arguments),
-                timeout=transport_deadline,
-            )
-        except asyncio.TimeoutError as exc:
-            raise PaginationContractError(
-                "authenticated Local Cline read-only bridge call exceeded its bounded transport deadline"
-            ) from exc
-        except Exception as exc:
-            # Keep the complete exception chain (including nested ExceptionGroup
-            # members) in the service log without logging query arguments or tokens.
-            logger.exception(
-                "Authenticated Local Cline read-only bridge call failed; "
-                "exception type=%s",
-                type(exc).__name__,
-            )
-            raise PaginationContractError(
-                f"authenticated Local Cline read-only bridge call failed: {type(exc).__name__}"
-            ) from exc
-        if not isinstance(response, Mapping):
-            raise PaginationContractError("Local Cline bridge returned no structured response")
-        if (
-            response.get("result_type") != "mes_read_only_query"
-            or response.get("source_tool") != _UNIFIED_QUERY_NAME
-            or "result" not in response
-        ):
-            raise PaginationContractError(
-                "Local Cline bridge response did not identify the registered read-only query result"
-            )
-        return _decode_tool_output(response["result"])
+        for attempt in range(BRIDGE_MAX_RETRIES + 1):
+            client = self._make_bridge_client(arguments["timeout_ms"])
+            try:
+                response = await asyncio.wait_for(
+                    client.call("local_cline-mes_read_only_query", arguments),
+                    timeout=transport_deadline,
+                )
+            except Exception as exc:
+                if _is_transient_bridge_exception(exc) and attempt < BRIDGE_MAX_RETRIES:
+                    delay = min(
+                        BRIDGE_RETRY_MAX_DELAY_SECONDS,
+                        BRIDGE_RETRY_INITIAL_DELAY_SECONDS * (2**attempt),
+                    )
+                    logger.warning(
+                        "Transient Local Cline bridge transport failure; retry %s/%s "
+                        "after %.2fs (exception type=%s)",
+                        attempt + 1,
+                        BRIDGE_MAX_RETRIES,
+                        delay,
+                        type(exc).__name__,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                logger.exception(
+                    "Authenticated Local Cline read-only bridge call failed; "
+                    "exception type=%s; attempts=%s",
+                    type(exc).__name__,
+                    attempt + 1,
+                )
+                if isinstance(exc, (asyncio.TimeoutError, TimeoutError)):
+                    raise PaginationContractError(
+                        "authenticated Local Cline read-only bridge call exceeded its bounded transport deadline "
+                        f"after {attempt + 1} attempt(s)"
+                    ) from exc
+                if _is_transient_bridge_exception(exc):
+                    raise PaginationContractError(
+                        "authenticated Local Cline read-only bridge call exhausted bounded transient retries: "
+                        f"{type(exc).__name__}"
+                    ) from exc
+                raise PaginationContractError(
+                    f"authenticated Local Cline read-only bridge call failed: {type(exc).__name__}"
+                ) from exc
+
+            if not isinstance(response, Mapping):
+                raise PaginationContractError("Local Cline bridge returned no structured response")
+            if (
+                response.get("result_type") != "mes_read_only_query"
+                or response.get("source_tool") != _UNIFIED_QUERY_NAME
+                or "result" not in response
+            ):
+                raise PaginationContractError(
+                    "Local Cline bridge response did not identify the registered read-only query result"
+                )
+
+            transient_status = _transient_bridge_result_status(response["result"])
+            if transient_status is not None:
+                if attempt < BRIDGE_MAX_RETRIES:
+                    delay = min(
+                        BRIDGE_RETRY_MAX_DELAY_SECONDS,
+                        BRIDGE_RETRY_INITIAL_DELAY_SECONDS * (2**attempt),
+                    )
+                    logger.warning(
+                        "Transient read-only DB-link result; retry %s/%s after %.2fs "
+                        "(status=%s)",
+                        attempt + 1,
+                        BRIDGE_MAX_RETRIES,
+                        delay,
+                        transient_status,
+                    )
+                    await asyncio.sleep(delay)
+                    continue
+                raise PaginationContractError(
+                    "unified read-only query exhausted bounded retries for transient DB-link status "
+                    + transient_status
+                )
+
+            return _decode_tool_output(response["result"])
+
+        raise PaginationContractError("authenticated Local Cline bridge exhausted bounded retries")
 
 
 def _load_litellm_master_key() -> str:

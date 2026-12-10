@@ -2,17 +2,17 @@
 
 Tests verify:
 - Zero function arguments (inspect signature)
-- Exactly five dictionary queries with correct binds
+- Exactly nine dictionary queries with correct binds
 - Exact SQL sources and projections per view
 - Deterministic ordering (ORDER BY present) in every query
-- _rows limit=100 and timeout_ms=30_000
+- _rows sentinel limit=101 and timeout_ms=30_000; response cap=100
 - Returns actual metadata rows (not only row counts)
 - No ALL_TAB_COLUMNS usage
 - No business-row SELECT on the target table
 - Generic read_only_query guard unchanged
 """
 
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 import sys
 import inspect
 import importlib
@@ -20,7 +20,7 @@ import re
 
 import pytest
 
-from mes_mcp.guardrails import validate_read_only_sql, validate_table_reference
+from mes_mcp.guardrails import validate_table_reference
 from mes_mcp.connectors.oracle_mes import _TABLE_ACCESS_SQL
 
 
@@ -51,32 +51,36 @@ def _reload_connector():
 # Test: zero function arguments
 # ---------------------------------------------------------------------------
 
+
 def test_zero_function_args():
     """table_access_metadata accepts no positional or keyword arguments."""
     mod = _reload_connector()
     sig = inspect.signature(mod.table_access_metadata)
-    assert len(sig.parameters) == 0, (
-        f"Expected zero parameters; got {list(sig.parameters.keys())}"
-    )
+    assert len(sig.parameters) == 0, f"Expected zero parameters; got {list(sig.parameters.keys())}"
 
 
 # ---------------------------------------------------------------------------
-# Test: five dictionary queries called with correct binds
+# Test: nine dictionary queries called with correct binds
 # ---------------------------------------------------------------------------
 
-def test_five_queries_called_with_exact_binds():
-    """Exactly five _rows calls occur with the correct SQL source names and binds."""
+
+def test_nine_queries_called_with_exact_binds():
+    """Exactly nine _rows calls occur with the correct SQL source names and binds."""
     mod = _reload_connector()
 
     mock_rows = MagicMock(return_value=[])
     with patch.object(mod, "_rows", mock_rows):
-        result = mod.table_access_metadata()
+        mod.table_access_metadata()
 
-    assert mock_rows.call_count == 5
+    assert mock_rows.call_count == 9
 
     # The first positional arg to _rows is the SQL string; check that each call
     # contains one of the expected source/view names.
     sources_expected = {
+        "ALL_OBJECTS",
+        "ALL_TABLES",
+        "ALL_PART_TABLES",
+        "ALL_PART_KEY_COLUMNS",
         "ALL_INDEXES",
         "ALL_IND_COLUMNS",
         "ALL_IND_EXPRESSIONS",
@@ -109,6 +113,7 @@ def test_five_queries_called_with_exact_binds():
 # Test: exact SQL sources/projections present
 # ---------------------------------------------------------------------------
 
+
 def test_sql_sources_and_projections():
     """Every query source uses explicit projections and a valid FROM."""
     mod = _reload_connector()
@@ -127,6 +132,7 @@ def test_sql_sources_and_projections():
 # Test: deterministic ordering
 # ---------------------------------------------------------------------------
 
+
 def test_deterministic_ordering():
     """Every SQL source contains ORDER BY."""
     mod = _reload_connector()
@@ -141,11 +147,12 @@ def test_deterministic_ordering():
 
 
 # ---------------------------------------------------------------------------
-# Test: _rows limit=100 and timeout_ms=30_000
+# Test: _rows sentinel limit=101 and timeout_ms=30_000; response cap=100
 # ---------------------------------------------------------------------------
 
+
 def test_rows_limit_and_timeout():
-    """All _rows calls use limit=100 and timeout_ms=30_000."""
+    """All _rows calls use sentinel limit=101 and timeout_ms=30_000."""
     mod = _reload_connector()
 
     mock_rows = MagicMock(return_value=[])
@@ -155,13 +162,15 @@ def test_rows_limit_and_timeout():
     for c in mock_rows.call_args_list:
         limit_val = c.kwargs.get("limit") or (c.args[2] if len(c.args) > 2 else None)
         timeout_val = c.kwargs.get("timeout_ms") or (c.args[3] if len(c.args) > 3 else None)
-        assert limit_val == 100, f"Expected limit=100, got {limit_val}"
+        assert limit_val == 101, f"Expected sentinel limit=101, got {limit_val}"
         assert timeout_val == 30_000, f"Expected timeout_ms=30000, got {timeout_val}"
+        assert "FETCH NEXT 101 ROWS ONLY" in c.args[0].upper()
 
 
 # ---------------------------------------------------------------------------
 # Test: returns actual metadata rows (not only row counts)
 # ---------------------------------------------------------------------------
+
 
 def test_returns_metadata_rows_not_only_counts():
     """When _rows returns rows, metadata_sources includes the actual row objects."""
@@ -173,8 +182,10 @@ def test_returns_metadata_rows_not_only_counts():
         result = mod.table_access_metadata()
 
     assert result["status"] == "OK"
+    assert result["scope_complete"] is True
+    assert result["completeness"] == "COMPLETE"
     sources = result["metadata_sources"]
-    assert len(sources) == 5
+    assert len(sources) == 9
     for s in sources:
         assert s["row_count"] == 1
         assert s["status"] == "OK"
@@ -187,6 +198,39 @@ def test_returns_metadata_rows_not_only_counts():
 # ---------------------------------------------------------------------------
 # Test: no ALL_TAB_COLUMNS usage
 # ---------------------------------------------------------------------------
+
+
+def test_all_ind_columns_avoids_unsupported_collation_column():
+    """Live Oracle metadata returned ORA-00904 for ALL_IND_COLUMNS.COLLATION."""
+    projections = {name: sql.upper() for name, sql in _TABLE_ACCESS_SQL}
+    assert "COLLATION" not in projections["ALL_IND_COLUMNS"]
+    assert "COLUMN_NAME" in projections["ALL_IND_COLUMNS"]
+
+
+def test_truncated_source_marks_scope_incomplete():
+    mod = _reload_connector()
+
+    def _side_effect(sql, binds=None, limit=200, timeout_ms=30_000):
+        if "ALL_OBJECTS" in (sql or ""):
+            return [{"OBJECT_NAME": "SHOP_ORDER_HISTORY"}] * 101
+        return []
+
+    with patch.object(mod, "_rows", side_effect=_side_effect):
+        result = mod.table_access_metadata()
+
+    first = result["metadata_sources"][0]
+    assert first["source"] == "ALL_OBJECTS"
+    assert first["status"] == "TRUNCATED"
+    assert first["row_count"] == 100
+    assert first["fetched_count"] == 101
+    assert first["has_more"] is True
+    assert first["scope_complete"] is False
+    assert len(first["rows"]) == 100
+    assert result["status"] == "TRUNCATED"
+    assert result["scope_complete"] is False
+    assert result["truncated"] is True
+    assert result["completeness"] == "PARTIAL"
+
 
 def test_no_all_tab_columns():
     """ALL_TAB_COLUMNS must not appear in any query."""
@@ -205,31 +249,38 @@ def test_no_all_tab_columns():
 # Test: no business-row SELECT on the target table
 # ---------------------------------------------------------------------------
 
+
 def test_no_business_row_select_on_target():
-    """Every SQL in _TABLE_ACCESS_SQL uses exactly the five ALLOWED ALL_* dictionary views.
+    """Every SQL in _TABLE_ACCESS_SQL uses exactly the nine ALLOWED ALL_* dictionary views.
 
     The old version inspected only inspect.getsource() which could miss SQL stored in
     _TABLE_ACCESS_SQL.  This version inspects every template directly and asserts:
-    - All FROM sources are among the five approved ALL_* dictionary views.
+    - All FROM sources are among the nine approved ALL_* dictionary views.
     - No FROM TRACE.SHOP_ORDER_HISTORY or ALL_TAB_COLUMNS.
     """
-    allowed_sources = frozenset((
-        "ALL_INDEXES",
-        "ALL_IND_COLUMNS",
-        "ALL_IND_EXPRESSIONS",
-        "ALL_CONSTRAINTS",
-        "ALL_CONS_COLUMNS",
-    ))
+    allowed_sources = frozenset(
+        (
+            "ALL_OBJECTS",
+            "ALL_TABLES",
+            "ALL_PART_TABLES",
+            "ALL_PART_KEY_COLUMNS",
+            "ALL_INDEXES",
+            "ALL_IND_COLUMNS",
+            "ALL_IND_EXPRESSIONS",
+            "ALL_CONSTRAINTS",
+            "ALL_CONS_COLUMNS",
+        )
+    )
 
     for source_name, sql in _TABLE_ACCESS_SQL:
         upper_sql = sql.upper()
         # Extract FROM / JOIN table names from the SQL
         from_candidates = re.findall(
-            r'\b(?:FROM|JOIN)\s+([A-Z][A-Z0-9_]*)',
+            r"\b(?:FROM|JOIN)\s+([A-Z][A-Z0-9_]*)",
             upper_sql,
         )
 
-        # Every candidate must be one of the five allowed dictionary views
+        # Every candidate must be one of the nine allowed dictionary views
         for tbl in from_candidates:
             assert tbl in allowed_sources, (
                 f"Unexpected FROM/JOIN source '{tbl}' in query for {source_name}; "
@@ -248,6 +299,7 @@ def test_no_business_row_select_on_target():
 # ---------------------------------------------------------------------------
 # Test: generic read_only_query guard unchanged
 # ---------------------------------------------------------------------------
+
 
 def test_read_only_query_guard_unchanged():
     """Unqualified ALL_INDEXES is rejected by the generic validator path.
@@ -271,6 +323,7 @@ def test_read_only_query_guard_unchanged():
 # Test: ToolDescriptor registered
 # ---------------------------------------------------------------------------
 
+
 def test_tool_descriptor_registered():
     """The tool descriptor is present in the bundle manifest."""
     from mes_mcp.tools import oracle_mes as oracle_tools
@@ -286,8 +339,9 @@ def test_tool_descriptor_registered():
 # Test: metadata_sources populated on EMPTY pages
 # ---------------------------------------------------------------------------
 
+
 def test_empty_pages_populate_status():
-    """When all five queries return empty, status is NO_METADATA_ROWS."""
+    """When all nine queries return empty, status is NO_METADATA_ROWS."""
     mod = _reload_connector()
 
     mock_rows = MagicMock(return_value=[])
@@ -295,7 +349,9 @@ def test_empty_pages_populate_status():
         result = mod.table_access_metadata()
 
     assert result["status"] == "NO_METADATA_ROWS"
-    assert len(result["metadata_sources"]) == 5
+    assert result["scope_complete"] is True
+    assert result["completeness"] == "COMPLETE"
+    assert len(result["metadata_sources"]) == 9
     for s in result["metadata_sources"]:
         assert s["status"] == "EMPTY"
     assert len(result["errors"]) == 0
@@ -304,6 +360,7 @@ def test_empty_pages_populate_status():
 # ---------------------------------------------------------------------------
 # Test: PARTIAL_ERROR when one source fails
 # ---------------------------------------------------------------------------
+
 
 def test_partial_error_on_source_failure():
     """If one source raises, status is PARTIAL_ERROR and errors list captures it."""
@@ -322,6 +379,8 @@ def test_partial_error_on_source_failure():
         result = mod.table_access_metadata()
 
     assert result["status"] == "PARTIAL_ERROR"
+    assert result["scope_complete"] is False
+    assert result["completeness"] == "PARTIAL"
     errors = [e for e in result["errors"] if e["source"] == "ALL_IND_EXPRESSIONS"]
     assert len(errors) == 1
     assert "mock connection error" in errors[0]["message"]

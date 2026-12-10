@@ -5,10 +5,6 @@ import re
 from pathlib import Path
 from typing import Any
 
-from ..query_jobs import QueryJobStore
-from ..research import research_sap_metadata
-from ..services.research_service import ResearchService, ResearchValidationError
-
 from ..bundles import ToolBundle
 from ..connectors.oracle_mes import read_only_query
 from ..connectors.sap_oracle import (
@@ -47,6 +43,7 @@ from ..connectors.sap_oracle import (
     sample_sap_row,
     sap_link_health,
     sap_pr_scope_diagnostic_evidence,
+    sap_warehouse_stock_category_document_link_evidence,
     verify_sap_reference_schema,
     warehouse_managed_stock_evidence,
 )
@@ -56,7 +53,11 @@ from ..guardrails import (
     validate_table_reference,
 )
 from ..models.library import ToolDescriptor
+from ..query_jobs import QueryJobStore
 from ..query_timeout import DEFAULT_QUERY_TIMEOUT_MS, validate_query_timeout_ms
+from ..research import research_sap_metadata
+from ..services.research_service import ResearchService, ResearchValidationError
+from ..tool_metadata import register_tool
 
 
 def _sap_knowledge_search(query: str, limit: int = 8) -> dict:
@@ -461,6 +462,7 @@ def build_sap_bundle() -> ToolBundle:
         "sap_material_uom_evidence": "Read live MARA base UOM and MARM material-specific conversion ratios, optionally with global T006 unit definitions. Raw factors only; no conversion direction or readiness is inferred.",
         "sap_material_batch_stock_evidence": "Read bounded MCHB batch-level stock categories by material and plant. Raw stock evidence only; does not certify quality release, shelf-life or readiness.",
         "sap_mr_stock_evidence_bundle": "Collect bounded MARD, selected MCHB batch, and optional customer/vendor special-stock evidence for one material/plant. This is a convenience bundle only; readiness_verdict always remains UNVERIFIED.",
+        "sap_warehouse_stock_category_document_link_evidence": "Trace exact warehouse stock category via /SCWM/TCAT config, /SCWM/QUAN quant header, AQUA material mapping, and EWM ORDIM_C/L inbound-delivery items to MATDOC document keys. Raw evidence only; never infers readiness or release.",
         "sap_warehouse_managed_stock_evidence": "Read bounded raw EWM /SCWM/AQUA quant evidence for exact material, plant and storage location, optionally filtered by exact batch. Resolves current-client TMAPSTLOC mapping and joins MARA.SCM_MATID_GUID16 directly to AQUA.MATID. Uses composite keyset pagination; no automatic stock-eligibility inference.",
         "sap_material_procurement_evidence": "Read local MES PO schedule/confirmation projection; material match alone does not prove order allocation, delivery ETA or readiness.",
         "sap_component_supply_pipeline_evidence": "Read SAP RESB components through PRs, PR/PO account assignments, PO items, schedules and PO history using bounded joins and verified DDIC fields. Read-only; no readiness verdict.",
@@ -519,6 +521,7 @@ def build_sap_bundle() -> ToolBundle:
         def plan_research_follow_up(*, objective: str, evidence: list[dict[str, Any]], remaining_steps: int) -> dict[str, Any]:
             """Use the configured MES MCP model runtime to propose bounded follow-up SQL."""
             import json
+
             from ..runtime.model_runtime import invoke_model as invoke_model_runtime
             from .models import _build_model_providers, _default_session_policy, _route_with_policy
 
@@ -581,17 +584,17 @@ def build_sap_bundle() -> ToolBundle:
         if research_execution_enabled:
             research_jobs.resume_approved_jobs()
 
-        @server.tool(name="sap_knowledge_search", description="Search curated SAP/MES knowledge; context only, verify current facts live.")
+        @register_tool(server, name="sap_knowledge_search", description="Search curated SAP/MES knowledge; context only, verify current facts live.")
         def sap_knowledge_search(query: str, limit: int = 8) -> dict: return _sap_knowledge_search(query, limit)
-        @server.tool(name="sap_link_health", description="Check SAP Oracle DB link S4 with SELECT 1 AS PING FROM DUAL@S4; read-only health probe.")
+        @register_tool(server, name="sap_link_health", description="Check SAP Oracle DB link S4 with SELECT 1 AS PING FROM DUAL@S4; read-only health probe.")
         def sap_link_health_tool() -> dict: return sap_link_health()
-        @server.tool(name="sap_connection_status", description="Check read-only SAPSR3 connectivity through Oracle DB link S4.")
+        @register_tool(server, name="sap_connection_status", description="Check read-only SAPSR3 connectivity through Oracle DB link S4.")
         def sap_connection_status_tool() -> dict: return connection_status()
-        @server.tool(name="sap_object_inventory", description="Inspect up to 10 approved SAPSR3 objects through the unified MES query path; includes business-query objects and reference-only metadata candidates. Metadata discovery does not grant business-row query access. Max 60 seconds per object; missing/error is inconclusive.")
+        @register_tool(server, name="sap_object_inventory", description="Inspect up to 10 approved SAPSR3 objects through the unified MES query path; includes business-query objects and reference-only metadata candidates. Metadata discovery does not grant business-row query access. Max 60 seconds per object; missing/error is inconclusive.")
         def sap_object_inventory_tool(objects: list[str] | None = None, timeout_ms: int = 60000) -> dict: return object_inventory(objects, timeout_ms)
-        @server.tool(name="sap_sample_row", description="Return at most one row from SAPSR3.<table_name>@S4 using SELECT * and ROWNUM <= 1; read-only through unified MES MCP.")
+        @register_tool(server, name="sap_sample_row", description="Return at most one row from SAPSR3.<table_name>@S4 using SELECT * and ROWNUM <= 1; read-only through unified MES MCP.")
         def sap_sample_row_tool(object_name: str, timeout_ms: int = 60000) -> dict: return sample_sap_row(object_name, timeout_ms)
-        @server.tool(
+        @register_tool(server,
             name="mes_research_sap_metadata",
             description=(
                 "Run one bounded SAP DDIC metadata research page through the existing unified MES MCP read-only path. "
@@ -612,44 +615,44 @@ def build_sap_bundle() -> ToolBundle:
                 timeout_ms=timeout_ms,
             )
 
-        @server.tool(name="mes_research_job_create", description="Create and automatically start a persistent goal-driven research job using bounded read-only SQL. No separate approval call is required; source, row, timeout and step-budget guardrails remain enforced.")
+        @register_tool(server, name="mes_research_job_create", description="Create and automatically start a persistent goal-driven research job using bounded read-only SQL. No separate approval call is required; source, row, timeout and step-budget guardrails remain enforced.")
         def mes_research_job_create(objective: str, steps: list[dict[str, Any]], completion_criteria: list[dict[str, Any]]) -> dict:
             try:
                 return research_jobs.create_job(objective, steps, completion_criteria)
             except ResearchValidationError as exc:
                 return {"status": "REJECTED", "error": str(exc)}
 
-        @server.tool(name="mes_research_job_approve", description="Compatibility endpoint for older clients. New jobs start automatically; bounded read-only source, row, timeout and step-budget guardrails remain enforced.")
+        @register_tool(server, name="mes_research_job_approve", description="Compatibility endpoint for older clients. New jobs start automatically; bounded read-only source, row, timeout and step-budget guardrails remain enforced.")
         def mes_research_job_approve(job_id: str, approval_token: str) -> dict:
             try:
                 return research_jobs.approve_job(job_id, approval_token)
             except ResearchValidationError as exc:
                 return {"job_id": job_id, "status": "REJECTED", "error": str(exc)}
 
-        @server.tool(name="mes_research_job_status", description="Read durable research job and step states without rerunning queries.")
+        @register_tool(server, name="mes_research_job_status", description="Read durable research job and step states without rerunning queries.")
         def mes_research_job_status(job_id: str) -> dict:
             return research_jobs.status(job_id)
 
-        @server.tool(name="mes_research_job_result", description="Retrieve persisted step results and the machine-checked completion summary.")
+        @register_tool(server, name="mes_research_job_result", description="Retrieve persisted step results and the machine-checked completion summary.")
         def mes_research_job_result(job_id: str) -> dict:
             return research_jobs.result(job_id)
 
-        @server.tool(name="mes_research_job_resume", description="Resume a saved research job, including legacy jobs awaiting approval, using its saved immutable plan and the same bounded read-only guardrails.")
+        @register_tool(server, name="mes_research_job_resume", description="Resume a saved research job, including legacy jobs awaiting approval, using its saved immutable plan and the same bounded read-only guardrails.")
         def mes_research_job_resume(job_id: str) -> dict:
             return research_jobs.resume(job_id)
 
-        @server.tool(name="mes_research_job_cancel", description="Cancel a persistent research job and its pending steps.")
+        @register_tool(server, name="mes_research_job_cancel", description="Cancel a persistent research job and its pending steps.")
         def mes_research_job_cancel(job_id: str) -> dict:
             return research_jobs.cancel(job_id)
 
-        @server.tool(name="mes_research_job_events", description="Read the bounded audit events for a research job.")
+        @register_tool(server, name="mes_research_job_events", description="Read the bounded audit events for a research job.")
         def mes_research_job_events(job_id: str, limit: int = 100) -> dict:
             try:
                 return research_jobs.events(job_id, limit)
             except ResearchValidationError as exc:
                 return {"job_id": job_id, "status": "REJECTED", "error": str(exc)}
 
-        @server.tool(name="sap_object_columns", description="Read one deterministic metadata page for an approved SAPSR3 object through the unified MES read-only query path. Default metadata_source='ddic' returns table/field descriptions, key flags and DDIC types including COLUMN_ID; metadata_source='catalog' returns Oracle ALL_TAB_COLUMNS technical metadata including COLUMN_ID. Supports after_column_id/page_size pagination. Reference candidates remain metadata-only. Max 60 seconds; empty/error results are inconclusive. HANA SYS.TABLE_COLUMNS is not applicable to this Oracle @S4 connector.")
+        @register_tool(server, name="sap_object_columns", description="Read one deterministic metadata page for an approved SAPSR3 object through the unified MES read-only query path. Default metadata_source='ddic' returns table/field descriptions, key flags and DDIC types including COLUMN_ID; metadata_source='catalog' returns Oracle ALL_TAB_COLUMNS technical metadata including COLUMN_ID. Supports after_column_id/page_size pagination. Reference candidates remain metadata-only. Max 60 seconds; empty/error results are inconclusive. HANA SYS.TABLE_COLUMNS is not applicable to this Oracle @S4 connector.")
         def sap_object_columns_tool(
             object_name: str,
             timeout_ms: int = 60000,
@@ -689,7 +692,7 @@ def build_sap_bundle() -> ToolBundle:
                 "pagination": "Deterministic COLUMN_ID keyset pagination; call again with next_after_column_id until has_more=false.",
                 "note": "An empty metadata result is inconclusive and must not be treated as object absence.",
             }
-        @server.tool(
+        @register_tool(server,
             name="oracle_mes_read_only_query",
             description=(
                 "Execute a bounded, read-only SELECT against Oracle MES or SAPSR3 through "
@@ -809,7 +812,7 @@ def build_sap_bundle() -> ToolBundle:
 
             return result
 
-        @server.tool(name="sap_query_job_start", description="Start a persisted background read-only SAP/MES SELECT job when synchronous MCP calls may time out. Returns immediately with a job_id; poll status and retrieve the saved result with the companion tools. Uses the same SQL/source/bind/timeout/row-limit guardrails as oracle_mes_read_only_query. A job runs only one bounded page; caller manages keyset pagination and checkpoints.")
+        @register_tool(server, name="sap_query_job_start", description="Start a persisted background read-only SAP/MES SELECT job when synchronous MCP calls may time out. Returns immediately with a job_id; poll status and retrieve the saved result with the companion tools. Uses the same SQL/source/bind/timeout/row-limit guardrails as oracle_mes_read_only_query. A job runs only one bounded page; caller manages keyset pagination and checkpoints.")
         def sap_query_job_start(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeout_ms: int = DEFAULT_QUERY_TIMEOUT_MS) -> dict:
             if not isinstance(sql, str) or not sql.strip():
                 return {"status": "REJECTED", "error": "sql must be a non-empty string."}
@@ -826,17 +829,17 @@ def build_sap_bundle() -> ToolBundle:
             request = {"sql": sql, "bind_names": sorted(safe_binds) if safe_binds else [], "limit": limit, "timeout_ms": timeout_ms}
             return query_jobs.start(request, lambda: read_only_query(sql=sql, binds=safe_binds, limit=limit, timeout_ms=timeout_ms))
 
-        @server.tool(name="sap_query_job_status", description="Poll a persisted background query job without rerunning it. Missing or interrupted job state is not evidence of missing SAP data.")
+        @register_tool(server, name="sap_query_job_status", description="Poll a persisted background query job without rerunning it. Missing or interrupted job state is not evidence of missing SAP data.")
         def sap_query_job_status(job_id: str) -> dict:
             return query_jobs.status(job_id)
 
-        @server.tool(name="sap_query_job_result", description="Retrieve the persisted result of a background read-only query job after it completes. Results remain bounded to the requested page; continue with verified keyset pagination for wider scopes.")
+        @register_tool(server, name="sap_query_job_result", description="Retrieve the persisted result of a background read-only query job after it completes. Results remain bounded to the requested page; continue with verified keyset pagination for wider scopes.")
         def sap_query_job_result(job_id: str) -> dict:
             return query_jobs.result(job_id)
 
-        @server.tool(name="sap_custom_po_source_metadata", description="Inspect custom PO source metadata through S4; empty/error results are inconclusive.")
+        @register_tool(server, name="sap_custom_po_source_metadata", description="Inspect custom PO source metadata through S4; empty/error results are inconclusive.")
         def sap_custom_po_source_metadata_tool(timeout_ms: int = 60000) -> dict: return custom_po_source_metadata(timeout_ms)
-        @server.tool(name="sap_allowed_objects", description="List approved SAP business-row query objects separately from reference-only metadata candidates.")
+        @register_tool(server, name="sap_allowed_objects", description="List approved SAP business-row query objects separately from reference-only metadata candidates.")
         def sap_allowed_objects_tool() -> dict:
             return {
                 "owner": "SAPSR3",
@@ -849,10 +852,10 @@ def build_sap_bundle() -> ToolBundle:
                 "metadata_candidates_live_verified": False,
                 "policy": "Metadata visibility does not authorize business-row queries; verify live columns and obtain approval before promoting a candidate.",
             }
-        @server.tool(name="sap_order_component_requirements", description="Read SAP RESB component demand by normalizing MES ORDER_NO/SO to the same SAP AUFNR; no TRACE.SAP_SHOP_ORDERS bridge is required. Reads production-order dates from TRACE.MV_PP_ORDER (GSTRP/GLTRP/GSTRS/GLTRS). Preserves component/plant/UOM grain; all reads use unified MES MCP read-only query path.")
+        @register_tool(server, name="sap_order_component_requirements", description="Read SAP RESB component demand by normalizing MES ORDER_NO/SO to the same SAP AUFNR; no TRACE.SAP_SHOP_ORDERS bridge is required. Reads production-order dates from TRACE.MV_PP_ORDER (GSTRP/GLTRP/GSTRS/GLTRS). Preserves component/plant/UOM grain; all reads use unified MES MCP read-only query path.")
         def sap_order_component_requirements_tool(order_no: str, limit: int = 200) -> dict: return order_component_requirements(order_no, limit)
 
-        @server.tool(name="sap_material_readiness_order_discovery", description="Discover ZP01 production-order candidates from TRACE.MV_PP_ORDER through the unified MES read-only path with AUFNR keyset pagination. Cross-check AUART, WERKS and LOEKZ against SAPSR3.AUFK@S4. Continue with after_aufnr until scope_complete=true. V_PRODUCTION_PLAN is not an allowed order-discovery source.")
+        @register_tool(server, name="sap_material_readiness_order_discovery", description="Discover ZP01 production-order candidates from TRACE.MV_PP_ORDER through the unified MES read-only path with AUFNR keyset pagination. Cross-check AUART, WERKS and LOEKZ against SAPSR3.AUFK@S4. Continue with after_aufnr until scope_complete=true. V_PRODUCTION_PLAN is not an allowed order-discovery source.")
         def sap_material_readiness_order_discovery_tool(
             order_prefix: str = "%",
             limit: int = 100,
@@ -861,7 +864,7 @@ def build_sap_bundle() -> ToolBundle:
             after_aufnr: str | None = None,
         ) -> dict:
             return material_readiness_order_discovery(order_prefix, limit, explicit_orders, page_offset, after_aufnr)
-        @server.tool(name="sap_bom_structure_evidence", description="Check live MAST/STPO fields and collect bounded single-level BOM assignment and item evidence through the unified MES read-only query path. Not a validated multi-level BOM explosion.")
+        @register_tool(server, name="sap_bom_structure_evidence", description="Check live MAST/STPO fields and collect bounded single-level BOM assignment and item evidence through the unified MES read-only query path. Not a validated multi-level BOM explosion.")
         def sap_bom_structure_evidence_tool(
             material_no: str,
             plant: str,
@@ -876,7 +879,7 @@ def build_sap_bundle() -> ToolBundle:
                 item_limit_per_bom=item_limit_per_bom,
             )
 
-        @server.tool(name="sap_verify_reference_schema", description="Verify live SAP DDIC field metadata for a bounded list of SAP reference objects through the unified MES read-only query path. Metadata-only; no business-row authorization is granted.")
+        @register_tool(server, name="sap_verify_reference_schema", description="Verify live SAP DDIC field metadata for a bounded list of SAP reference objects through the unified MES read-only query path. Metadata-only; no business-row authorization is granted.")
         def sap_verify_reference_schema_tool(
             objects: list[str] | None = None,
             expected_fields: dict[str, list[str]] | None = None,
@@ -884,7 +887,7 @@ def build_sap_bundle() -> ToolBundle:
         ) -> dict:
             return verify_sap_reference_schema(objects=objects, expected_fields=expected_fields, timeout_ms=timeout_ms)
 
-        @server.tool(name="sap_material_document_evidence", description="Read bounded MATDOC rows filtered by material, plant and mandatory posting-date range, with an optional exact batch filter. Supports deterministic keyset pagination and exposes reversal/quality fields; no net eligible-stock verdict.")
+        @register_tool(server, name="sap_material_document_evidence", description="Read bounded MATDOC rows filtered by material, plant and mandatory posting-date range, with an optional exact batch filter. Supports deterministic keyset pagination and exposes reversal/quality fields; no net eligible-stock verdict.")
         def sap_material_document_evidence_tool(
             material_no: str,
             plant: str,
@@ -901,31 +904,31 @@ def build_sap_bundle() -> ToolBundle:
                 after_cursor=after_cursor, batch=batch,
             )
 
-        @server.tool(name="sap_production_version_evidence", description="Read AFPO order-item production-version references and matching MKAL rows through the unified MES read-only query path. Does not independently certify BOM effectivity or readiness.")
+        @register_tool(server, name="sap_production_version_evidence", description="Read AFPO order-item production-version references and matching MKAL rows through the unified MES read-only query path. Does not independently certify BOM effectivity or readiness.")
         def sap_production_version_evidence_tool(order_no: str, plant: str, limit: int = 50) -> dict:
             return production_version_evidence(order_no=order_no, plant=plant, limit=limit)
 
-        @server.tool(name="sap_qm_material_document_link_evidence", description="Link one inspection lot to material documents through QAMB and read exact MATDOC document items. Read-only; does not net stock.")
+        @register_tool(server, name="sap_qm_material_document_link_evidence", description="Link one inspection lot to material documents through QAMB and read exact MATDOC document items. Read-only; does not net stock.")
         def sap_qm_material_document_link_evidence_tool(inspection_lot: str, limit: int = 30) -> dict:
             return qm_material_document_link_evidence(inspection_lot=inspection_lot, limit=limit)
 
-        @server.tool(name="sap_qm_selected_set_posting_evidence", description="Read one inspection lot's QAVE decision and matching selected-set posting configuration. Read-only; never posts stock.")
+        @register_tool(server, name="sap_qm_selected_set_posting_evidence", description="Read one inspection lot's QAVE decision and matching selected-set posting configuration. Read-only; never posts stock.")
         def sap_qm_selected_set_posting_evidence_tool(inspection_lot: str, limit: int = 20) -> dict:
             return qm_selected_set_posting_evidence(inspection_lot=inspection_lot, limit=limit)
 
-        @server.tool(name="sap_dwh_material_readiness_snapshot", description="Read material master, material-plant planning and batch stock from fixed SAP reporting views through DWH_PROD using exact keys; supplementary evidence only.")
+        @register_tool(server, name="sap_dwh_material_readiness_snapshot", description="Read material master, material-plant planning and batch stock from fixed SAP reporting views through DWH_PROD using exact keys; supplementary evidence only.")
         def sap_dwh_material_readiness_snapshot_tool(material_no: str, plant: str, batch: str | None = None, limit: int = 50) -> dict:
             return dwh_material_readiness_snapshot(material_no=material_no, plant=plant, batch=batch, limit=limit)
 
-        @server.tool(name="sap_dwh_material_readiness_metadata", description="Discover columns for fixed SAP reporting objects through DWH_PROD after a bounded link probe. Metadata only; no stock/readiness conclusions.")
+        @register_tool(server, name="sap_dwh_material_readiness_metadata", description="Discover columns for fixed SAP reporting objects through DWH_PROD after a bounded link probe. Metadata only; no stock/readiness conclusions.")
         def sap_dwh_material_readiness_metadata_tool(limit: int = 200) -> dict:
             return dwh_material_readiness_metadata_evidence(limit=limit)
 
-        @server.tool(name="sap_qm_code_text_evidence", description="Read a specific catalog type 3 SAP QM usage-decision code text/status from QPCT through the unified MES read-only path. Does not infer follow-up-action behavior or stock eligibility.")
+        @register_tool(server, name="sap_qm_code_text_evidence", description="Read a specific catalog type 3 SAP QM usage-decision code text/status from QPCT through the unified MES read-only path. Does not infer follow-up-action behavior or stock eligibility.")
         def sap_qm_code_text_evidence_tool(code_group: str, code: str, language: str = "E", limit: int = 20) -> dict:
             return qm_code_text_evidence(code_group=code_group, code=code, language=language, limit=limit)
 
-        @server.tool(name="sap_quality_release_evidence", description="Read bounded QALS inspection lots and QAVE usage decisions after live metadata verification. Returns raw decision codes; does not certify quality release or readiness.")
+        @register_tool(server, name="sap_quality_release_evidence", description="Read bounded QALS inspection lots and QAVE usage decisions after live metadata verification. Returns raw decision codes; does not certify quality release or readiness.")
         def sap_quality_release_evidence_tool(
             material_no: str,
             plant: str,
@@ -935,7 +938,7 @@ def build_sap_bundle() -> ToolBundle:
         ) -> dict:
             return quality_release_evidence(material_no, plant, po_number, batch, limit)
 
-        @server.tool(name="sap_order_shortage_evidence_check", description="Collect SAP RESB demand and MARD stock evidence for one production order/plant. Not CO24/ATP; no READY/SHORTAGE conclusion while allocation, GR/reversals, QM, UOM, freshness and need-date gates are unresolved.")
+        @register_tool(server, name="sap_order_shortage_evidence_check", description="Collect SAP RESB demand and MARD stock evidence for one production order/plant. Not CO24/ATP; no READY/SHORTAGE conclusion while allocation, GR/reversals, QM, UOM, freshness and need-date gates are unresolved.")
         def sap_order_shortage_evidence_check_tool(
             order_no: str,
             plant: str,
@@ -945,7 +948,7 @@ def build_sap_bundle() -> ToolBundle:
                 order_no=order_no, plant=plant, component_limit=component_limit,
             )
 
-        @server.tool(name="sap_bom_assignments", description="Read bounded BOM assignment candidates from SAPSR3.MAST@S4 through the unified MES read-only query path. This is not a multi-level BOM explosion and does not prove BOM validity or production-version selection.")
+        @register_tool(server, name="sap_bom_assignments", description="Read bounded BOM assignment candidates from SAPSR3.MAST@S4 through the unified MES read-only query path. This is not a multi-level BOM explosion and does not prove BOM validity or production-version selection.")
         def sap_bom_assignments_tool(
             material_no: str,
             plant: str,
@@ -957,19 +960,19 @@ def build_sap_bundle() -> ToolBundle:
                 bom_usage=bom_usage, limit=limit,
             )
 
-        @server.tool(name="sap_material_plant_stock_evidence", description="Read raw SAP MARC plant-level stock-in-transfer and planning fields for exact material numbers. Read-only; no stock netting or readiness verdict.")
+        @register_tool(server, name="sap_material_plant_stock_evidence", description="Read raw SAP MARC plant-level stock-in-transfer and planning fields for exact material numbers. Read-only; no stock netting or readiness verdict.")
         def sap_material_plant_stock_evidence_tool(material_nos: list[str], plant: str, limit: int = 1) -> dict:
             return material_plant_stock_evidence(material_nos=material_nos, plant=plant, limit=limit)
 
-        @server.tool(name="sap_material_special_stock_evidence", description="Read raw SAP MSKU customer special stock and MSLB vendor special stock for exact material numbers and plant. Read-only; no stock netting or readiness verdict.")
+        @register_tool(server, name="sap_material_special_stock_evidence", description="Read raw SAP MSKU customer special stock and MSLB vendor special stock for exact material numbers and plant. Read-only; no stock netting or readiness verdict.")
         def sap_material_special_stock_evidence_tool(material_nos: list[str], plant: str, limit: int = 20) -> dict:
             return material_special_stock_evidence(material_nos=material_nos, plant=plant, limit=limit)
 
-        @server.tool(name="sap_component_production_order_evidence", description="Find exact-material SAP production-order item candidates through AFPO/AFKO/AUFK with deterministic pagination. Raw phase/deletion fields only; no readiness verdict.")
+        @register_tool(server, name="sap_component_production_order_evidence", description="Find exact-material SAP production-order item candidates through AFPO/AFKO/AUFK with deterministic pagination. Raw phase/deletion fields only; no readiness verdict.")
         def sap_component_production_order_evidence_tool(material_nos: list[str], plant: str, page_size: int = 50, page_offset: int = 0) -> dict:
             return component_production_order_evidence(material_nos=material_nos, plant=plant, page_size=page_size, page_offset=page_offset)
 
-        @server.tool(name="sap_material_stock", description="Read bounded raw SAPSR3.MARD@S4 stock-category rows using the unified MES read-only query path. Empty/error results do not establish global absence or material readiness.")
+        @register_tool(server, name="sap_material_stock", description="Read bounded raw SAPSR3.MARD@S4 stock-category rows using the unified MES read-only query path. Empty/error results do not establish global absence or material readiness.")
         def sap_material_stock_tool(
             material_no: str,
             plant: str,
@@ -981,15 +984,15 @@ def build_sap_bundle() -> ToolBundle:
                 storage_location=storage_location, limit=limit,
             )
 
-        @server.tool(name="sap_material_uom_evidence", description="Read live MARA base UOM and MARM material-specific conversion ratios, optionally with global T006 unit definitions. Raw factors only; no conversion direction or readiness is inferred.")
+        @register_tool(server, name="sap_material_uom_evidence", description="Read live MARA base UOM and MARM material-specific conversion ratios, optionally with global T006 unit definitions. Raw factors only; no conversion direction or readiness is inferred.")
         def sap_material_uom_evidence_tool(material_no: str, limit: int = 100, units: list[str] | None = None) -> dict:
             return material_uom_evidence(material_no, limit, units)
 
-        @server.tool(name="sap_material_batch_stock_evidence", description="Read bounded MCHB batch-level stock categories by material and plant. Raw stock evidence only; does not certify quality release, shelf-life or readiness.")
+        @register_tool(server, name="sap_material_batch_stock_evidence", description="Read bounded MCHB batch-level stock categories by material and plant. Raw stock evidence only; does not certify quality release, shelf-life or readiness.")
         def sap_material_batch_stock_evidence_tool(material_no: str, plant: str, storage_location: str | None = None, batch: str | None = None, limit: int = 100) -> dict:
             return material_batch_stock_evidence(material_no, plant, storage_location, batch, limit)
 
-        @server.tool(name="sap_mr_stock_evidence_bundle", description="Collect bounded MARD, selected MCHB batch and optional customer/vendor special-stock evidence. Convenience bundle only; readiness_verdict always remains UNVERIFIED.")
+        @register_tool(server, name="sap_mr_stock_evidence_bundle", description="Collect bounded MARD, selected MCHB batch and optional customer/vendor special-stock evidence. Convenience bundle only; readiness_verdict always remains UNVERIFIED.")
         def sap_mr_stock_evidence_bundle_tool(
             material_no: str,
             plant: str,
@@ -1052,11 +1055,11 @@ def build_sap_bundle() -> ToolBundle:
                 "interpretation": "This bundle collects evidence layers only. It does not net stock or infer READY_FOR_RELEASE/SHORTAGE.",
             }
 
-        @server.tool(name="sap_component_supply_pipeline_evidence", description="Read SAP PR/PO/account-assignment/schedule/history evidence for one production order's component materials through the unified read-only query path. No stock netting or readiness verdict.")
+        @register_tool(server, name="sap_component_supply_pipeline_evidence", description="Read SAP PR/PO/account-assignment/schedule/history evidence for one production order's component materials through the unified read-only query path. No stock netting or readiness verdict.")
         def sap_component_supply_pipeline_evidence_tool(order_no: str, plant: str | None = None, limit: int = 100) -> dict:
             return component_supply_pipeline_evidence(order_no=order_no, plant=plant, limit=limit)
 
-        @server.tool(name="sap_pr_scope_diagnostic_evidence", description="Read bounded procurement-range scope for a set of exact material/plant keys through the unified MES read-only query path. Does not certify readiness.")
+        @register_tool(server, name="sap_pr_scope_diagnostic_evidence", description="Read bounded procurement-range scope for a set of exact material/plant keys through the unified MES read-only query path. Does not certify readiness.")
         def sap_pr_scope_diagnostic_evidence_tool(
             exact_keys: list[dict[str, Any]],
             plant: str,
@@ -1064,15 +1067,19 @@ def build_sap_bundle() -> ToolBundle:
         ) -> dict:
             return sap_pr_scope_diagnostic_evidence(exact_keys=exact_keys, plant=plant, date_from=date_from)
 
-        @server.tool(name="sap_warehouse_managed_stock_evidence", description="Read bounded raw EWM /SCWM/AQUA quant evidence for exact material and mapped warehouse, optionally filtered by batch. T000 and direct MARA GUID16 identity are verified. AQUA has no LGORT; storage_location selects mapping but is not a direct quant filter.")
+        @register_tool(server, name="sap_warehouse_managed_stock_evidence", description="Read bounded raw EWM /SCWM/AQUA quant evidence for exact material and mapped warehouse, optionally filtered by batch. T000 and direct MARA GUID16 identity are verified. AQUA has no LGORT; storage_location selects mapping but is not a direct quant filter.")
         def sap_warehouse_managed_stock_evidence_tool(material_no: str, plant: str, storage_location: str, batch: str | None = None, limit: int = 100, after_cursor: str | None = None) -> dict:
             return warehouse_managed_stock_evidence(material_no, plant, storage_location, batch, limit, after_cursor)
 
-        @server.tool(name="sap_material_procurement_evidence", description="Read local PO projection; does not prove order allocation or ETD/ETA.")
+        @register_tool(server, name="sap_warehouse_stock_category_document_link_evidence", description="Trace exact EWM warehouse stock category via TCAT config, QUAN quant, AQUA material mapping, and ORDIM_C/L inbound-delivery items to MATDOC document keys. Raw evidence only; never infers readiness or release.")
+        def sap_warehouse_stock_category_tool(material_no: str, plant: str, storage_location: str, batch: str | None = None, limit: int = 100) -> dict:
+            return sap_warehouse_stock_category_document_link_evidence(material_no, plant, storage_location, batch, limit)
+
+        @register_tool(server, name="sap_material_procurement_evidence", description="Read local PO projection; does not prove order allocation or ETD/ETA.")
         def sap_material_procurement_evidence_tool(material_no: str, plant: str = "6730", limit: int = 100) -> dict: return material_procurement_evidence(material_no, plant, limit)
-        @server.tool(name="sap_material_readiness_evidence", description="Normalize MES ORDER_NO/SO to the same SAP AUFNR; read date milestones from TRACE.MV_PP_ORDER. Return SAP component demand and candidate procurement evidence only. Readiness remains UNVERIFIED without allocation, eligible stock, GR/reversals, QM usage decision, UOM and need-date proof; excluded MES issue/staging/fulfillment/MI sources are not used.")
+        @register_tool(server, name="sap_material_readiness_evidence", description="Normalize MES ORDER_NO/SO to the same SAP AUFNR; read date milestones from TRACE.MV_PP_ORDER. Return SAP component demand and candidate procurement evidence only. Readiness remains UNVERIFIED without allocation, eligible stock, GR/reversals, QM usage decision, UOM and need-date proof; excluded MES issue/staging/fulfillment/MI sources are not used.")
         def sap_material_readiness_evidence_tool(order_no: str, plant: str | None = None, limit: int = 200) -> dict: return material_readiness_evidence(order_no, plant, limit)
-        @server.tool(name="sap_order_material_staging_readiness", description="Return MES line-staging evidence status; remains UNVERIFIED until approved component demand is verified. Does not query prohibited legacy objects.")
+        @register_tool(server, name="sap_order_material_staging_readiness", description="Return MES line-staging evidence status; remains UNVERIFIED until approved component demand is verified. Does not query prohibited legacy objects.")
         def sap_order_material_staging_readiness_tool(order_no: str, limit: int = 300) -> dict: return order_material_staging_readiness(order_no, limit)
 
     return ToolBundle(name="sap", description="Read-only SAP S/4 and local MES procurement evidence tools.", tools=descriptors, register=register)

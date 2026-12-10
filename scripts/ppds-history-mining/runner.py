@@ -215,15 +215,29 @@ def execute(preflight_path: Path, validate_only: bool = False) -> int:
     store = DurablePaginationStore(db)
     rows = []
     for item in p["orders"]:
-        result = progress["results"].get(item["order_no"], {})
+        order = item["order_no"]
+        result = progress["results"].get(order, {})
+        if result.get("status") == "FAILED":
+            continue  # already recorded in orders_failed
+        expected = int(result.get("total_rows") or 0)
         checkpoint = result.get("checkpoint")
-        if isinstance(checkpoint, dict) and checkpoint.get("scope_id"):
-            scoped = store.read_rows(checkpoint["scope_id"])
-            if len(scoped) != int(result.get("total_rows") or 0):
-                progress["orders_failed"].append({"order_no": item["order_no"], "error_type": "DurableCountMismatch"})
-                continue
-            rows.extend(scoped)
-    complete = progress["orders_completed"] == len(p["orders"]) and not progress["orders_failed"]
+        scope_id = checkpoint.get("scope_id") if isinstance(checkpoint, dict) else None
+        if not scope_id:
+            if expected:  # rows were reported but cannot be re-read: never drop them silently
+                progress["orders_failed"].append({
+                    "order_no": order, "error_type": "MissingCheckpoint",
+                    "error": f"{expected} rows reported without a durable scope checkpoint"})
+            continue
+        scoped = store.read_rows(scope_id)
+        if len(scoped) != expected:
+            progress["orders_failed"].append({
+                "order_no": order, "error_type": "DurableCountMismatch",
+                "error": f"durable store has {len(scoped)} rows; scope reported {expected}"})
+            continue
+        rows.extend(scoped)
+    complete = (progress["orders_completed"] == len(p["orders"])
+                and not progress["orders_failed"]
+                and len(rows) == progress["rows_captured"])
     jsonl = out / "ppds_history_rows.jsonl"
     with jsonl.open("w", encoding="utf-8") as f:
         for row in rows:

@@ -49,6 +49,12 @@ SAP_NAMESPACED_OBJECTS: frozenset[str] = frozenset({
     "/SAPAPO/MATKEY",
     "/SAPAPO/MATMAP",
     "/SAPAPO/AHT_TRCO",  # PP/DS production tracking history per order
+    # §12 MR 83835: EWM stock-category config and quant-to-inbound-delivery link tables
+    "/SCWM/TCAT",        # warehouse stock-type category config; live DD03L verified
+    "/SCWM/TCATGT",      # warehouse stock-type category text (multilingual); live DD03L verified
+    "/SCWM/QUAN",        # EWM quant header per GUID_STOCK; live DD03L verified
+    "/SCWM/ORDIM_C",     # EWM inbound-delivery item (customs/link path); live DD03L verified
+    "/SCWM/ORDIM_L",     # EWM inbound-delivery item (link table); live DD03L verified
 })
 
 ALLOWED_TABLE_PREFIXES: tuple[str, ...] = (

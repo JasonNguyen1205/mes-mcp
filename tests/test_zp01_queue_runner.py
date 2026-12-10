@@ -242,6 +242,19 @@ def test_queue_timeout_keeps_order_incomplete_for_checkpoint_resume(tmp_path: Pa
     assert state["order_results"]["1031075"]["return_code"] == 124
 
 
+def test_queue_rejects_worker_pool_above_shared_db_link_cap(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="between 1 and 2"):
+        queue.run_queue(
+            orders_file=tmp_path / "missing-orders.json",
+            state_file=tmp_path / "state.json",
+            report_root=tmp_path / "reports",
+            log_root=tmp_path / "logs",
+            budget_seconds=600,
+            max_workers=3,
+            dry_run=True,
+        )
+
+
 def test_queue_dry_run_does_not_create_state(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     orders_file = _orders_file(tmp_path, [{"order_no": "1031075", "plant": "1020"}])
     state_file = tmp_path / "cache" / "state.json"

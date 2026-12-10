@@ -228,11 +228,13 @@ def test_resb_builder_is_narrow_and_uses_composite_keyset(monkeypatch):
     sql, binds = runner.build_resb_query(None, 100)
     assert "SAPSR3.RESB@S4" in sql
     assert "MANDT = :mandt" in sql and "WERKS = :plant" in sql and "AUFNR = :aufnr" in sql
-    assert "ORDER BY RSNUM ASC, RSPOS ASC" in sql
+    assert "ORDER BY RSNUM ASC, RSPOS ASC, RSART ASC" in sql
     assert binds == {"mandt": "500", "plant": "6730", "aufnr": "000001029568"}
-    page_sql, page_binds = runner.build_resb_query(("0008366249", "0039"), 100)
+    page_sql, page_binds = runner.build_resb_query(("0008366249", "0039", "1"), 100)
     assert "RSNUM > :after_rsnum OR (RSNUM = :after_rsnum AND RSPOS > :after_rspos)" in page_sql
+    assert "RSNUM = :after_rsnum AND RSPOS = :after_rspos AND RSART > :after_rsart" in page_sql
     assert page_binds["after_rsnum"] == "0008366249" and page_binds["after_rspos"] == "0039"
+    assert page_binds["after_rsart"] == "1"
 
 
 def test_mchb_builder_uses_lexicographic_cursor():
@@ -278,14 +280,57 @@ def test_run_indexed_scope_creates_empty_index_and_material_addressable_scope_st
     assert status["plant"] == "6730" and status["client"] == "500"
 
 
+def test_run_indexed_scope_preserves_history_without_pruning_when_enabled():
+    class FakeWorker:
+        def run_scope(self, **kwargs):
+            return {"scope_complete": True, "total_rows": 1, "pages_fetched": 1, "status": "COMPLETED"}
+
+    class FakeStore:
+        def read_rows(self, scope_id):
+            return [{"MATNR": "M1"}]
+
+    class FakeIndexer:
+        preserve_snapshot_history = True
+
+        def __init__(self):
+            self.prune_calls = []
+            self.status_calls = []
+
+        def ensure_index(self, object_name):
+            return True
+
+        def prune_stale_scope(self, *args):
+            self.prune_calls.append(args)
+            raise AssertionError("history mode must never prune prior snapshots")
+
+        def index_scope_status(self, **kwargs):
+            self.status_calls.append(kwargs)
+            return "scope-doc-id"
+
+    indexer = FakeIndexer()
+    result, rows = runner.run_indexed_scope(
+        worker=FakeWorker(), caller=lambda _name, _arguments: {}, store=FakeStore(), indexer=indexer,
+        source="SAPSR3.MCHB@S4", base_binds={"client": "500", "plant": "6730", "material": "M1"},
+        columns=("LGORT", "CHARG"), directions=("ASC", "ASC"), schema_id="verified-mchb-history-test",
+        builder=lambda after, size: runner._build_mchb_query("M1", after, size),
+        index_object="MCHB", index_scope="MCHB:client=500:plant=6730:material=M1",
+        snapshot_id="snapshot-history-test", scan_id=124, page_size=100,
+    )
+    assert result["snapshot_history_mode"] == "PRESERVED"
+    assert result["stale_documents_pruned"] == 0
+    assert indexer.prune_calls == []
+    assert result["scope_status_index_status"] == "OK"
+    assert rows == [{"MATNR": "M1"}]
+
+
 def test_qm_lot_builders_use_exact_lot_filters_and_stable_keysets():
     sql, binds = runner._build_qave_query("000000012345", None, 20)
     assert "FROM SAPSR3.QAVE@S4" in sql and "MANDANT = :client AND PRUEFLOS = :lot" in sql
-    assert sql.endswith("ORDER BY ZAEHLER DESC NULLS LAST") and binds == {"client": "500", "lot": "000000012345"}
-    next_sql, next_binds = runner._build_qave_query("000000012345", ("0000000003",), 20)
-    assert "(ZAEHLER < :after_zaehler OR ZAEHLER IS NULL)" in next_sql
-    assert "ORDER BY ZAEHLER DESC NULLS LAST" in next_sql
-    assert next_binds["after_zaehler"] == "0000000003"
+    assert sql.endswith("ORDER BY KZART DESC, ZAEHLER DESC") and binds == {"client": "500", "lot": "000000012345"}
+    next_sql, next_binds = runner._build_qave_query("000000012345", ("01", "0000000003"), 20)
+    assert "KZART < :after_kzart OR (KZART = :after_kzart AND ZAEHLER < :after_zaehler)" in next_sql
+    assert "ORDER BY KZART DESC, ZAEHLER DESC" in next_sql
+    assert next_binds["after_kzart"] == "01" and next_binds["after_zaehler"] == "0000000003"
     qamb_sql, qamb_binds = runner._build_qamb_query("000000012345", ("0000000003",), 20)
     assert "FROM SAPSR3.QAMB@S4" in qamb_sql and "ZAEHLER > :after_zaehler" in qamb_sql
     assert qamb_sql.endswith("ORDER BY ZAEHLER ASC") and qamb_binds["lot"] == "000000012345"
@@ -298,6 +343,19 @@ def test_iter_date_windows_is_inclusive_contiguous_and_bounded():
     assert all((b - a).days + 1 <= 90 for a, b in windows)
     assert all(windows[i][1] + runner.timedelta(days=1) == windows[i + 1][0] for i in range(len(windows) - 1))
     assert sum((b - a).days + 1 for a, b in windows) == (end - start).days + 1
+
+
+def test_matdoc_page_builder_uses_live_ddic_raw_primary_key():
+    sql, binds = runner._build_matdoc_page_query(
+        material="000000000001851960", plant="6730", mandt="500",
+        date_from_key="20261001", date_to_key="20261031",
+        after=("00000001", "00000001", "0000000000", "00", "00", "00"), size=100,
+    )
+    assert "RAWTOHEX(KEY1) AS KEY1" in sql and "RAWTOHEX(KEY6) AS KEY6" in sql
+    assert "KEY1 > HEXTORAW(:after_key1)" in sql
+    assert "KEY6 > HEXTORAW(:after_key6)" in sql
+    assert "ORDER BY KEY1, KEY2, KEY3, KEY4, KEY5, KEY6" in sql
+    assert binds["after_key1"] == "00000001" and binds["after_key6"] == "00"
 
 
 def test_collect_matdoc_windows_indexes_and_records_completed_empty_scopes(tmp_path, monkeypatch):
@@ -351,12 +409,46 @@ def test_report_never_turns_empty_evidence_into_readiness_or_shortage():
     assert "formal `SHORTAGE`" in report and "global absence or shortage" in report
 
 
-def test_durable_store_prunes_only_old_completed_snapshots(tmp_path):
+def test_durable_store_expires_checkpoint_reuse_and_preserves_incomplete_payloads(tmp_path):
+    from mes_mcp.mr_pagination import PaginationContractError
     from mes_mcp.pagination import KeysetCheckpoint
+
     store = runner.DurablePaginationStore(tmp_path / "snapshots.sqlite")
-    checkpoint = KeysetCheckpoint(cursor_columns=("ID",), scope_id="complete", after_values=(1,), pages_completed=1, rows_seen=1, scope_complete=True)
-    store.commit_page([{"ID": 1}], checkpoint)
-    assert store.prune_old_scopes(max_age_hours=1) == 0 and store.count_rows("complete") == 1
+    scopes = (
+        ("complete-old", True, 1),
+        ("incomplete-old", False, 2),
+        ("complete-recent", True, 3),
+    )
+    for scope_id, complete, row_id in scopes:
+        checkpoint = KeysetCheckpoint(
+            cursor_columns=("ID",), scope_id=scope_id, after_values=(row_id,),
+            pages_completed=1, rows_seen=1, scope_complete=complete,
+        )
+        store.commit_page([{"ID": row_id}], checkpoint)
+    with store._connect() as conn:
+        conn.execute(
+            "UPDATE mr_checkpoints SET updated_at = datetime('now', '-169 hours') "
+            "WHERE scope_id IN (?, ?)",
+            ("complete-old", "incomplete-old"),
+        )
+
+    with pytest.raises(PaginationContractError, match="confirmed=True"):
+        store.prune_old_scopes(max_age_hours=168)
+    with pytest.raises(PaginationContractError, match="checkpoint expired"):
+        store.load_checkpoint("complete-old")
+    with pytest.raises(PaginationContractError, match="checkpoint expired"):
+        store.load_checkpoint("incomplete-old")
+    assert store.count_rows("complete-old") == 1
+    assert store.count_rows("incomplete-old") == 1
+
+    assert store.prune_old_scopes(
+        max_age_hours=168, max_scopes=2, max_rows_per_batch=1,
+        max_batches_per_scope=1, confirmed=True,
+    ) == 1
+    assert store.count_rows("complete-old") == 0
+    assert store.count_rows("incomplete-old") == 1
+    assert store.count_rows("complete-recent") == 1
+    assert store.load_checkpoint("complete-recent") is not None
 
 
 def test_eban_ekpo_and_po_history_builders_use_bounded_composite_keysets():
@@ -511,7 +603,7 @@ def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, m
             self.statuses.append(kwargs)
             return "scope-status-id"
     calls = {"count": 0}
-    columns = ("BUDAT", "MBLNR", "MJAHR", "ZEILE", "LINE_ID", "PARENT_ID", "RECORD_TYPE")
+    columns = ("KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6")
     monkeypatch.setattr(runner, "PAGE_SIZE", 1)
     async def fake_call_tool(_client, tool_name, arguments):
         assert tool_name == "oracle_mes_read_only_query"
@@ -519,14 +611,16 @@ def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, m
         n = calls["count"]
         assert arguments["limit"] == 1
         if n > 1:
-            assert ":after_budat" in arguments["sql"] and ":after_record_type" in arguments["sql"]
+            assert ":after_key1" in arguments["sql"] and ":after_key6" in arguments["sql"]
         if n == 8:
             return {
                 "result_status": "NOT_FOUND", "rows": [], "count": 0,
                 "page_limit": 1, "page_may_be_incomplete": False,
                 "page_exhausted": True, "truncated": False,
             }
-        row = {"BUDAT": "20261001", "MBLNR": f"{n:010d}", "MJAHR": "2026", "ZEILE": "0001",
+        row = {"KEY1": f"{n:08X}", "KEY2": "00000001", "KEY3": "0000000000",
+               "KEY4": "00", "KEY5": "00", "KEY6": "00",
+               "BUDAT": "20261001", "MBLNR": f"{n:010d}", "MJAHR": "2026", "ZEILE": "0001",
                "LINE_ID": f"{n:06d}", "PARENT_ID": f"{n:06d}", "RECORD_TYPE": "MDOC"}
         return {
             "result_status": "VERIFIED_ROWS", "rows": [row], "count": 1,
@@ -802,16 +896,17 @@ def test_explicit_zp01_override_requires_flag(monkeypatch):
         runner.select_order_no()
 
 
-def test_qave_query_paginates_non_null_counters_then_includes_null_rows_last():
+def test_qave_query_paginates_complete_ddic_key_descending():
     first_sql, first_binds = runner._build_qave_query("010000007493", None, 30)
-    next_sql, next_binds = runner._build_qave_query("010000007493", (7,), 30)
+    next_sql, next_binds = runner._build_qave_query("010000007493", ("A", "7"), 30)
 
-    assert "ORDER BY ZAEHLER DESC NULLS LAST" in first_sql
-    assert "ZAEHLER IS NULL" not in first_sql
-    assert "(ZAEHLER < :after_zaehler OR ZAEHLER IS NULL)" in next_sql
-    assert "ORDER BY ZAEHLER DESC NULLS LAST" in next_sql
+    assert "KZART, ZAEHLER" in first_sql
+    assert "ORDER BY KZART DESC, ZAEHLER DESC" in first_sql
+    assert "KZART < :after_kzart" in next_sql
+    assert "ZAEHLER < :after_zaehler" in next_sql
+    assert "ORDER BY KZART DESC, ZAEHLER DESC" in next_sql
     assert first_binds == {"client": "500", "lot": "010000007493"}
-    assert next_binds == {"client": "500", "lot": "010000007493", "after_zaehler": 7}
+    assert next_binds == {"client": "500", "lot": "010000007493", "after_kzart": "A", "after_zaehler": "7"}
 
 
 def test_verified_exhausted_unified_query_page_counts_as_complete_order_dates_scope():
@@ -1215,7 +1310,7 @@ def test_order_candidate_date_bounds_are_inclusive_and_validated(monkeypatch):
         "20261130", "20261206", 7,
     )
     monkeypatch.setenv("MR_MINING_ORDER_LOOKBACK_DAYS", "0")
-    with pytest.raises(ValueError, match="\[1, 3650\]"):
+    with pytest.raises(ValueError, match=r"\[1, 3650\]"):
         runner._order_candidate_date_bounds(today=runner.date(2026, 12, 6))
 
 
@@ -1239,6 +1334,102 @@ def test_t438t_query_is_complete_language_scoped_keyset_query_without_fixed_limi
     next_sql, next_binds = runner._build_t438t_query(("X0",), 500)
     assert "DISMM > :after_dismm" in next_sql
     assert next_binds == {"client": "500", "after_dismm": "X0"}
+
+
+
+def test_retention_cleanup_uses_multiple_bounded_batches_and_preserves_incomplete_scopes(tmp_path):
+    import json
+
+    store = runner.DurablePaginationStore(tmp_path / "retention-batches.sqlite")
+    complete_scopes = ("old-complete-1", "old-complete-2")
+    incomplete_scope = "old-incomplete"
+
+    with store._connect() as conn:
+        for scope_id in (*complete_scopes, incomplete_scope):
+            complete = scope_id != incomplete_scope
+            conn.execute(
+                "INSERT INTO mr_checkpoints(scope_id, checkpoint_json, updated_at) "
+                "VALUES (?, ?, datetime('now', '-169 hours'))",
+                (scope_id, json.dumps({"scope_complete": complete})),
+            )
+            row_count = 251 if complete else 20
+            conn.executemany(
+                "INSERT INTO mr_page_rows(scope_id, cursor_json, row_json) VALUES (?, ?, ?)",
+                (
+                    (scope_id, f"{index:04d}", json.dumps({"ID": index}))
+                    for index in range(row_count)
+                ),
+            )
+
+    assert store.prune_old_scopes(
+        max_age_hours=168,
+        max_scopes=2,
+        max_rows_per_batch=100,
+        max_batches_per_scope=3,
+        confirmed=True,
+    ) == 2
+
+    with store._connect() as conn:
+        for scope_id in complete_scopes:
+            assert conn.execute(
+                "SELECT COUNT(*) FROM mr_page_rows WHERE scope_id = ?", (scope_id,)
+            ).fetchone()[0] == 0
+            assert conn.execute(
+                "SELECT COUNT(*) FROM mr_checkpoints WHERE scope_id = ?", (scope_id,)
+            ).fetchone()[0] == 0
+        assert conn.execute(
+            "SELECT COUNT(*) FROM mr_page_rows WHERE scope_id = ?", (incomplete_scope,)
+        ).fetchone()[0] == 20
+        assert conn.execute(
+            "SELECT COUNT(*) FROM mr_checkpoints WHERE scope_id = ?", (incomplete_scope,)
+        ).fetchone()[0] == 1
+        assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
+
+    wal_path = tmp_path / "retention-batches.sqlite-wal"
+    assert not wal_path.exists() or wal_path.stat().st_size <= 1024 * 1024
+
+
+def test_bulk_retention_cleanup_is_bounded_and_preserves_incomplete_and_recent_scopes(tmp_path):
+    import json
+
+    store = runner.DurablePaginationStore(tmp_path / "bulk-retention.sqlite")
+    with store._connect() as conn:
+        for scope_id, age_hours, complete, rows in (
+            ("old-complete-a", 169, True, 3),
+            ("old-complete-b", 169, True, 3),
+            ("old-incomplete", 169, False, 2),
+            ("recent-complete", 24, True, 2),
+        ):
+            conn.execute(
+                "INSERT INTO mr_checkpoints(scope_id, checkpoint_json, updated_at) "
+                "VALUES (?, ?, datetime('now', ?))",
+                (scope_id, json.dumps({"scope_complete": complete}), f"-{age_hours} hours"),
+            )
+            conn.executemany(
+                "INSERT INTO mr_page_rows(scope_id, cursor_json, row_json) VALUES (?, ?, ?)",
+                ((scope_id, str(i), json.dumps({"ID": i})) for i in range(rows)),
+            )
+
+    first = store.prune_expired_complete_scopes(
+        max_age_hours=168, max_rows_per_batch=2, max_batches=2, confirmed=True,
+    )
+    assert first["deleted_rows"] == 4
+    assert first["batches"] == 2
+    assert first["remaining_expired_complete_scopes"] == 1
+    assert first["expired_incomplete_scopes_preserved"] == 1
+
+    second = store.prune_expired_complete_scopes(
+        max_age_hours=168, max_rows_per_batch=2, max_batches=2, confirmed=True,
+    )
+    assert second["deleted_rows"] == 2
+    assert second["pruned_scopes"] == 1
+    assert second["remaining_expired_complete_scopes"] == 0
+
+    with store._connect() as conn:
+        assert conn.execute("SELECT COUNT(*) FROM mr_page_rows WHERE scope_id='old-incomplete'").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM mr_page_rows WHERE scope_id='recent-complete'").fetchone()[0] == 2
+        assert conn.execute("SELECT COUNT(*) FROM mr_checkpoints WHERE scope_id='old-incomplete'").fetchone()[0] == 1
+        assert conn.execute("PRAGMA quick_check").fetchone()[0] == "ok"
 
 
 # ---------------------------------------------------------------------------

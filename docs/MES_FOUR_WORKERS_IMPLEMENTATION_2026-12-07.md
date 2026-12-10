@@ -124,7 +124,7 @@ Targeted tests are recorded in the execution report after implementation. Existi
 
 ### Activation
 - User explicitly authorized restarting local-cline-mcp.service and mes-mcp-http.service.
-- Execution was controlled from Primary RDC device FVN-NB-151 (stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0) through SSH alias mes-workspace-exec; remote hostname and workspace root were verified as FVN-ML-001 and /home/jason_nguyen/mes-mcp.
+- Execution was controlled from Primary RDC device FVN-NB-151 (OS hostname FVN-NB-151) through SSH alias mes-workspace-exec; remote hostname and workspace root were verified as FVN-ML-001 and /home/jason_nguyen/mes-mcp.
 - Restarted only the two authorized user services, sequentially. Both returned active:
   - local-cline-mcp.service: PID 2112707, start 2026-12-07 09:39:22 +07.
   - mes-mcp-http.service: PID 2112717, start 2026-12-07 09:39:22 +07.
@@ -197,7 +197,7 @@ No LiteLLM configuration, credentials, source code, environment files, productio
 ## MES worker reliability hardening checkpoint — 2026-12-07 14:08 +07
 
 ### Execution identity
-- Primary RDC: FVN-NB-151; stable device ID 4195078a-b9ca-4e15-a84c-0596d16928b0; live hostname verified as FVN-NB-151.
+- Primary RDC: FVN-NB-151; OS hostname FVN-NB-151; live hostname verified as FVN-NB-151.
 - Remote SSH workspace: alias mes-workspace-exec; live remote hostname FVN-ML-001; repository root /home/jason_nguyen/mes-mcp.
 - Execution mode: Direct RDC on Primary, SSH only to the verified remote workspace.
 - No Local Cline MCP bypass, production database access, live SAP/MES query, worker activation, service restart, deployment, or production write.

@@ -3,7 +3,7 @@
 - Date: 2026-11-16 (+07)
 - Execution mode: DIRECT_RDC
 - Device: FVN-ML-001
-- Device ID: 2f84e9ab-0af8-4133-a778-1571416ef7bc
+- OS hostname: FVN-ML-001
 - Workspace: /home/jason_nguyen/mes-mcp
 - Previously observed Local Cline PID/session has exited. No new Cline task was started.
 

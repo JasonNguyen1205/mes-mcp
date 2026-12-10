@@ -1,30 +1,35 @@
-# RDC Host Identity and Remote Workspace Routing — 2026-12-07
+# RDC Host Identity and Workspace Routing — Hostname Only
 
-## Authoritative host roles
+**Effective:** 2026-12-10
+**Scope:** MES Anything, MES MCP, Local Cline MCP and all project checkpoints/instructions.
 
-- **Primary RDC device:** FVN-NB-151, stable RDC device ID 4195078a-b9ca-4e15-a84c-0596d16928b0. Resolve/select the RDC computer by this exact device ID on every run, then read its actual OS hostname dynamically. Do not target retired or stale RDC registrations for FVN-ML-001.
-- **Remote workspace and compute host:** FVN-ML-001 remains online and currently hosts the canonical MES/MOM repositories, Local Cline MCP, MES MCP, LiteLLM, Ollama, Elasticsearch, Qdrant and related runtime services. From NB-151, access these repositories through SSH aliases mes-workspace, mes-anything-workspace, local-cline-workspace and iaef-workspace. After connecting, verify the remote hostname, user and exact repository root.
-- **Role separation:** NB-151 is the RDC control device. ML-001 is the existing remote workspace/runtime host. The continued presence of FVN-ML-001 and 10.100.10.156 in service endpoints is intentional while those services run there; these values do not identify the current RDC device.
-- **Current observed network facts:** NB-151 was observed as 10.100.27.84; ML-001 and its existing service endpoint were observed as 10.100.10.156. Treat both addresses as observations, not permanent identity. The stable RDC identity is the NB-151 device ID above.
-- **Repository preservation:** Canonical workspaces and engineering execution remain on ML-001. No workspace/runtime cutover to NB-151 is intended or implied; change this assignment only on a later explicit user directive. Preserve all dirty, staged, unstaged, untracked and deleted work. Do not reset, clean, stash, checkout, overwrite, commit or push as part of host identity updates.
-- **Migration boundary:** This change updates host-selection policy and SSH workspace navigation only. It does not migrate repositories, Docker volumes, Elasticsearch/Qdrant state, model weights, secrets, credentials or service processes. Do not stop/restart services, alter credentials, deploy, or modify production data without separate authorization.
-- **Execution mode:** When the user explicitly requests direct RDC, select NB-151 by the exact device ID and perform the control/terminal work through RDC; use the SSH aliases only to reach the remote repository/runtime on ML-001. Do not dispatch a Local Cline task for an explicitly direct-RDC request. MCP calls remain LiteLLM-mediated, and production reads remain on the authenticated Local Cline MCP → Unified MES MCP route.
+## Authoritative identity rule
 
-## Per-run verification
+- Project identity is the live **OS hostname only**. The primary control host is `FVN-NB-151`; the canonical workspace/runtime host is `FVN-ML-001`. Verify `hostname`, `id -un` and the actual working directory at the start of every execution.
+- Never use, request, persist, quote or record an RDC device ID as project identity. Remove device IDs from active instructions, task checkpoints, roadmaps and operational reports. Historical execution records identify hosts by hostname.
+- Keep the two host roles separate. `FVN-NB-151` is the primary RDC control machine. Canonical repositories and runtime remain on `FVN-ML-001`; do not migrate/copy them to NB-151.
+- From NB-151, use the `mes-rdc` CLI (installed at `~/.local/bin/mes-rdc`) for non-interactive commands through `mes-workspace-exec`; it verifies the live hostname and restricts execution to the three canonical repository roots. The aliases `mes-workspace`, `mes-anything-workspace` and `local-cline-workspace` retain their interactive `RemoteCommand` and use `ssh -tt <alias>`. An SSH session on ML-001 is not a separate RDC device session on ML-001.
+- For direct RDC operations, select the primary host by hostname `FVN-NB-151`, then verify the live OS hostname. Do not silently switch to another host.
 
-1. Resolve the RDC target by device ID 4195078a-b9ca-4e15-a84c-0596d16928b0.
-2. Read the dynamic OS hostname; do not rename the machine to Primary.
-3. If a project workspace is needed, connect using its SSH alias and verify hostname, id -un, pwd, git rev-parse --show-toplevel, branch and git status --short.
-4. Keep host-control identity separate from service endpoint addresses and remote workspace location.
-5. Report which host executed each operation. Never describe an SSH session on ML-001 as an RDC session on ML-001.
+## RDC tool adapter constraint
 
-## Authoritative user clarification — role assignment (2026-12-07)
+The currently exposed RDC tool schema requires a `deviceId` transport argument when multiple devices are online; it does not accept a hostname selector. The local Desktop Commander agent already registers the OS hostname as its device display name, but the hosted routing API still addresses calls by its internal registration key. Therefore: discover the live device list, match the exact hostname, use the returned routing key only ephemerally for that single tool invocation, then verify the OS hostname. Never write that routing key to project files, checkpoints, scripts, environment files or user-facing identity records.
 
-**NB-151 is the RDC control device only. ML-001 remains the workspace and execution host.** This is a role separation, not a workspace migration or a migration-in-progress.
+The hosted connector/API schema is outside these repository workspaces and is not editable from the connected workstation. Do not patch the installed vendor package or claim the hosted API now accepts hostname. A true schema-level hostname selector remains **BLOCKED / external adapter change required**. The hostname-first resolution procedure above is the safe compatibility layer until that external adapter is changed.
 
-- All canonical repositories, project workspaces, engineering execution, and existing runtime/services remain on FVN-ML-001.
-- FVN-NB-151 is used to connect to and control the environment through RDC; SSH aliases from NB-151 are navigation/access paths to ML-001 workspaces.
-- Do not copy, relocate, clone as a replacement, or migrate repositories, runtime processes, data, model weights, containers, or service endpoints to NB-151.
-- Do not describe ML-001 as temporary, transitional, pending cutover, or awaiting migration. This assignment remains in force unless the user explicitly changes it.
-- Preserve ML-001 hostnames, addresses, service bindings, and historical execution evidence wherever they describe the actual workspace/runtime host.
-- Per run, verify RDC identity on NB-151 and separately verify the actual workspace/execution host is ML-001. Report the two roles distinctly.
+## Per-run workflow
+
+1. Connect to RDC control host and verify `hostname` equals `FVN-NB-151`; record OS, user and current directory.
+2. Resolve the requested repository host by hostname. For MES workspaces, connect through the configured SSH alias and verify `hostname` equals `FVN-ML-001`, user, repository root, branch and full Git status.
+3. Read `AGENTS.md`, `.clinerules/00-core.md`, `.cline/task/current.md`, the active roadmap/topic checkpoint and relevant skills before editing.
+4. Preserve all staged, unstaged, untracked and deleted changes. Never reset, clean, stash, checkout, stage, commit, push or overwrite unless separately requested.
+5. Report workspace diff every run: staged/unstaged/untracked/deleted counts and `git diff --stat` / cached diff stat. If not inspected, mark **UNVERIFIED**.
+6. Keep production Oracle/SAP access read-only through the approved authenticated MCP path. No production writes, deploys, service restarts or config/secret changes without separate approval.
+
+## Verified routing on 2026-12-10
+
+- RDC control: live OS hostname `FVN-NB-151`, Linux WSL2, user `jason_nguyen`.
+- MES MCP workspace: SSH alias `mes-workspace` → `FVN-ML-001`, `/home/jason_nguyen/mes-mcp`.
+- MES Anything workspace: SSH alias `mes-anything-workspace` → `FVN-ML-001`, `/home/jason_nguyen/mes-anything`.
+- Local Cline workspace: SSH alias `local-cline-workspace` → `FVN-ML-001`, `/home/jason_nguyen/local-cline-mcp`.
+- No repository/runtime migration or service/configuration change was performed.

@@ -7,6 +7,7 @@ import logging
 import os
 import time
 from unittest.mock import MagicMock, patch
+import unittest
 
 logger = logging.getLogger(__name__)
 
@@ -26,100 +27,38 @@ def _has_live_sap() -> bool:
 
 # ── integration tests ─────────────────────────────────────────────────────
 
-class TestIntegrationEKBEPagination:
-    """Pagination against a live Oracle @S4 session (when available)."""
+class TestEKBEPaginationEventDrivenGate(unittest.TestCase):
+    """EKBE pagination now flows through MinerWorker.run_scope, not _mine_object."""
 
-    def test_ekbe_pagination_advances_cursor(self):
-        """EKBE scan should advance GJAHR/BELNR/BUZEI cursor across pages."""
-        from mes_mcp.mining.pagination import _mine_object, _update_progress
+    def test_direct_mine_object_is_blocked(self):
+        """The retired _mine_object path must never open a direct SAP/Oracle cursor."""
+        from mes_mcp.mining.worker import MinerWorker, MiningActivationBlocked
 
-        if not _has_live_sap():
-            logger.info("SKIPPED: no live SAP env vars")
-            return  # skip — requires MES_SAP_DB_* env vars set
-
-        # Create a real Oracle session for this test.
-        from mes_mcp.connectors.sap_oracle import _get_sap_session
-        try:
-            session = _get_sap_session()
-            oracle_client = session.oracle_conn.cursor() if hasattr(session, "oracle_conn") else None
-        except Exception as exc:
-            logger.info("SKIPPED: could not connect to SAP DB link: %s", exc)
-            return
-
-        if not oracle_client:
-            pytest.skip("Oracle @S4 client unavailable for live test")
-
-        redis_mock = MagicMock()
-        scan_id = int(time.time())
-        status_key = f"mes_mcp:sap:mining:scan:{scan_id}"
-
-        # Use today's date — EKBE may have no rows, which is fine (tests pagination logic).
-        date_from = dt.date.today().replace(year=2026, month=1, day=1)  # safe range
-        date_filter = "GJAHR >= :df"
-
-        cursor_cols = ("GJAHR", "BELNR", "BUZEI")
-        page_size = 1_000
-
-        rows = _mine_object(
-            oracle_client, redis_mock, status_key,
-            object_name="EKBE", date_filter=date_filter,
-            cursor_cols=cursor_cols, page_size=page_size, progress_interval=50,
-        )
-
-        # At minimum: no exception raised; pagination ran.
-        assert isinstance(rows, list), f"Expected rows to be a list, got {type(rows)}"
-        # If any rows were returned, they should have the expected keys.
-        if rows:
-            for row in rows:
-                for col in cursor_cols:
-                    assert col in row, f"Row missing key '{col}': {row}"
+        worker = MinerWorker()
+        with self.assertRaises(MiningActivationBlocked):
+            worker.mine_object(object_name="EKBE", days_ago=365)
 
 
-class TestIntegrationMSEGPagination:
-    """Pagination against a live Oracle @S4 session (when available)."""
+class TestMSEGPaginationEventDrivenGate(unittest.TestCase):
+    """MSEG pagination now flows through MinerWorker.run_scope with UnifiedMcpPageFetcher."""
 
-    def test_mseg_pagination_advances_cursor(self):
-        """MSEG scan should advance MBLNR/MJAHR/ZEILE cursor across pages."""
-        from mes_mcp.mining.pagination import _mine_object, _update_progress
+    def test_unauthorized_fetcher_is_rejected(self):
+        """Only UnifiedMcpPageFetcher is accepted as a production page fetcher."""
+        from unittest.mock import Mock
+        from mes_mcp.mining.worker import MinerWorker, MiningActivationBlocked
 
-        if not _has_live_sap():
-            logger.info("SKIPPED: no live SAP env vars")
-            return
-
-        from mes_mcp.connectors.sap_oracle import _get_sap_session
-        try:
-            session = _get_sap_session()
-            oracle_client = session.oracle_conn.cursor() if hasattr(session, "oracle_conn") else None
-        except Exception as exc:
-            logger.info("SKIPPED: could not connect to SAP DB link: %s", exc)
-            return
-
-        if not oracle_client:
-            pytest.skip("Oracle @S4 client unavailable for live test")
-
-        redis_mock = MagicMock()
-        scan_id = int(time.time()) + 1000
-        status_key = f"mes_mcp:sap:mining:scan:{scan_id}"
-
-        # Use a wide date range — MSEG is large, but we just need to exercise pagination logic.
-        date_from = dt.date.today().replace(year=2025, month=1, day=1)
-        bwart_in = ", ".join(f":bw{idx}" for idx in range(10))
-        date_filter = f"MJAHR >= :df AND BWART IN ({bwart_in})"
-
-        cursor_cols = ("MBLNR", "MJAHR", "ZEILE")
-        page_size = 5_000
-
-        rows = _mine_object(
-            oracle_client, redis_mock, status_key,
-            object_name="MSEG", date_filter=date_filter,
-            cursor_cols=cursor_cols, page_size=page_size, progress_interval=100,
-        )
-
-        assert isinstance(rows, list)
-        if rows:
-            for row in rows:
-                for col in cursor_cols:
-                    assert col in row
+        worker = MinerWorker()
+        fake_store = Mock()
+        with self.assertRaises(MiningActivationBlocked):
+            worker.run_scope(
+                object_name="MSEG",
+                scan_id=1,
+                page_fetcher=Mock(),  # wrong type — should be UnifiedMcpPageFetcher
+                store=fake_store,
+                scope_id="test-scope",
+                cursor_columns=("MBLNR", "MJAHR", "ZEILE"),
+                page_size=500,
+            )
 
 
 class TestIntegrationMiningWorker:

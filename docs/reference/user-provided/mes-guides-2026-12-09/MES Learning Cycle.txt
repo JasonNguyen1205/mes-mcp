@@ -1,0 +1,70 @@
+Đã **nạp kiến thức vào MES MCP** và kiểm tra lại bằng chính Cline → `mes-mcp__mes_rag_search`.
+
+### Knowledge mới
+
+MES MCP giờ có rule chính:
+
+```text id="uu31dk"
+ORDER_NO
+   ↓
+TRACE.V_PRODUCTION_PLAN
+   ↓
+AUFNR + AUFPL
+   + OPERATION_NO
+   + WORK_CENTER_NO
+   ↓
+SAP operation/routing context
+   ↓
+đối chiếu MES routing
+```
+
+`V_PRODUCTION_PLAN` được ưu tiên vì live schema đã xác nhận có:
+
+- `ORDER_NO`
+- `PART_NO`
+- `CONTRACT`
+- `RELEASE_NO`
+- `SEQUENCE_NO`
+- `OPERATION_NO`
+- `WORK_CENTER_NO`
+- `WORK_CENTER_DESCRIPTION`
+- `AUFNR`
+- `AUFPL`
+- `WERKS`
+- `PLAN_START_TIME`
+- `PLAN_FINISHED_TIME`
+- `PROD_ORDER`
+
+### Đã cập nhật
+
+- `rag/mes/ORDER_LEVEL_ROUTING.md` — knowledge chuyên biệt mới.
+- `rag/mes/MES_CORE_LOGIC.md` — thêm rule Order-level routing.
+- `rag/mes/RAG_INDEX.md` — đăng ký knowledge mới.
+- `src/mes_mcp/tools/oracle_mes.py` — cho phép `mes_rag_search` retrieve tài liệu mới.
+
+### Đã verify E2E
+
+Cline thực sự gọi:
+
+```text id="masrvh"
+mes-mcp__mes_rag_search
+query = "Order No level routing V_PRODUCTION_PLAN AUFNR AUFPL"
+```
+
+và trả về:
+
+1. `MES_CORE_LOGIC.md`
+2. `ORDER_LEVEL_ROUTING.md`
+3. `RAG_INDEX.md`
+
+Không chỉ sửa tài liệu; **RAG retrieval của MES MCP đã nhận được knowledge mới**.
+
+Một nguyên tắc quan trọng cũng đã được giữ nguyên:
+
+> `PRODUCTION_PLAN_IFS` là **verification/fallback**, không phải entry point ưu tiên.
+
+Và:
+
+> `TRACE.ROUTING` theo `PART_NO` chỉ là **part/revision-level candidate**, không được coi là routing của một SO cụ thể.
+
+Tôi **chưa commit** các thay đổi này.

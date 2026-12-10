@@ -167,3 +167,6 @@ For every confirmed reusable finding, canonical RAG capture is only the first st
 
 ## Current SAP live-query authority (2026-12-02)
 - [SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md](SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md): mandatory live S/4 query-first source policy, live-DDIC-first schema discovery, no SAP ES fallback, read-only controls, and the user-confirmed stale CURRENT_LOCATION rule. Supersedes older SAP live-query pause/mining-only instructions.
+
+## Material Readiness PPDS history supplement — 2026-12-08
+- [material_readiness_ppds_supplement_20261208.md](../outputs/mes-mom-reports/2026-12-08/ppds/material_readiness_ppds_supplement_20261208.md) and [material_readiness_ppds_supplement_20261208.json](../outputs/mes-mom-reports/2026-12-08/ppds/material_readiness_ppds_supplement_20261208.json) — completed client-500 PPDS history capture for the `TRACE.MV_PP_ORDER.GSTRP` 2026-12-09..15 all-AUART cohort (148 orders, 119,684 rows, 682 pages). Use only as timestamped planning-history context; never sum snapshots or substitute PPDS for BOM/RESB demand, eligible stock, allocation, GR/reversal, QM, UOM or MES material issue. Raw PPDS codes remain unmapped; overall Material Readiness stays UNVERIFIED.
