@@ -2837,3 +2837,29 @@ Read-only git status and git diff --check across all three repositories; all dif
 - Reviewed changed-file inventory, new evidence artifacts and sensitive-pattern scan. Runtime evidence files contain synthetic-only or read-only aggregate metadata; no private key/token pattern was found. No credentials or live business-row payloads are being staged.
 - Validation before commit: 22 focused test files -> 482 passed, 2 skipped. Python compileall PASS; `git diff --check` PASS. Ruff passes on the remaining changed/new Python files. Ruff reports 13 findings in three files, and comparison against HEAD proves all 13 are pre-existing baseline findings (3 in PPDS runner, 2 in oracle_mes connector, 8 in mining/es); no auto-fix or unrelated cleanup applied.
 - Scope: commit all existing intended workspace changes as one reviewed code/documentation/evidence changeset, then push `main` to `origin`. No production action, credentials, service state, SQLite data or ES business data will be changed.
+
+## PPDS History Analytics and report orchestration — FINAL CLOSE — 2026-12-15T12:48:11+07:00
+
+- FINAL STATUS: COMPLETED / CLOSED for the scoped PPDS History Analytics implementation, report orchestration integration, HTTP publication and live E2E verification.
+- Identity/workspace revalidated: target FVN-ML-001, Ubuntu 24.04.5 LTS, user jason_nguyen, /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558.
+- Final regression rerun: pytest report suite plus PPDS analytics/mining/registry regression -> 351 passed, 1 skipped, 3.11s.
+- Final live HTTP verification repeated after the controlled restart: MCP tools/list returned 146 tools, including ppds_history_analytics and mes_intelligence_report. mes_intelligence_report(report_kind=ppds_history, snapshot_id=20261214T190813Z, order_no=1028255) returned is_error=false, status=complete, source indexed_sap_es / verified, row_count=1,680, total_count=1,680, page_count=2, page_exhausted=true, scope_complete=true, pagination EXHAUSTED, zero pagination errors, read_only=true.
+- Service final state: mes-mcp-http.service active/running, PID 3197413, NRestarts=0, ExecMainStatus=0. PPDS mining worker inactive/dead; no PPDS timer active/listed. No other service restarted.
+- Final static validation: Ruff PASS on the six PPDS report source/test files; git diff --check PASS. Earlier py_compile and focused format checks also PASS.
+- Scope/semantic boundary: report reads only the immutable indexed PPDS snapshot, client 500, exact selected order scope. It is not a live SAP report, not a production cutover, and does not establish current material readiness, physical issue, MES execution, QM release or stock availability. Historical quantities must not be summed across snapshots.
+- Git/worktree audit: HEAD remains 3882d93a and branch main tracks origin/main. At final audit, 72 paths were staged in the Git index (including PPDS, Material Readiness and baseline/delta work); no unstaged or untracked paths were reported at that audit. Staged diff summary: 72 files changed, 8,396 insertions, 158 deletions. This staging state appeared after the earlier checkpoint that reported no staged files. It was not created, altered, committed, pushed, reset, unstaged or otherwise manipulated in this closure run. Preserve the entire staged index as-is; ownership/scope of the broader staged changes is not attributed to this PPDS closeout.
+- PPDS-specific workspace delta across the implementation milestone: modified src/mes_mcp/reports/contracts.py, src/mes_mcp/reports/agents.py, src/mes_mcp/reports/orchestrator.py, src/mes_mcp/reports/runtime.py, src/mes_mcp/tools/intelligence.py; added tests/test_reports_ppds_history.py (280 lines); updated docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md and .cline/task/current.md. No PPDS-specific files deleted. The broader staged diff includes additional concurrent workstreams and is intentionally left untouched.
+- No credentials/configuration changed; no SAP/Oracle writes or live queries; no Elasticsearch index/document mutation; no worker/timer activation; no commit/push.
+- Remaining blockers for this scoped task: NONE. Future expansion to other plants/clients or current/live SAP state is a separate scope, not a blocker to this completed snapshot-based report.
+- Task closed at 2026-12-15T12:48:11+07:00. Preserve current branch, Git index and all workspace changes; do not auto-commit or clean.
+
+
+## Workspace commit and origin sync — END — 2026-12-15
+
+- Created commit `59e29f2a` (`feat: deliver PPDS analytics and mining reliability`), containing 72 files: 41 modified and 31 newly added; 8,396 insertions and 158 deletions. No tracked files deleted.
+- Pushed successfully: `origin/main` advanced from `3882d93a` to `59e29f2a` (push exit code 0).
+- Verification evidence: 22 focused test files -> 482 passed, 2 skipped; `compileall` PASS; staged `git diff --check` PASS. Ruff findings are 13 pre-existing baseline findings, confirmed by running Ruff against HEAD versions of all three affected files; all other changed/new Python files pass Ruff.
+- No production services, worker/timer, credentials, SQLite database or Elasticsearch business data were modified. The PPDS indexer script was committed as source only; it was not executed.
+- Follow-up checkpoint records completion of the commit/push milestone. Final remote-ref and clean-worktree verification to follow.
+
+- Post-closeout Git status clarification (2026-12-15T12:48:21+07:00): the closeout appended 15 lines to each of .cline/task/current.md and docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md after the staged-index audit. Therefore final status is 72 staged paths (index preserved unchanged), 2 unstaged modified documentation paths (these two closeout records), 0 untracked paths. No files were staged/unstaged by this closeout; no commit or push was performed.
