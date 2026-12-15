@@ -2365,18 +2365,36 @@ def _resolve_snapshot_id() -> tuple[str, datetime]:
     return override, started_at
 
 
+_AUTH_PREFLIGHT_FAILURE_REASON: str | None = None
+
+
+def _auth_preflight_failure_reason() -> str | None:
+    """Return a safe, actionable auth failure without exposing credential material."""
+    if (
+        os.environ.get("MR_MINING_AUTHENTICATED_CLINE_DISPATCH", "0").strip().lower()
+        not in {"1", "true", "yes"}
+    ):
+        return "MR_MINING_AUTHENTICATED_CLINE_DISPATCH is not enabled"
+    if getattr(LocalUnifiedMcpToolCaller, "authenticated_dispatch_ready", False) is not True:
+        return "the authenticated Local Cline bridge adapter is not registered"
+    token = _load_litellm_master_key()
+    if not token:
+        return "LITELLM_MASTER_KEY is unavailable from the configured environment or owner-only credential file"
+    if not LocalUnifiedMcpToolCaller.is_configured(
+        endpoint=LITELLM_MCP_ENDPOINT,
+        token=token,
+    ):
+        return "the authenticated LiteLLM MCP proxy/Local Cline bridge configuration is invalid"
+    if RUNNER_UNIFIED_QUERY_ONLY is not True:
+        return "the runner is not restricted to oracle_mes_read_only_query"
+    return None
+
+
 def _check_auth_enabled() -> bool:
     """Require explicit approval, real auth configuration, and unified-only runner call sites."""
-    return (
-        os.environ.get("MR_MINING_AUTHENTICATED_CLINE_DISPATCH", "0").strip().lower()
-        in {"1", "true", "yes"}
-        and getattr(LocalUnifiedMcpToolCaller, "authenticated_dispatch_ready", False) is True
-        and LocalUnifiedMcpToolCaller.is_configured(
-            endpoint=LITELLM_MCP_ENDPOINT,
-            token=_load_litellm_master_key(),
-        )
-        and RUNNER_UNIFIED_QUERY_ONLY is True
-    )
+    global _AUTH_PREFLIGHT_FAILURE_REASON
+    _AUTH_PREFLIGHT_FAILURE_REASON = _auth_preflight_failure_reason()
+    return _AUTH_PREFLIGHT_FAILURE_REASON is None
 
 
 def _queue_is_active() -> bool:
@@ -2397,9 +2415,11 @@ def _queue_is_active() -> bool:
 def main() -> int:
     # Auth guard runs before any filesystem effects (dirs, locks, writes).
     if not _check_auth_enabled():
+        reason = _AUTH_PREFLIGHT_FAILURE_REASON or "authenticated dispatch preflight returned false"
         logger.error(
-            "MR_MINING_AUTHENTICATED_CLINE_DISPATCH is not enabled; refusing to run the mining cycle. "
-            "Authenticated Local Cline dispatch and exact result retrieval must be proven before any order selection, source query or ES indexing.  Both the environment flag and a registered authenticated adapter are required."
+            "Material Readiness authenticated dispatch preflight blocked: %s. "
+            "Refusing the mining cycle before queue/cache/store/order/source/ES side effects.",
+            reason,
         )
         return 2
 

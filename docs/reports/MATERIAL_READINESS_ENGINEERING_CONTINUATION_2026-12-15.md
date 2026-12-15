@@ -88,3 +88,63 @@ Applied requirements: production reads remain authenticated Local Cline MCP -> u
 ## Safety boundary
 
 No SAP/Oracle/MES writes, DDL, ES business-data writes, credential creation/read, service/timer activation, service restart, RAG publication, or Git history operation occurred. The active SQLite store was not intentionally modified. The in-progress backup temporary artifact remains unverified and must be reconciled before storage work continues.
+
+
+## Material Readiness continuation after repository sync+§uçâçT 2026-12-15
+
+### Execution identity and workspace
+
+- Primary FVN-NB-151 (Ubuntu 24.04.5 LTS, user jason_nguyen) -> direct mes-rdc exec mes-mcp -> target FVN-ML-001 (Ubuntu 24.04.5 LTS, user jason_nguyen).
+- Repository /home/jason_nguyen/mes-mcp, branch main, baseline HEAD and origin/main dc43612c001ecca20779e38c578958fa9e55bce4.
+- Existing worktree was clean before this continuation. Only the checkpoint, this report, the Material Readiness runner, and its auth-guard tests are changed in this continuation. No files deleted.
+
+### Source correction: actionable authentication preflight
+
+- A safe live preflight was run with MR_MINING_AUTHENTICATED_CLINE_DISPATCH=1 and the configured dedicated credential path. The runner correctly exited 2 before creating its cache directory, but the old log incorrectly claimed the dispatch flag was disabled.
+- Added _auth_preflight_failure_reason() to distinguish a disabled flag, unavailable authenticated bridge adapter, missing/unavailable LiteLLM key, invalid proxy/bridge configuration, and non-unified query policy. The reason is safe to log and never includes token material.
+- _check_auth_enabled() retains its boolean contract and stores only the safe failure reason for main() to log. The fail-closed behavior and ordering remain unchanged.
+- Added two tests proving the missing-key reason is accurate, secret material is not exposed, and the runner exits before filesystem side effects.
+- Repeated live preflight against the actual missing dedicated file: exit code 2, log explicitly states LITELLM_MASTER_KEY is unavailable, and the configured cache directory was not created.
+
+### Verification
+
+- Material Readiness/mining regression inventory (18 files): 630 passed, 2 skipped in 30.72s, exit code 0. PYTHONPATH=. is required for the legacy src.* import tests; the first exploratory run without it produced 79 environment/import failures, then the corrected invocation passed the entire inventory.
+- Focused runner/auth tests: 107 passed.
+- Ruff on changed MR runner, auth guard, pagination, dispatch and related changed tests: PASS.
+- py_compile for runner, pagination, worker, Local Cline dispatch and Oracle connector: PASS.
+- git diff --check: PASS.
+
+### Current pre-activation gate disposition
+
+| Gate | Current status | Evidence / remaining condition |
+|---|---|---|
+| 1. Client 500, plant/date/order scope | PASS (source contract) | MANDT=500, configured plant, date-bounded ZP01 candidate discovery and exact order identity checks. |
+| 2. Live DDIC projection/keysets | PASS for current runner inventory | 2026-12-07 29-table projection/keyset audit, 2026-12-15 live 27-object refresh, and six additional live DDIC objects (MARM/QAMB/PLAF/T438T/T460A/T460T, 232 rows). EKES current projection reconciled to ETENS/EBTYP/EINDT/MENGE; KZDIS was not a selected runner field. |
+| 3. Stable bounded keyset pagination | PASS (implementation/tests); runtime PARTIAL | Strict cursor/order/exhaustion validation, atomic page/checkpoint commits and resume covered by regression. Full worker E2E still requires the dedicated credential and safe store. |
+| 4. Durable checkpoint/recovery | BLOCKED / UNVERIFIED | Active SQLite source and orphan backup artifact remain unverified; no full integrity or restore test is safe under current storage conditions. |
+| 5. Transient retry/backoff | PASS (implementation/tests) | Bounded transient-only retry with capped exponential backoff; live miner dispatch remains unavailable. |
+| 6. Timeout/cancellation | PASS (implementation/tests); runtime PARTIAL | Explicit deadlines and external-cancellation remote task cleanup covered by regression; authenticated live miner dispatch still blocked by missing key. |
+| 7. Error vs. empty/completeness | PASS (implementation/tests) | Incomplete, denied, timeout and error states cannot be reported as verified empty scopes. |
+| 8. Idempotent ES indexing/stale pruning | PASS (implementation/tests); live acceptance PENDING | Deterministic document IDs and mapping-aware exact metadata fields; live worker write/retry/prune acceptance not executed. Active HTTP MCP process reports MES_MCP_ES_ENABLED=true; no production index/document write was attempted. |
+| 9. Locks/no overlap | PASS (implementation/tests) | Canonical coordinator lock, per-order locks and queue-lock checks. |
+| 10. Pool/concurrency | PASS (source/tests); runtime headroom UNVERIFIED | ZP01 queue caps max_workers at 2. Active MES MCP process reports ORACLE_POOL_MAX=20; pool opened/busy/idle, wait and timeout metrics are not exposed, so live headroom is not claimed. |
+| 11. Regression suite | PASS | 630 passed, 2 skipped; static checks pass. |
+
+### Runtime and storage safety
+
+- mes-mcp-material-readiness-mining.service and .timer remain loaded, disabled, inactive/dead. No worker, queue child or timer activation was performed. mes-mcp-http.service remains active; no service was restarted in this continuation.
+- Dedicated worker credential /home/jason_nguyen/.config/litellm/material-readiness-miner.env remains MISSING (existence only; no credential content read). Shared LiteLLM credentials were not substituted or read.
+- Active snapshots.sqlite remains 12,934,455,296 bytes, mode 0600, mtime 2026-12-08 14:57:09 +07. Orphan backup temp remains 12,934,455,296 bytes plus a 1,024-byte journal. Both artifacts were metadata-inspected only; no SQLite open, integrity scan, quick_check, rename, move, delete, retry or restore occurred.
+- Storage pressure is still unsuitable for a 13 GB verification pass. During a 45-second observation, I/O PSI avg10 fluctuated between approximately 1.55 and 5.14, avg60 5.83ºw^~)Þw6.85 and avg300 11.06éÝyø§yÓ11.77. /dev/sda (Crucial BX500 SATA SSD hosting /mnt/data_storage and multiple Docker volumes) showed 41.25 ms write await and 3.28% utilization in the final sample. Kernel cifsd repeatedly entered D state for over 21 minutes; jbd2/sda1 changed between S/D states. No process was killed or altered.
+- A separate dpkg install of tesseract was observed in D state earlier in the inspection; it was not started or modified by this task. No system/package manager action was taken.
+
+### Final disposition of this continuation
+
+- Source diagnostic correction: COMPLETED.
+- Focused and 18-file regression inventory: COMPLETED (630 passed, 2 skipped).
+- Static checks: COMPLETED.
+- Gate 1, 2, 5, 7, 9, 11: PASS at documented scope.
+- Gate 3, 6, 8, 10: implementation/tests PASS; their live runtime acceptance remains PARTIAL/UNVERIFIED for the reasons above.
+- Gate 4: BLOCKED/UNVERIFIED pending sustained storage recovery and verified backup/restore.
+- Dedicated miner credential: BLOCKED because the dedicated key is absent.
+- Overall Material Readiness: UNVERIFIED; worker/timer activation remains NO-GO. This is a technical gate disposition, not a blanket project hold. Continue source/test work while storage and credential blockers are resolved.

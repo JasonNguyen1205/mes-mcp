@@ -26,6 +26,33 @@ def test_check_auth_enabled_env_true(monkeypatch):
     assert runner._check_auth_enabled() is False
 
 
+def test_auth_preflight_reports_missing_key_without_exposing_secret(monkeypatch):
+    runner = load_runner()
+    monkeypatch.setenv("MR_MINING_AUTHENTICATED_CLINE_DISPATCH", "1")
+    monkeypatch.setattr(runner.LocalUnifiedMcpToolCaller, "authenticated_dispatch_ready", True, raising=False)
+    monkeypatch.setattr(runner, "_load_litellm_master_key", lambda: "")
+
+    reason = runner._auth_preflight_failure_reason()
+
+    assert reason is not None
+    assert "LITELLM_MASTER_KEY is unavailable" in reason
+    assert "offline-test-token" not in reason
+    assert runner._check_auth_enabled() is False
+
+
+def test_main_logs_actual_missing_key_reason_before_filesystem_effects(monkeypatch, tmp_path, caplog):
+    runner = load_runner()
+    cache_dir = tmp_path / "cache"
+    monkeypatch.setenv("MR_MINING_AUTHENTICATED_CLINE_DISPATCH", "1")
+    monkeypatch.setattr(runner.LocalUnifiedMcpToolCaller, "authenticated_dispatch_ready", True, raising=False)
+    monkeypatch.setattr(runner, "_load_litellm_master_key", lambda: "")
+    monkeypatch.setattr(runner, "CACHE_DIR", cache_dir)
+
+    assert runner.main() == 2
+    assert "LITELLM_MASTER_KEY is unavailable" in caplog.text
+    assert not cache_dir.exists()
+
+
 def test_check_auth_enabled_fallback_denied(monkeypatch):
     runner = load_runner()
     monkeypatch.delenv("MR_MINING_AUTHENTICATED_CLINE_DISPATCH", raising=False)
