@@ -8,11 +8,11 @@ import json
 import logging
 import os
 import re
-from dataclasses import dataclass, field
+from collections.abc import Mapping
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Sequence
 
-from pydantic import ConfigDict, field_validator, model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Ensure .env is loaded before any Pydantic Settings reads from os.environ.
 # This fixes the Pydantic Settings v2 boolean-parsing bug where string 'true'
@@ -71,13 +71,18 @@ _INDEX_ROW_KEY_FIELDS: dict[str, tuple[str, ...]] = {
     "QPGT": ("MANDANT", "KATALOGART", "CODEGRUPPE", "SPRACHE"),
     "TQ07": ("MANDT", "FOLGEAKTI"),
     "MARA": ("MANDT", "MATNR"),
-    "EBAN": ("MANDT", "BANFN", "BNFPO"),
-    "EKET": ("MANDT", "EBELN", "EBELP", "ETENR"),
     "EKES": ("MANDT", "EBELN", "EBELP", "ETENS"),
     "MAST": ("MANDT", "MATNR", "WERKS", "STLAN", "STLNR", "STLAL"),
     "STKO": ("MANDT", "STLTY", "STLNR", "STLAL", "STKOZ"),
     "STPO": ("MANDT", "STLTY", "STLNR", "STLKN", "STPOZ"),
     "STAS": ("MANDT", "STLTY", "STLNR", "STLAL", "STLKN", "STASZ"),
+    "AENR": ("MANDT", "AENNR"),
+    "AEOI": ("MANDT", "AENNR", "AETYP", "OBJKT"),
+    "T415S": ("MANDT", "STLST"),
+    "T415T": ("MANDT", "SPRAS", "STLST"),
+    "T419S": ("MANDT", "AENST"),
+    "T419T": ("MANDT", "SPRAS", "AENST"),
+    "TCC01": ("AETYP",),
 }
 
 
@@ -113,7 +118,23 @@ class ESSettings(BaseSettings):
     replica_shards: int = 0  # single-node dev — no replicas needed
     primary_shards: int = 1
     timeout_ms: int = 30_000
-    model_config = ConfigDict(env_prefix="MES_MCP_ES_")
+    model_config = SettingsConfigDict(env_prefix="MES_MCP_ES_", extra="ignore")
+
+    def __init__(self, **values: Any) -> None:
+        # Keep deployment overrides explicit and deterministic across the
+        # installed pydantic-settings versions used by the MCP runtime.
+        environment_fields = {
+            "es_url": "MES_MCP_ES_URL",
+            "enabled": "MES_MCP_ES_ENABLED",
+            "index_prefix": "MES_MCP_ES_INDEX_PREFIX",
+            "replica_shards": "MES_MCP_ES_REPLICA_SHARDS",
+            "primary_shards": "MES_MCP_ES_PRIMARY_SHARDS",
+            "timeout_ms": "MES_MCP_ES_TIMEOUT_MS",
+        }
+        for field_name, environment_name in environment_fields.items():
+            if field_name not in values and environment_name in os.environ:
+                values[field_name] = os.environ[environment_name]
+        super().__init__(**values)
 
     @classmethod
     def is_enabled(cls) -> bool:
@@ -300,7 +321,22 @@ class MiningElasticsearchClient:
             "mappings": {"properties": properties},
         }
         if not await self._client.indices.exists(index=idx):
-            await self._client.indices.create(index=idx, body=body)
+            try:
+                await self._client.indices.create(index=idx, body=body)
+            except Exception as exc:
+                error_body = getattr(exc, "body", None)
+                error = error_body.get("error") if isinstance(error_body, Mapping) else None
+                error_type = error.get("type") if isinstance(error, Mapping) else None
+                is_create_race = (
+                    error_type == "resource_already_exists_exception"
+                    or "resource_already_exists_exception" in str(exc)
+                )
+                if not is_create_race or not await self._client.indices.exists(index=idx):
+                    raise
+                logger.info(
+                    "Elasticsearch index %s was created concurrently; reusing it",
+                    idx,
+                )
         self._initialized[object_type] = True
         return True
 
@@ -466,8 +502,11 @@ class MiningElasticsearchClient:
         try:
             if not await self._client.indices.exists(index=idx):
                 return 0
-            mappings = await self._client.indices.get_mapping(index=idx)
-            index_mapping = next(iter(mappings.values()), {}) if isinstance(mappings, dict) else {}
+            mappings_response = await self._client.indices.get_mapping(index=idx)
+            # elasticsearch-py 8 returns ObjectApiResponse, not a dict. Its body
+            # contains the mapping dictionary; normalize before inspecting fields.
+            mappings = getattr(mappings_response, "body", mappings_response)
+            index_mapping = next(iter(mappings.values()), {}) if isinstance(mappings, Mapping) else {}
             mapping_properties = (index_mapping.get("mappings") or {}).get("properties") or {}
             try:
                 scope_field = _exact_keyword_field_path(mapping_properties, "_index_scope_id")
@@ -480,7 +519,12 @@ class MiningElasticsearchClient:
                 raise ES_ERROR(
                     f"Cannot safely prune {object_type}: {mapping_exc}; index contains {document_count} documents"
                 ) from mapping_exc
-            result = await self._client.delete_by_query(
+            request_timeout = max(30, self._settings.timeout_ms / 1000.0)
+            delete_client = self._client
+            options = getattr(self._client, "options", None)
+            if callable(options):
+                delete_client = options(request_timeout=request_timeout)
+            result = await delete_client.delete_by_query(
                 index=idx,
                 body={"query": {"bool": {
                     "filter": [{"term": {scope_field: scope_id}}],
@@ -489,7 +533,6 @@ class MiningElasticsearchClient:
                 conflicts="proceed",
                 refresh=True,
                 wait_for_completion=True,
-                request_timeout=max(30, self._settings.timeout_ms / 1000.0),
             )
         except Exception as exc:
             logger.error("Scoped stale snapshot cleanup failed for %s: %s", object_type, exc)
@@ -551,7 +594,7 @@ class MiningElasticsearchClient:
             if cursor_json:
                 try:
                     cursor = json.loads(cursor_json)
-                except (TypeError, ValueError) as exc:
+                except (TypeError, ValueError):
                     return {"status": "INVALID_CURSOR", "error": "cursor_json must be valid JSON", "hits": [], "hits_count": 0}
                 if not isinstance(cursor, dict) or cursor.get("v") != 1 or not cursor.get("pit_id") or not isinstance(cursor.get("search_after"), list):
                     return {"status": "INVALID_CURSOR", "error": "cursor payload is missing required fields", "hits": [], "hits_count": 0}
@@ -875,18 +918,6 @@ class NOT_FOUND_IN_INDEX_SCOPE(Exception):
 def _default_fields_for_object(object_type: str) -> List[MappingField]:
     """Return a default set of fields for common SAP objects."""
     by_name = {
-        "EKBE": [
-            MappingField("MANDT", "keyword"),
-            MappingField("BELNR", "keyword"),
-            MappingField("BUZEI", "integer"),
-            MappingField("GJAHR", "integer"),
-            MappingField("BLDAT", "date"),
-            MappingField("BUDAT", "date"),
-            MappingField("AWTYP", "keyword"),
-            MappingField("AWKEY", "text"),
-            MappingField("WRBTR", "float"),
-            MappingField("WAEHK", "keyword"),
-        ],
         "T460A": [
             MappingField("MANDT", "keyword"), MappingField("WERKS", "keyword"), MappingField("SOBSL", "keyword"),
             MappingField("BESKZ", "keyword"), MappingField("SOBES", "keyword"), MappingField("DUMPS", "keyword"),
@@ -921,6 +952,34 @@ def _default_fields_for_object(object_type: str) -> List[MappingField]:
         "STPO": [
             *[MappingField(name, "keyword") for name in ("MANDT", "STLTY", "STLNR", "STLKN", "STPOZ", "DATUV", "AENNR", "LKENZ", "IDNRK", "MEINS", "POSTP", "POSNR")],
             MappingField("MENGE", "float"), MappingField("_indexed_at", "date"),
+        ],
+        "AENR": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "AENNR", "AENST", "DATUV", "LVORM", "ERLED", "TEREL", "NACHT", "FLUSE", "AERNG", "RLKEY", "CCART")],
+            MappingField("AETXT", "text"), MappingField("_indexed_at", "date"),
+        ],
+        "AEOI": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "AENNR", "AETYP", "OBJKT", "USOBJ", "CCVMS", "OBJDT", "OBJNM", "CCLCK", "AEOST", "REVLV")],
+            MappingField("OITXT", "text"), MappingField("_indexed_at", "date"),
+        ],
+        "T415S": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "STLST", "KZBDP", "KZPAF", "KZKLF", "KZAPF", "KZAUF", "KZSME", "KZRVA", "KZAMS", "DLOCK", "AUPRF")],
+            MappingField("_indexed_at", "date"),
+        ],
+        "T415T": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "SPRAS", "STLST")],
+            MappingField("STTXT", "text"), MappingField("_indexed_at", "date"),
+        ],
+        "T419S": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "AENST", "AEFLG", "DTFLG", "DLOCK")],
+            MappingField("_indexed_at", "date"),
+        ],
+        "T419T": [
+            *[MappingField(name, "keyword") for name in ("MANDT", "SPRAS", "AENST")],
+            MappingField("AESTX", "text"), MappingField("_indexed_at", "date"),
+        ],
+        "TCC01": [
+            *[MappingField(name, "keyword") for name in ("AETYP", "AEOBJ", "CCMAT", "CCEQU", "PLNTY", "STLTY", "PVSTY", "CCDOK", "SWO_OBJTYP", "OBJACT", "AETYP_PARENT")],
+            MappingField("_indexed_at", "date"),
         ],
         "MSKU": [
             MappingField("MANDT", "keyword"), MappingField("MATNR", "keyword"), MappingField("WERKS", "keyword"),

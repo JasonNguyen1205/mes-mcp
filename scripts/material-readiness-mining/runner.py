@@ -9,6 +9,7 @@ opens a database connection itself and never produces a READY/SHORTAGE verdict.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+import argparse
 import asyncio
 import fcntl
 import json
@@ -732,7 +733,8 @@ def build_resb_query(after: tuple[Any, ...] | None, size: int) -> tuple[str, Map
         )
     sql = (
         "SELECT MANDT, RSNUM, RSPOS, RSART, AUFNR, MATNR, WERKS, BDMNG, ENMNG, "
-        "MEINS, BDTER, XLOEK, KZEAR, XFEHL, EBELN, EBELP, BANFN, BNFPO, LGORT, CHARG, SOBKZ "
+        "MEINS, BDTER, XLOEK, KZEAR, XFEHL, EBELN, EBELP, BANFN, BNFPO, LGORT, CHARG, SOBKZ, "
+        "STLNR, STLAL, STLKN, STPOZ, AENNR, POSNR "
         "FROM SAPSR3.RESB@S4 WHERE MANDT = :mandt AND WERKS = :plant AND AUFNR = :aufnr"
         + keyset + " ORDER BY RSNUM ASC, RSPOS ASC, RSART ASC"
     )
@@ -862,6 +864,25 @@ def build_inhouse_order_query(
         "SELECT MANDT, AUFNR, GSTRP, GLTRP, RSNUM, GAMNG, GMEIN, PLNBEZ, STLNR, STLAL, STLAN "
         "FROM SAPSR3.AFKO@S4 WHERE MANDT = :client AND PLNBEZ = :material "
         "AND GSTRP <= :date_to AND GLTRP >= :date_from"
+        + keyset + " ORDER BY AUFNR ASC"
+    )
+    return sql, binds
+
+
+def _build_afko_order_header_query(
+    order_no: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    """Read the exact production-order BOM assignment from AFKO."""
+    binds: dict[str, Any] = {"client": MANDT, "aufnr": str(order_no).strip().zfill(12)}
+    keyset = ""
+    if after is not None:
+        if len(after) != 1:
+            raise ValueError("AFKO order-header cursor must contain AUFNR")
+        binds["after_aufnr"] = after[0]
+        keyset = " AND AUFNR > :after_aufnr"
+    sql = (
+        "SELECT MANDT, AUFNR, GSTRP, GLTRP, PLNBEZ, STLNR, STLAL, STLAN, PAENR "
+        "FROM SAPSR3.AFKO@S4 WHERE MANDT = :client AND AUFNR = :aufnr"
         + keyset + " ORDER BY AUFNR ASC"
     )
     return sql, binds
@@ -1248,6 +1269,90 @@ def _build_stpo_query(
     )
 
 
+def _build_aenr_query(
+    aennr: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.AENR@S4",
+        fields="MANDT, AENNR, AENST, DATUV, LVORM, ERLED, TEREL, NACHT, FLUSE, AETXT, AERNG, RLKEY, CCART",
+        base_where="MANDT = :client AND AENNR = :aennr",
+        base_binds={"client": MANDT, "aennr": aennr},
+        cursor_columns=("AENNR",), after=after,
+    )
+
+
+def _build_aeoi_bom_query(
+    aennr: str, bom_object: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.AEOI@S4",
+        fields="MANDT, AENNR, AETYP, OBJKT, USOBJ, CCVMS, OITXT, OBJDT, OBJNM, CCLCK, AEOST, REVLV",
+        base_where="MANDT = :client AND AENNR = :aennr AND AETYP = :aetyp AND OBJKT = :objkt",
+        base_binds={"client": MANDT, "aennr": aennr, "aetyp": "02", "objkt": bom_object},
+        cursor_columns=("AETYP", "OBJKT"), after=after,
+    )
+
+
+def _build_t415s_query(
+    stlst: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.T415S@S4",
+        fields="MANDT, STLST, KZBDP, KZPAF, KZKLF, KZAPF, KZAUF, KZSME, KZRVA, KZAMS, DLOCK, AUPRF",
+        base_where="MANDT = :client AND STLST = :stlst",
+        base_binds={"client": MANDT, "stlst": stlst},
+        cursor_columns=("STLST",), after=after,
+    )
+
+
+def _build_t415t_query(
+    stlst: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.T415T@S4",
+        fields="MANDT, SPRAS, STLST, STTXT",
+        base_where="MANDT = :client AND SPRAS = :language AND STLST = :stlst",
+        base_binds={"client": MANDT, "language": "E", "stlst": stlst},
+        cursor_columns=("STLST",), after=after,
+    )
+
+
+def _build_t419s_query(
+    aenst: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.T419S@S4",
+        fields="MANDT, AENST, AEFLG, DTFLG, DLOCK",
+        base_where="MANDT = :client AND AENST = :aenst",
+        base_binds={"client": MANDT, "aenst": aenst},
+        cursor_columns=("AENST",), after=after,
+    )
+
+
+def _build_t419t_query(
+    aenst: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.T419T@S4",
+        fields="MANDT, SPRAS, AENST, AESTX",
+        base_where="MANDT = :client AND SPRAS = :language AND AENST = :aenst",
+        base_binds={"client": MANDT, "language": "E", "aenst": aenst},
+        cursor_columns=("AENST",), after=after,
+    )
+
+
+def _build_tcc01_query(
+    aetyp: str, after: tuple[Any, ...] | None, size: int,
+) -> tuple[str, Mapping[str, Any]]:
+    return _build_lexicographic_query(
+        source="SAPSR3.TCC01@S4",
+        fields="AETYP, AEOBJ, CCMAT, CCEQU, PLNTY, STLTY, PVSTY, CCDOK, SWO_OBJTYP, OBJACT, AETYP_PARENT",
+        base_where="AETYP = :aetyp",
+        base_binds={"aetyp": aetyp},
+        cursor_columns=("AETYP",), after=after,
+    )
+
+
 def _build_aufk_query(
     aufnr: str,
     after: tuple[Any, ...] | None,
@@ -1482,9 +1587,33 @@ def run_indexed_scope(
             "inspection_lot": base_binds.get("lot"),
         },
     )
+    cached_rows = store.read_rows(snapshot_scope)
     if result.get("scope_complete"):
         history_enabled = bool(getattr(indexer, "preserve_snapshot_history", False))
         result["snapshot_history_mode"] = "PRESERVED" if history_enabled else "LATEST_ONLY"
+        # A completed SQLite checkpoint can outlive or be newer than its ES documents.
+        # Rebuild the exact scope from durable rows before pruning or reporting success.
+        if result.get("status") == "COMPLETED_ALREADY":
+            expected_rows = int(result.get("total_rows", 0) or 0)
+            if len(cached_rows) != expected_rows:
+                raise RuntimeError(
+                    f"Completed SQLite scope cache mismatch for {index_object}: "
+                    f"checkpoint_rows={expected_rows}, cached_rows={len(cached_rows)}"
+                )
+            indexed_total = 0
+            for offset in range(0, len(cached_rows), page_size):
+                batch = cached_rows[offset:offset + page_size]
+                indexed = indexer.index_rows(
+                    index_object, scan_id, batch,
+                    idempotency_scope=base_scope, snapshot_id=snapshot_id,
+                )
+                if indexed != len(batch):
+                    raise RuntimeError(
+                        f"Elasticsearch reindex acknowledged {indexed} of {len(batch)} "
+                        f"cached {index_object} rows in batch offset={offset}; scope remains unverified"
+                    )
+                indexed_total += indexed
+            result["es_reindexed_from_durable_cache"] = indexed_total
         if history_enabled:
             result["stale_documents_pruned"] = 0
         else:
@@ -1523,7 +1652,7 @@ def run_indexed_scope(
         except Exception as status_exc:
             result["scope_status_index_status"] = "ERROR"
             result["scope_status_index_error"] = f"{type(status_exc).__name__}: {status_exc}"[:300]
-    return result, store.read_rows(snapshot_scope)
+    return result, cached_rows
 
 
 def _sap_date(value: Any) -> date | None:
@@ -1580,21 +1709,32 @@ def collect_order_bom_evidence(
     snapshot_id: str, scan_id: int, order_no: str, plant: str,
     afpo_rows: Sequence[Mapping[str, Any]], mvpp_order_row: Mapping[str, Any],
     finished_good_master: Mapping[str, Any],
+    resb_rows: Sequence[Mapping[str, Any]] = (),
+    resb_scope_complete: bool = False,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, int]]:
     """Collect order-selected BOM evidence through bounded unified MES MCP scopes.
 
-    The path is AFPO.VERID -> MKAL -> MAST -> STKO -> STAS -> STPO. STAS
-    determines the alternative-specific item-node set; STPO is never treated
-    as a complete alternative by itself. Engineering-change effectivity and
-    BOM-status customizing remain explicit validation gates.
+    The path is AFPO.VERID -> MKAL -> MAST -> AFKO -> STKO -> STAS -> STPO,
+    reconciled to the order's RESB component reservations. STAS determines the
+    alternative-specific item-node set; STPO is never treated as a complete
+    alternative by itself. AENST labels/editability flags are not used as
+    production-selection filters: exact AFKO/RESB/STPO lineage is the evidence.
     """
-    counts = {"MAST": 0, "STKO": 0, "STAS": 0, "STPO": 0}
+    counts = {"AFKO": 0, "MAST": 0, "STKO": 0, "STAS": 0, "STPO": 0}
     empty = {
         "status": "UNVERIFIED",
         "scope_complete": False,
         "read_only": True,
         "bom_evidence": [],
         "material_no": None,
+        "production_order_selection": {
+            "status": "UNVERIFIED",
+            "scope_complete": False,
+            "afko_header": None,
+            "afko_matches_selected_bom": False,
+            "resb_rows_returned": len(resb_rows),
+            "unmatched_material_items": [],
+        },
         "reason": None,
     }
     production_version: dict[str, Any] = {
@@ -1730,6 +1870,25 @@ def collect_order_bom_evidence(
         empty.update({"status": "UNVERIFIED_MAST_ASSIGNMENT", "material_no": material, "reason": "MAST assignment has no STLNR"})
         return empty, production_version, counts
 
+    afko_result, afko_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.AFKO@S4",
+        base_binds={"client": MANDT, "aufnr": str(order_no).strip().zfill(12)},
+        columns=("AUFNR",), directions=("ASC",),
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: AFKO MANDT/AUFNR/GSTRP/GLTRP/PLNBEZ/STLNR/STLAL/STLAN/PAENR",
+        builder=lambda after, size: _build_afko_order_header_query(order_no, after, size),
+        index_object="AFKO",
+        index_scope=f"AFKO:client={MANDT}:order={str(order_no).strip().zfill(12)}",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    counts["AFKO"] = len(afko_rows)
+    afko_header = afko_rows[0] if len(afko_rows) == 1 else None
+    afko_identity_verified = bool(
+        afko_result.get("scope_complete") and afko_header
+        and _material_key(afko_header.get("PLNBEZ")) == _material_key(material)
+        and _sap_date(afko_header.get("GSTRP")) == order_date
+    )
+
     stko_result, stko_rows = run_indexed_scope(
         worker=worker, caller=caller, store=store, indexer=indexer,
         source="SAPSR3.STKO@S4",
@@ -1764,7 +1923,7 @@ def collect_order_bom_evidence(
         snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
     )
     counts.update({"STKO": len(stko_rows), "STAS": len(stas_rows), "STPO": len(stpo_rows)})
-    all_scopes_complete = all(item.get("scope_complete") for item in (mast_result, stko_result, stas_result, stpo_result, mkal_result))
+    base_scopes_complete = all(item.get("scope_complete") for item in (mkal_result, mast_result, afko_result, stko_result, stas_result, stpo_result))
     latest_headers, invalid_header_dates, header_ambiguities = _latest_effective_rows(
         stko_rows, as_of=order_date, key_fields=("STLTY", "STLNR", "STLAL"), counter_field="STKOZ",
     )
@@ -1785,6 +1944,140 @@ def collect_order_bom_evidence(
     missing_item_nodes = sorted(selected_node_ids - item_node_ids)
     header = active_headers[0] if len(active_headers) == 1 else None
     selected_aennr = sorted({str(row.get("AENNR") or "").strip() for row in [*(active_headers or []), *active_nodes, *active_items] if str(row.get("AENNR") or "").strip()})
+
+    order_aufnr = str(order_no).strip().zfill(12)
+    afko_mismatches: list[str] = []
+    if afko_header is None:
+        afko_mismatches.append("AFKO_ORDER_HEADER_NOT_FOUND_OR_NOT_UNIQUE")
+    else:
+        if _material_key(afko_header.get("PLNBEZ")) != _material_key(material):
+            afko_mismatches.append("AFKO_PLNBEZ_DOES_NOT_MATCH_ORDER_MATERIAL")
+        if _sap_date(afko_header.get("GSTRP")) != order_date:
+            afko_mismatches.append("AFKO_GSTRP_DOES_NOT_MATCH_ORDER_START_DATE")
+        if str(afko_header.get("STLNR") or "").strip() != bom_number:
+            afko_mismatches.append("AFKO_STLNR_DOES_NOT_MATCH_SELECTED_BOM")
+        if str(afko_header.get("STLAL") or "").strip() != alternative:
+            afko_mismatches.append("AFKO_STLAL_DOES_NOT_MATCH_SELECTED_ALTERNATIVE")
+        if str(afko_header.get("STLAN") or "").strip() != usage:
+            afko_mismatches.append("AFKO_STLAN_DOES_NOT_MATCH_SELECTED_USAGE")
+    afko_bom_assignment_verified = bool(
+        afko_identity_verified and not afko_mismatches
+    )
+
+    def _same_key(left: Any, right: Any) -> bool:
+        return str(left or "").strip() == str(right or "").strip()
+
+    item_selection_observations: list[dict[str, Any]] = []
+    unmatched_material_items: list[dict[str, Any]] = []
+    selected_bom_resb_rows = [
+        row for row in resb_rows
+        if _same_key(row.get("AUFNR"), order_aufnr)
+        and _same_key(row.get("WERKS"), plant)
+        and _same_key(row.get("STLNR"), bom_number)
+        and _same_key(row.get("STLAL"), alternative)
+    ]
+    for item in active_items:
+        material_no = _material_key(item.get("IDNRK"))
+        item_aennr = str(item.get("AENNR") or "").strip()
+        item_key = {
+            "stlkn": str(item.get("STLKN") or "").strip(),
+            "stpoz": str(item.get("STPOZ") or "").strip(),
+            "posnr": str(item.get("POSNR") or "").strip(),
+            "aennr": item_aennr or None,
+            "material_no": material_no or None,
+            "postp": str(item.get("POSTP") or "").strip() or None,
+        }
+        if not material_no:
+            item_selection_observations.append({
+                **item_key,
+                "reservation_expected": False,
+                "status": "NON_MATERIAL_ITEM_NO_RESERVATION_EXPECTED",
+                "resb_match_count": 0,
+                "resb_matches": [],
+            })
+            continue
+        matches = [
+            row for row in selected_bom_resb_rows
+            if _same_key(row.get("STLKN"), item.get("STLKN"))
+            and _same_key(row.get("STPOZ"), item.get("STPOZ"))
+            and _same_key(row.get("AENNR"), item.get("AENNR"))
+            and _same_key(row.get("POSNR"), item.get("POSNR"))
+            and _material_key(row.get("MATNR")) == material_no
+        ]
+        if not matches:
+            unmatched_material_items.append(item_key)
+        item_selection_observations.append({
+            **item_key,
+            "reservation_expected": True,
+            "status": "MATCHED_RESB_RESERVATION" if matches else "UNMATCHED_RESB_RESERVATION",
+            "resb_match_count": len(matches),
+            "resb_matches": [
+                {
+                    "rsnum": str(row.get("RSNUM") or "").strip() or None,
+                    "rspos": str(row.get("RSPOS") or "").strip() or None,
+                    "xloek": str(row.get("XLOEK") or "").strip() or None,
+                    "issued_qty": row.get("ENMNG"),
+                }
+                for row in matches
+            ],
+        })
+
+    change_number_selection_observations: dict[str, dict[str, Any]] = {}
+    for aennr in selected_aennr:
+        change_items = [row for row in item_selection_observations if row.get("aennr") == aennr]
+        material_items = [row for row in change_items if row.get("reservation_expected")]
+        non_material_items = [row for row in change_items if not row.get("reservation_expected")]
+        unmatched_items = [row for row in material_items if row.get("status") != "MATCHED_RESB_RESERVATION"]
+        if (
+            afko_bom_assignment_verified and resb_scope_complete
+            and material_items and not unmatched_items
+        ):
+            observation_status = "OBSERVED_IN_PRODUCTION_ORDER_SELECTION"
+            observation_verified = True
+        elif (
+            afko_bom_assignment_verified and resb_scope_complete
+            and not material_items and non_material_items
+        ):
+            observation_status = "OBSERVED_NON_MATERIAL_BOM_ITEM"
+            observation_verified = True
+        else:
+            observation_status = "UNVERIFIED_NO_PRODUCTION_ORDER_ITEM_MATCH"
+            observation_verified = False
+        change_number_selection_observations[aennr] = {
+            "status": observation_status,
+            "verified": observation_verified,
+            "material_item_count": len(material_items),
+            "matched_material_item_count": sum(row.get("status") == "MATCHED_RESB_RESERVATION" for row in material_items),
+            "unmatched_material_items": unmatched_items,
+            "non_material_item_count": len(non_material_items),
+            "matched_resb_row_count": sum(int(row.get("resb_match_count") or 0) for row in material_items),
+        }
+
+    all_change_number_observations_verified = all(
+        row.get("verified") for row in change_number_selection_observations.values()
+    )
+    production_order_selection_complete = bool(
+        afko_bom_assignment_verified and resb_scope_complete
+        and not unmatched_material_items and all_change_number_observations_verified
+    )
+    production_order_selection = {
+        "status": "VERIFIED" if production_order_selection_complete else "UNVERIFIED",
+        "scope_complete": bool(afko_result.get("scope_complete") and resb_scope_complete),
+        "afko_header": afko_header,
+        "afko_matches_selected_bom": afko_bom_assignment_verified,
+        "afko_mismatches": afko_mismatches,
+        "resb_scope_complete": bool(resb_scope_complete),
+        "resb_rows_returned": len(resb_rows),
+        "resb_rows_for_selected_bom": len(selected_bom_resb_rows),
+        "material_item_count": sum(row.get("reservation_expected") for row in item_selection_observations),
+        "matched_material_item_count": sum(row.get("status") == "MATCHED_RESB_RESERVATION" for row in item_selection_observations),
+        "non_material_item_count": sum(not row.get("reservation_expected") for row in item_selection_observations),
+        "unmatched_material_items": unmatched_material_items,
+        "item_observations": item_selection_observations,
+        "change_number_observations": change_number_selection_observations,
+        "selection_basis": "AFKO order BOM assignment reconciled to RESB component rows and effective STPO item keys; RESB deletion state is retained as active/historical evidence, and document items without IDNRK do not require a material reservation.",
+    }
+
     header_uom = str(header.get("BMEIN") or "").strip().upper() if header else ""
     try:
         header_base_qty = float(header.get("BMENG") or 0) if header else 0.0
@@ -1801,20 +2094,287 @@ def collect_order_bom_evidence(
             item_qty = 0.0
         item["scaled_component_qty"] = item_qty * order_qty / header_base_qty if scaling_verified else None
         item["scaled_component_uom"] = str(item.get("MEINS") or "").strip().upper() if scaling_verified else None
+    # Reconcile change-master dates and exact engineering-change object assignments.
+    # AENST is captured as lifecycle/editability metadata; AEFLG means "status allows changes",
+    # not proof that an already-assigned historical BOM row is or is not effective.
+    validation_scope_results: list[dict[str, Any]] = []
+    aenr_results: dict[str, dict[str, Any]] = {}
+    aenoi_results: dict[str, dict[str, Any]] = {}
+    aenr_rows_by_number: dict[str, list[dict[str, Any]]] = {}
+    aenoi_rows_by_number: dict[str, list[dict[str, Any]]] = {}
+    bom_object_key = f"M{bom_number}"
+    for aennr in selected_aennr:
+        aenr_result, aenr_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.AENR@S4",
+            base_binds={"client": MANDT, "aennr": aennr},
+            columns=("AENNR",), directions=("ASC",),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: AENR MANDT/AENNR/AENST/DATUV/LVORM/ERLED/TEREL/NACHT/FLUSE/AETXT/AERNG/RLKEY/CCART",
+            builder=lambda after, size, key=aennr: _build_aenr_query(key, after, size),
+            index_object="AENR",
+            index_scope=f"AENR:client={MANDT}:change={aennr}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        aenr_results[aennr] = aenr_result
+        aenr_rows_by_number[aennr] = aenr_rows
+        validation_scope_results.append(aenr_result)
+        counts["AENR"] = counts.get("AENR", 0) + len(aenr_rows)
+
+        aeoi_result, aeoi_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.AEOI@S4",
+            base_binds={"client": MANDT, "aennr": aennr, "aetyp": "02", "objkt": bom_object_key},
+            columns=("AETYP", "OBJKT"), directions=("ASC", "ASC"),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: AEOI primary key MANDT/AENNR/AETYP/OBJKT; USOBJ is non-key metadata",
+            builder=lambda after, size, change=aennr, obj=bom_object_key: _build_aeoi_bom_query(change, obj, after, size),
+            index_object="AEOI",
+            index_scope=f"AEOI:client={MANDT}:change={aennr}:aetyp=02:objkt={bom_object_key}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        aenoi_results[aennr] = aeoi_result
+        aenoi_rows_by_number[aennr] = aeoi_rows
+        validation_scope_results.append(aeoi_result)
+        counts["AEOI"] = counts.get("AEOI", 0) + len(aeoi_rows)
+
+    change_status_codes = sorted({
+        str(row.get("AENST") or "").strip()
+        for rows in aenr_rows_by_number.values() for row in rows
+        if str(row.get("AENST") or "").strip()
+    })
+    t419s_rows_by_status: dict[str, list[dict[str, Any]]] = {}
+    t419t_rows_by_status: dict[str, list[dict[str, Any]]] = {}
+    t419s_results: dict[str, dict[str, Any]] = {}
+    t419t_results: dict[str, dict[str, Any]] = {}
+    for aenst in change_status_codes:
+        t419s_result, t419s_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.T419S@S4",
+            base_binds={"client": MANDT, "aenst": aenst},
+            columns=("AENST",), directions=("ASC",),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: T419S MANDT/AENST/AEFLG/DTFLG/DLOCK",
+            builder=lambda after, size, status=aenst: _build_t419s_query(status, after, size),
+            index_object="T419S",
+            index_scope=f"T419S:client={MANDT}:status={aenst}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        t419s_results[aenst] = t419s_result
+        t419s_rows_by_status[aenst] = t419s_rows
+        validation_scope_results.append(t419s_result)
+        counts["T419S"] = counts.get("T419S", 0) + len(t419s_rows)
+
+        t419t_result, t419t_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.T419T@S4",
+            base_binds={"client": MANDT, "language": "E", "aenst": aenst},
+            columns=("AENST",), directions=("ASC",),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: T419T MANDT/SPRAS/AENST/AESTX",
+            builder=lambda after, size, status=aenst: _build_t419t_query(status, after, size),
+            index_object="T419T",
+            index_scope=f"T419T:client={MANDT}:language=E:status={aenst}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        t419t_results[aenst] = t419t_result
+        t419t_rows_by_status[aenst] = t419t_rows
+        validation_scope_results.append(t419t_result)
+        counts["T419T"] = counts.get("T419T", 0) + len(t419t_rows)
+
+    t415s_result: dict[str, Any] = {"status": "NOT_QUERIED", "scope_complete": False}
+    t415t_result: dict[str, Any] = {"status": "NOT_QUERIED", "scope_complete": False}
+    t415s_rows: list[dict[str, Any]] = []
+    t415t_rows: list[dict[str, Any]] = []
+    stlst = str(header.get("STLST") or "").strip() if header else ""
+    if stlst:
+        t415s_result, t415s_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.T415S@S4",
+            base_binds={"client": MANDT, "stlst": stlst},
+            columns=("STLST",), directions=("ASC",),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: T415S MANDT/STLST/KZBDP/KZPAF/KZKLF/KZAPF/KZAUF/KZSME/KZRVA/KZAMS/DLOCK/AUPRF",
+            builder=lambda after, size, status=stlst: _build_t415s_query(status, after, size),
+            index_object="T415S",
+            index_scope=f"T415S:client={MANDT}:stlst={stlst}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        validation_scope_results.append(t415s_result)
+        counts["T415S"] = len(t415s_rows)
+
+        t415t_result, t415t_rows = run_indexed_scope(
+            worker=worker, caller=caller, store=store, indexer=indexer,
+            source="SAPSR3.T415T@S4",
+            base_binds={"client": MANDT, "language": "E", "stlst": stlst},
+            columns=("STLST",), directions=("ASC",),
+            schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: T415T MANDT/SPRAS/STLST/STTXT",
+            builder=lambda after, size, status=stlst: _build_t415t_query(status, after, size),
+            index_object="T415T",
+            index_scope=f"T415T:client={MANDT}:language=E:stlst={stlst}",
+            snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+        )
+        validation_scope_results.append(t415t_result)
+        counts["T415T"] = len(t415t_rows)
+
+    tcc01_result, tcc01_rows = run_indexed_scope(
+        worker=worker, caller=caller, store=store, indexer=indexer,
+        source="SAPSR3.TCC01@S4",
+        base_binds={"aetyp": "02"},
+        columns=("AETYP",), directions=("ASC",),
+        schema_id="SAPSR3.DD03L@S4 live DDIC verified 2026-12-15: TCC01 AETYP/AEOBJ/CCMAT/CCEQU/PLNTY/STLTY/PVSTY/CCDOK/SWO_OBJTYP/OBJACT/AETYP_PARENT",
+        builder=lambda after, size: _build_tcc01_query("02", after, size),
+        index_object="TCC01",
+        index_scope="TCC01:aetyp=02",
+        snapshot_id=snapshot_id, scan_id=scan_id, page_size=PAGE_SIZE,
+    )
+    validation_scope_results.append(tcc01_result)
+    counts["TCC01"] = len(tcc01_rows)
+    validation_scopes_complete = all(bool(item.get("scope_complete")) for item in validation_scope_results)
+    all_scopes_complete = base_scopes_complete and validation_scopes_complete and bool(resb_scope_complete)
+
+    selected_bom_rows = [*(active_headers or []), *active_nodes, *active_items]
+    change_number_checks: list[dict[str, Any]] = []
+    change_number_effectivity_reconciled = True
+    change_status_effectivity_semantics_unverified = False
+    for aennr in selected_aennr:
+        master_rows = aenr_rows_by_number.get(aennr, [])
+        assignment_rows = aenoi_rows_by_number.get(aennr, [])
+        master = master_rows[0] if len(master_rows) == 1 else None
+        assignment_row = assignment_rows[0] if len(assignment_rows) == 1 else None
+        status_code = str(master.get("AENST") or "").strip() if master else ""
+        status_rows = t419s_rows_by_status.get(status_code, [])
+        status_text_rows = t419t_rows_by_status.get(status_code, [])
+        status_row = status_rows[0] if len(status_rows) == 1 else None
+        status_text_row = status_text_rows[0] if len(status_text_rows) == 1 else None
+        status_text = str(status_text_row.get("AESTX") or "").strip() if status_text_row else ""
+        master_date = _sap_date(master.get("DATUV")) if master else None
+        related_bom_rows = [row for row in selected_bom_rows if str(row.get("AENNR") or "").strip() == aennr]
+        row_date_checks = [
+            {
+                "source_record": "STKO" if row in (active_headers or []) else "STAS" if row in active_nodes else "STPO",
+                "valid_from": str(row.get("DATUV") or "").strip(),
+                "master_valid_from": str(master.get("DATUV") or "").strip() if master else None,
+                "valid": bool(master_date and (row_date := _sap_date(row.get("DATUV"))) is not None and master_date <= row_date <= order_date),
+            }
+            for row in related_bom_rows
+        ]
+        assignment_matches_bom_object = bool(
+            assignment_row
+            and str(assignment_row.get("AETYP") or "").strip() == "02"
+            and str(assignment_row.get("OBJKT") or "").strip() == bom_object_key
+        )
+        assignment_date = _sap_date(assignment_row.get("OBJDT")) if assignment_row else None
+        assignment_date_valid = bool(assignment_date and assignment_date <= order_date)
+        status_customizing_complete = bool(status_row and status_text)
+        dates_valid = bool(row_date_checks) and all(item["valid"] for item in row_date_checks)
+        master_complete = bool(master and master_date and len(master_rows) == 1)
+        change_complete = bool(
+            aenr_results.get(aennr, {}).get("scope_complete")
+            and aenoi_results.get(aennr, {}).get("scope_complete")
+            and master_complete and assignment_matches_bom_object and assignment_date_valid
+            and dates_valid and status_customizing_complete
+        )
+        if not change_complete:
+            change_number_effectivity_reconciled = False
+        changes_allowed = _flag_is_x(status_row.get("AEFLG")) if status_row else False
+        valid_from_change_allowed = _flag_is_x(status_row.get("DTFLG")) if status_row else False
+        selection_observation = change_number_selection_observations.get(aennr, {
+            "status": "UNVERIFIED_NO_PRODUCTION_ORDER_ITEM_MATCH",
+            "verified": False,
+            "material_item_count": 0,
+            "matched_material_item_count": 0,
+            "unmatched_material_items": [],
+            "non_material_item_count": 0,
+            "matched_resb_row_count": 0,
+        })
+        if not status_customizing_complete or not selection_observation.get("verified"):
+            change_status_effectivity_semantics_unverified = True
+        change_number_checks.append({
+            "aennr": aennr,
+            "aenr": master,
+            "aenst": status_code or None,
+            "aenst_text": status_text or None,
+            "status_allows_changes": changes_allowed,
+            "valid_from_date_change_allowed": valid_from_change_allowed,
+            "status_effectivity_semantics": selection_observation.get("status"),
+            "production_selection_observation": selection_observation,
+            "aenoi_bom_assignment": assignment_row,
+            "object_assignment_matches_selected_bom_object": assignment_matches_bom_object,
+            "object_assignment_date_valid": assignment_date_valid,
+            "aenr_valid_from": str(master.get("DATUV") or "").strip() if master else None,
+            "bom_record_date_checks": row_date_checks,
+            "effectivity_and_object_assignment_verified": change_complete,
+        })
+
+    change_number_validation_complete = not selected_aennr or (
+        validation_scopes_complete and change_number_effectivity_reconciled
+    )
+    t415s_row = t415s_rows[0] if len(t415s_rows) == 1 else None
+    t415t_row = t415t_rows[0] if len(t415t_rows) == 1 else None
+    tcc01_row = tcc01_rows[0] if len(tcc01_rows) == 1 else None
+    required_bom_usage_flags = ("KZBDP", "KZPAF", "KZKLF", "KZAPF", "KZAUF")
+    bom_usage_flags = {
+        name: _flag_is_x(t415s_row.get(name)) if t415s_row else False
+        for name in ("KZBDP", "KZPAF", "KZKLF", "KZAPF", "KZAUF", "KZSME", "KZRVA")
+    }
+    bom_status_customizing_verified = bool(
+        stlst and t415s_result.get("scope_complete") and t415t_result.get("scope_complete")
+        and tcc01_result.get("scope_complete")
+        and t415s_row and t415t_row and str(t415t_row.get("STTXT") or "").strip()
+        and all(bom_usage_flags[name] for name in required_bom_usage_flags)
+        and tcc01_row and str(tcc01_row.get("STLTY") or "").strip() == "M"
+        and _flag_is_x(tcc01_row.get("CCMAT")) and _flag_is_x(tcc01_row.get("OBJACT"))
+    )
+    bom_status_customizing = {
+        "status": "VERIFIED" if bom_status_customizing_verified else "UNVERIFIED",
+        "stlst": stlst or None,
+        "status_text": str(t415t_row.get("STTXT") or "").strip() if t415t_row else None,
+        "usage_flags": bom_usage_flags,
+        "required_production_usage_flags": list(required_bom_usage_flags),
+        "production_usage_enabled": all(bom_usage_flags[name] for name in required_bom_usage_flags),
+        "object_category": tcc01_row,
+        "object_category_verified": bool(tcc01_row and str(tcc01_row.get("STLTY") or "").strip() == "M" and _flag_is_x(tcc01_row.get("CCMAT")) and _flag_is_x(tcc01_row.get("OBJACT"))),
+        "t415s": t415s_row,
+        "t415t": t415t_row,
+        "tcc01": tcc01_row,
+    }
+    change_number_validation = {
+        "status": "VERIFIED_DATE_AND_OBJECT_ASSOCIATION" if change_number_validation_complete else "UNVERIFIED",
+        "scope_complete": validation_scopes_complete,
+        "change_numbers": change_number_checks,
+        "aeoi_primary_key": ["MANDT", "AENNR", "AETYP", "OBJKT"],
+        "aeoi_cursor_key_under_exact_client_change_filters": ["AETYP", "OBJKT"],
+        "object_category": "02",
+        "selected_bom_object_key": bom_object_key,
+        "status_customizing": {
+            code: {
+                "t419s": (t419s_rows_by_status.get(code) or [None])[0],
+                "t419t": (t419t_rows_by_status.get(code) or [None])[0],
+            }
+            for code in change_status_codes
+        },
+        "effectivity_status_semantics_verified": not change_status_effectivity_semantics_unverified,
+        "effectivity_status_semantics_note": "T419S.AEFLG/DTFLG and T419T labels are retained as change-master maintenance metadata, not used as production-selection filters. For each selected AENNR, production selection is verified by reconciling the exact AFKO order BOM assignment and RESB component reservations to effective STPO item keys (STLNR/STLAL/STLKN/STPOZ/AENNR/POSNR/MATNR). RESB rows marked XLOEK remain historical explosion evidence; document items without IDNRK do not require material reservations. This evidence is scoped to the exact production order/BOM and is not a universal rule for every custom status. AEOI primary key is MANDT+AENNR+AETYP+OBJKT; USOBJ is non-key metadata and is not used to infer material/plant identity.",
+    }
+
     counts["STAS_EFFECTIVE_SELECTED"] = len(active_nodes)
     counts["STPO_EFFECTIVE_SELECTED"] = len(active_items)
     selection_complete = (
-        all_scopes_complete and len(active_headers) == 1 and bool(active_nodes)
+        base_scopes_complete and len(active_headers) == 1 and bool(active_nodes)
         and not missing_item_nodes and not header_ambiguities and not node_ambiguities
         and not item_ambiguities and not invalid_header_dates and not invalid_node_dates
-        and not invalid_item_dates
+        and not invalid_item_dates and production_order_selection_complete
     )
     unresolved = []
-    if selected_aennr:
+    if not afko_bom_assignment_verified:
+        unresolved.append("PRODUCTION_ORDER_BOM_ASSIGNMENT_NOT_RECONCILED")
+    if not resb_scope_complete:
+        unresolved.append("PRODUCTION_ORDER_RESB_SCOPE_INCOMPLETE")
+    if unmatched_material_items:
+        unresolved.append("PRODUCTION_ORDER_COMPONENT_SELECTION_NOT_RECONCILED")
+    if selected_aennr and not change_number_validation_complete:
         unresolved.append("CHANGE_NUMBER_EFFECTIVITY_NOT_RECONCILED")
+    if selected_aennr and change_status_effectivity_semantics_unverified:
+        unresolved.append("CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED")
     if header is None or not str(header.get("STLST") or "").strip():
         unresolved.append("BOM_STATUS_MISSING_OR_UNVERIFIED")
-    else:
+    elif not bom_status_customizing_verified:
         unresolved.append("BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED")
     if not scaling_verified:
         unresolved.append("BOM_BASE_QUANTITY_UOM_SCALING_UNVERIFIED")
@@ -1830,13 +2390,16 @@ def collect_order_bom_evidence(
         "effective_selection_nodes": active_nodes,
         "items": stpo_rows,
         "effective_selected_items": active_items,
+        "production_order_selection": production_order_selection,
+        "change_number_validation": change_number_validation,
+        "status_customizing": bom_status_customizing,
         "assignment_truncated_or_limited": not bool(mast_result.get("scope_complete")),
         "selection_nodes_truncated_or_limited": not bool(stas_result.get("scope_complete")),
         "items_truncated_or_limited": not bool(stpo_result.get("scope_complete")),
         "headers_truncated_or_limited": not bool(stko_result.get("scope_complete")),
     }
     bom = {
-        "status": "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM" if selection_complete else "INCOMPLETE_BOM_SELECTION_EVIDENCE",
+        "status": ("VERIFIED_EFFECTIVE_BOM_SELECTION" if selection_complete and not unresolved else "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM") if selection_complete else "INCOMPLETE_BOM_SELECTION_EVIDENCE",
         "scope_complete": bool(all_scopes_complete),
         "selection_complete": bool(selection_complete),
         "read_only": True,
@@ -1856,7 +2419,10 @@ def collect_order_bom_evidence(
         "selected_header": header,
         "effective_selection_nodes": active_nodes,
         "effective_selected_items": active_items,
+        "production_order_selection": production_order_selection,
         "change_numbers_seen": selected_aennr,
+        "change_number_validation": change_number_validation,
+        "bom_status_customizing": bom_status_customizing,
         "unresolved_validation_gates": unresolved,
         "missing_item_nodes": missing_item_nodes,
         "invalid_effectivity_date_counts": {
@@ -1865,7 +2431,15 @@ def collect_order_bom_evidence(
         "bom_evidence": [bom_group],
         "scope_statuses": {
             "MKAL": mkal_result.get("status"), "MAST": mast_result.get("status"),
+            "AFKO": afko_result.get("status"),
+            "RESB": "COMPLETE" if resb_scope_complete else "INCOMPLETE",
             "STKO": stko_result.get("status"), "STAS": stas_result.get("status"), "STPO": stpo_result.get("status"),
+            "AENR": {key: value.get("status") for key, value in aenr_results.items()},
+            "AEOI": {key: value.get("status") for key, value in aenoi_results.items()},
+            "T419S": {key: value.get("status") for key, value in t419s_results.items()},
+            "T419T": {key: value.get("status") for key, value in t419t_results.items()},
+            "T415S": t415s_result.get("status"), "T415T": t415t_result.get("status"),
+            "TCC01": tcc01_result.get("status"),
         },
     }
     return bom, production_version, counts
@@ -1975,7 +2549,30 @@ async def collect_matdoc_windows(
         checkpoint = store.load_checkpoint(snapshot_scope)
         if checkpoint is not None and checkpoint.scope_complete:
             cached_rows = store.read_rows(snapshot_scope)
+            if len(cached_rows) != checkpoint.rows_seen:
+                raise RuntimeError(
+                    f"Completed MATDOC SQLite cache mismatch: checkpoint_rows={checkpoint.rows_seen}, "
+                    f"cached_rows={len(cached_rows)}, scope={snapshot_scope}"
+                )
             all_rows.extend(cached_rows)
+            history_enabled = bool(getattr(indexer, "preserve_snapshot_history", False))
+            indexed_total = 0
+            for offset in range(0, len(cached_rows), PAGE_SIZE):
+                batch = cached_rows[offset:offset + PAGE_SIZE]
+                indexed = await asyncio.to_thread(
+                    indexer.index_rows,
+                    "MATDOC",
+                    scan_id,
+                    batch,
+                    idempotency_scope=base_scope,
+                    snapshot_id=snapshot_id,
+                )
+                if indexed != len(batch):
+                    raise RuntimeError(
+                        f"MATDOC ES reindex acknowledged {indexed} of {len(batch)} cached rows "
+                        f"at offset={offset}; scope={snapshot_scope}"
+                    )
+                indexed_total += indexed
             window_result = {
                 "date_from": start_iso,
                 "date_to": end_iso,
@@ -1985,14 +2582,19 @@ async def collect_matdoc_windows(
                 "pages_completed": checkpoint.pages_completed,
                 "scope_id": base_scope,
                 "resumed_completed_checkpoint": True,
+                "es_reindexed_from_durable_cache": indexed_total,
+                "snapshot_history_mode": "PRESERVED" if history_enabled else "LATEST_ONLY",
             }
-            try:
-                window_result["stale_documents_pruned"] = await asyncio.to_thread(
-                    indexer.prune_stale_scope, "MATDOC", base_scope, snapshot_id
-                )
-            except Exception as exc:
-                window_result["stale_prune_status"] = "ERROR"
-                window_result["stale_prune_error"] = f"{type(exc).__name__}: {exc}"[:300]
+            if history_enabled:
+                window_result["stale_documents_pruned"] = 0
+            else:
+                try:
+                    window_result["stale_documents_pruned"] = await asyncio.to_thread(
+                        indexer.prune_stale_scope, "MATDOC", base_scope, snapshot_id
+                    )
+                except Exception as exc:
+                    window_result["stale_prune_status"] = "ERROR"
+                    window_result["stale_prune_error"] = f"{type(exc).__name__}: {exc}"[:300]
             try:
                 await asyncio.to_thread(
                     indexer.index_scope_status,
@@ -2141,13 +2743,18 @@ async def collect_matdoc_windows(
         }
         if complete:
             window_result["status"] = "COMPLETED_WITH_ROWS" if rows_seen else "COMPLETED_EMPTY"
-            try:
-                window_result["stale_documents_pruned"] = await asyncio.to_thread(
-                    indexer.prune_stale_scope, "MATDOC", base_scope, snapshot_id
-                )
-            except Exception as exc:
-                window_result["stale_prune_status"] = "ERROR"
-                window_result["stale_prune_error"] = f"{type(exc).__name__}: {exc}"[:300]
+            history_enabled = bool(getattr(indexer, "preserve_snapshot_history", False))
+            window_result["snapshot_history_mode"] = "PRESERVED" if history_enabled else "LATEST_ONLY"
+            if history_enabled:
+                window_result["stale_documents_pruned"] = 0
+            else:
+                try:
+                    window_result["stale_documents_pruned"] = await asyncio.to_thread(
+                        indexer.prune_stale_scope, "MATDOC", base_scope, snapshot_id
+                    )
+                except Exception as exc:
+                    window_result["stale_prune_status"] = "ERROR"
+                    window_result["stale_prune_error"] = f"{type(exc).__name__}: {exc}"[:300]
             try:
                 await asyncio.to_thread(
                     indexer.index_scope_status,
@@ -2207,6 +2814,10 @@ def build_report(snapshot: dict[str, Any]) -> str:
         for key, value in finished_good.items() if isinstance(value, dict)
     }
     order_plan = snapshot.get("order_plan_summary", {}) or {}
+    bom_evidence = snapshot.get("streams", {}).get("BOM", {}) or {}
+    change_validation = bom_evidence.get("change_number_validation", {}) or {}
+    bom_status_customizing = bom_evidence.get("bom_status_customizing", {}) or {}
+    production_selection = bom_evidence.get("production_order_selection", {}) or {}
     finished_good_material = str(order_plan.get("PART_NO") or "").strip()
     finished_good_plant = str(order_plan.get("WERKS") or snapshot.get("plant") or "").strip()
     client = str(snapshot.get("client") or MANDT).strip()
@@ -2265,6 +2876,32 @@ def build_report(snapshot: dict[str, Any]) -> str:
         "",
         "## Open component evidence",
     ]
+    tick = chr(96)
+    bom_validation_lines = [
+        "",
+        "## Order-selected BOM validation",
+        f"- Selected BOM: {tick}{bom_evidence.get('bom_number', 'UNVERIFIED')}{tick} / alternative {tick}{bom_evidence.get('alternative', 'UNVERIFIED')}{tick} / status {tick}{bom_evidence.get('status', 'UNVERIFIED')}{tick}.",
+        f"- BOM status customizing: STLST {tick}{bom_status_customizing.get('stlst', 'UNVERIFIED')}{tick} — {tick}{bom_status_customizing.get('status_text', 'UNVERIFIED')}{tick}; production usage enabled {tick}{bom_status_customizing.get('production_usage_enabled', False)}{tick}; object category verified {tick}{bom_status_customizing.get('object_category_verified', False)}{tick}.",
+        f"- Change-number date/object reconciliation: {tick}{change_validation.get('status', 'UNVERIFIED')}{tick}; scope complete {tick}{change_validation.get('scope_complete', False)}{tick}.",
+        f"- Change-status selection semantics verified: {tick}{change_validation.get('effectivity_status_semantics_verified', False)}{tick}.",
+        f"- Production-order BOM assignment: AFKO match {tick}{production_selection.get('afko_matches_selected_bom', False)}{tick}; status {tick}{production_selection.get('status', 'UNVERIFIED')}{tick}.",
+        f"- Production-order component reconciliation: RESB scope complete {tick}{production_selection.get('resb_scope_complete', False)}{tick}; matched material items {production_selection.get('matched_material_item_count', 0)}/{production_selection.get('material_item_count', 0)}; unmatched {tick}{json.dumps(production_selection.get('unmatched_material_items', []), ensure_ascii=False)}{tick}.",
+        f"- Unresolved BOM gates: {tick}{json.dumps(bom_evidence.get('unresolved_validation_gates', []), ensure_ascii=False)}{tick}.",
+    ]
+    for change in change_validation.get("change_numbers", []):
+        bom_validation_lines.append(
+            f"- AENR {tick}{change.get('aennr')}{tick}: AENST {tick}{change.get('aenst')}{tick} / {tick}{change.get('aenst_text')}{tick}; "
+            f"DATUV {tick}{change.get('aenr_valid_from')}{tick}; status allows further changes {tick}{change.get('status_allows_changes')}{tick}; "
+            f"AEOI BOM object assignment verified {tick}{change.get('object_assignment_matches_selected_bom_object')}{tick}; "
+            f"date/object effectivity reconciled {tick}{change.get('effectivity_and_object_assignment_verified')}{tick}; "
+            f"production selection {tick}{change.get('status_effectivity_semantics', 'UNVERIFIED')}{tick}."
+        )
+    semantics_note = str(change_validation.get("effectivity_status_semantics_note") or "").strip()
+    if semantics_note:
+        bom_validation_lines.append(f"- Change-status interpretation: {semantics_note}")
+    evidence_insert_at = lines.index("## Evidence-based inference")
+    lines[evidence_insert_at:evidence_insert_at] = bom_validation_lines
+
     for component in snapshot.get("open_components", []):
         material = component.get("material_no")
         lines.append(
@@ -2479,7 +3116,7 @@ def main() -> int:
         material_scope_by_key: dict[tuple[str, str], dict[str, Any]] = {}
         try:
             # 1) Mine exact order component demand through the repaired worker.
-            resb_schema = "SAPSR3.RESB live DDIC verified 2026-12-07; primary key MANDT/RSNUM/RSPOS/RSART; query scope fixes MANDT/WERKS/AUFNR"
+            resb_schema = "SAPSR3.RESB live DDIC verified 2026-12-15; primary key MANDT/RSNUM/RSPOS/RSART; query scope fixes MANDT/WERKS/AUFNR and includes STLNR/STLAL/STLKN/STPOZ/AENNR/POSNR lineage"
             resb_result, resb_rows = run_indexed_scope(
                 worker=worker, caller=caller, store=store, indexer=indexer,
                 source="SAPSR3.RESB@S4",
@@ -2663,6 +3300,7 @@ def main() -> int:
                 headers_limited = any(item.get("headers_truncated_or_limited", False) for item in bom_groups)
                 assignments_limited = bool(bom_result.get("assignment_truncated_or_limited"))
                 snapshot["streams"]["BOM_INDEX_COUNTS"] = {
+                    "AFKO": 0,
                     "MAST": len(bom_assignments), "STKO": len(bom_headers), "STPO": len(bom_items), "STAS": len(bom_selection_nodes),
                     "assignment_truncated_or_limited": assignments_limited,
                     "headers_truncated_or_limited": headers_limited,
@@ -2703,8 +3341,9 @@ def main() -> int:
                 finished_good_master["status"] = "UNVERIFIED_NO_FINISHED_GOOD_KEY"
             snapshot["streams"]["FINISHED_GOOD_MASTER"] = finished_good_master
 
-            # 2b) Resolve the order-selected BOM only through AFPO.VERID -> MKAL ->
-            # MAST -> STKO -> STAS -> STPO. Do not fall back to material-only MAST.
+            # 2b) Resolve the order-selected BOM through AFPO.VERID -> MKAL -> MAST,
+            # then cross-check AFKO and reconcile STKO/STAS/STPO items to RESB. Do
+            # not fall back to material-only MAST or infer selection from AENST labels.
             if str(snapshot["order_plan_summary"].get("status", "")).startswith("VERIFIED"):
                 try:
                     bom_result, production_version_result, bom_index_counts = collect_order_bom_evidence(
@@ -2713,6 +3352,8 @@ def main() -> int:
                         plant=PLANT, afpo_rows=afpo_order_rows,
                         mvpp_order_row=mvpp_order_row,
                         finished_good_master=finished_good_master,
+                        resb_rows=resb_rows,
+                        resb_scope_complete=bool(resb_result.get("scope_complete")),
                     )
                     snapshot["streams"]["PRODUCTION_VERSION"] = production_version_result
                     snapshot["streams"]["BOM"] = bom_result
@@ -3591,5 +4232,14 @@ def main() -> int:
         return 0
 
 
+def _cli_main(argv: Sequence[str] | None = None) -> int:
+    """Validate CLI arguments before entering the side-effecting mining cycle."""
+    parser = argparse.ArgumentParser(
+        description="Bounded hourly Material Readiness evidence mining through authenticated MES MCP."
+    )
+    parser.parse_args(argv)
+    return main()
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(_cli_main())

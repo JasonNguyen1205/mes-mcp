@@ -11,8 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import sys
-from typing import Any, Dict, List
+from typing import Any, Dict
 
 import pytest
 
@@ -21,7 +20,7 @@ ES_URL = os.getenv("MES_MCP_ES_URL", "http://localhost:9200")
 
 
 def _make_client(es_url: str | None = None):
-    from mes_mcp.mining.es import MappingConfig, MiningElasticsearchClient
+    from mes_mcp.mining.es import MiningElasticsearchClient
 
     es_client_kw: Dict[str, Any] = {}
     if es_url:
@@ -44,7 +43,7 @@ class TestMappingConfig:
     """Verify MappingConfig generates correct field lists."""
 
     def test_default_ekbe_fields(self):
-        from mes_mcp.mining.es import mapping_config_for_object, _default_fields_for_object
+        from mes_mcp.mining.es import mapping_config_for_object
 
         cfg = mapping_config_for_object("EKBE")
         fields = {f.name: f for f in cfg.fields}
@@ -52,15 +51,32 @@ class TestMappingConfig:
         assert expected_keys.issubset(fields), f"Missing keys: {expected_keys - set(fields.keys())}"
 
     def test_default_mseg_fields(self):
-        from mes_mcp.mining.es import mapping_config_for_object, _default_fields_for_object
+        from mes_mcp.mining.es import mapping_config_for_object
 
         cfg = mapping_config_for_object("MSEG")
         fields = {f.name: f for f in cfg.fields}
         expected_keys = {"MATNR", "WERKS", "LGORT", "CHARG", "BWART"}
         assert expected_keys.issubset(fields), f"Missing keys: {expected_keys - set(fields.keys())}"
 
+    def test_bom_change_and_status_objects_have_explicit_mappings_and_keys(self):
+        from mes_mcp.mining.es import _INDEX_ROW_KEY_FIELDS, mapping_config_for_object
+
+        expected = {
+            "AENR": {"MANDT", "AENNR", "AENST", "DATUV", "AETXT"},
+            "AEOI": {"MANDT", "AENNR", "AETYP", "OBJKT", "USOBJ", "OITXT"},
+            "T415S": {"MANDT", "STLST", "KZBDP", "KZPAF", "KZKLF", "KZAPF", "KZAUF"},
+            "T415T": {"MANDT", "SPRAS", "STLST", "STTXT"},
+            "T419S": {"MANDT", "AENST", "AEFLG", "DTFLG"},
+            "T419T": {"MANDT", "SPRAS", "AENST", "AESTX"},
+            "TCC01": {"AETYP", "STLTY", "CCMAT", "OBJACT"},
+        }
+        for object_name, required_fields in expected.items():
+            mapped = {field.name for field in mapping_config_for_object(object_name).fields}
+            assert required_fields <= mapped, f"{object_name} missing {required_fields - mapped}"
+            assert _INDEX_ROW_KEY_FIELDS.get(object_name)
+
     def test_custom_fields_override_defaults(self):
-        from mes_mcp.mining.es import MappingConfig, mapping_config_for_object
+        from mes_mcp.mining.es import mapping_config_for_object
 
         cfg = mapping_config_for_object("CUSTOM")
         # CUSTOM falls through to default: one 'ALL' field in fields list.
@@ -70,17 +86,99 @@ class TestMappingConfig:
 class TestESClientIndex:
     """Test index creation and management (no real ES required for unit tests)."""
 
+    def _client_with_fake_indices(self, indices):
+        from types import SimpleNamespace
+
+        client = _make_client(es_url="http://invalid:9999")
+        client._client = SimpleNamespace(indices=indices)
+        return client
+
     def test_ensure_index_skips_existing(self):
         from mes_mcp.mining.es import MappingConfig, MappingField
 
-        # Create a client that will definitely fail to connect — but _make_client
-        # needs hosts. Use an impossible URL so the constructor succeeds.
-        client = _make_client(es_url="http://invalid:9999")
-        assert client is not None
+        class FakeIndices:
+            created = False
+
+            async def exists(self, *, index):
+                return True
+
+            async def create(self, **kwargs):
+                self.created = True
+                raise AssertionError("existing index must not be recreated")
+
+        fake = FakeIndices()
+        client = self._client_with_fake_indices(fake)
+        config = MappingConfig(fields=[MappingField(name="MANDT", type="keyword")], search_fields=[])
+
+        assert asyncio.run(client.ensure_index("RESB", config)) is True
+        assert fake.created is False
+        assert client._initialized["RESB"] is True
+
+    def test_ensure_index_handles_concurrent_create_race(self):
+        from types import SimpleNamespace
+        from mes_mcp.mining.es import MappingConfig, MappingField
+
+        class ResourceAlreadyExists(Exception):
+            body = {"error": {"type": "resource_already_exists_exception"}}
+            meta = SimpleNamespace(status=400)
+
+        class FakeIndices:
+            def __init__(self):
+                self.exists_results = iter([False, True])
+                self.create_calls = 0
+
+            async def exists(self, *, index):
+                return next(self.exists_results)
+
+            async def create(self, **kwargs):
+                self.create_calls += 1
+                raise ResourceAlreadyExists("index already exists")
+
+        fake = FakeIndices()
+        client = self._client_with_fake_indices(fake)
+        config = MappingConfig(fields=[MappingField(name="MANDT", type="keyword")], search_fields=[])
+
+        assert asyncio.run(client.ensure_index("RESB", config)) is True
+        assert fake.create_calls == 1
+        assert client._initialized["RESB"] is True
+
+    def test_ensure_index_propagates_unrelated_create_errors(self):
+        from types import SimpleNamespace
+        from mes_mcp.mining.es import MappingConfig, MappingField
+
+        class MappingError(Exception):
+            body = {"error": {"type": "mapper_parsing_exception"}}
+            meta = SimpleNamespace(status=400)
+
+        class FakeIndices:
+            async def exists(self, *, index):
+                return False
+
+            async def create(self, **kwargs):
+                raise MappingError("invalid mapping")
+
+        client = self._client_with_fake_indices(FakeIndices())
+        config = MappingConfig(fields=[MappingField(name="MANDT", type="keyword")], search_fields=[])
+
+        with pytest.raises(MappingError):
+            asyncio.run(client.ensure_index("RESB", config))
 
 
 class TestESSettings:
     """Verify ESSettings env-var configuration."""
+
+    def test_environment_overrides_connection_and_index_settings(self, monkeypatch):
+        from mes_mcp.mining.es import ESSettings
+
+        monkeypatch.setenv("MES_MCP_ES_URL", "http://127.0.0.1:9200")
+        monkeypatch.setenv("MES_MCP_ES_INDEX_PREFIX", "mr_acceptance_20261215")
+        monkeypatch.setenv("MES_MCP_ES_TIMEOUT_MS", "1234")
+
+        settings = ESSettings()
+
+        assert settings.es_url == "http://127.0.0.1:9200"
+        assert settings.index_prefix == "mr_acceptance_20261215"
+        assert settings.timeout_ms == 1234
 
     def test_defaults(self):
         from mes_mcp.mining.es import ESSettings
@@ -725,6 +823,11 @@ def test_stale_prune_uses_mapping_aware_exact_keyword_paths(monkeypatch, field_m
         def __init__(self):
             self.indices = FakeIndices()
             self.delete_kwargs = None
+            self.options_kwargs = None
+
+        def options(self, **kwargs):
+            self.options_kwargs = kwargs
+            return self
 
         async def delete_by_query(self, **kwargs):
             self.delete_kwargs = kwargs
@@ -735,9 +838,43 @@ def test_stale_prune_uses_mapping_aware_exact_keyword_paths(monkeypatch, field_m
     client = MiningElasticsearchClient(es_client=fake)
 
     assert asyncio.run(client.prune_stale_scope_docs("MCHB", "scope-a", "snapshot-b")) == 3
+    assert fake.options_kwargs == {"request_timeout": 30.0}
     query = fake.delete_kwargs["body"]["query"]["bool"]
     assert query["filter"] == [{"term": {expected_path: "scope-a"}}]
     assert query["must_not"] == [{"term": {expected_path.replace("_index_scope_id", "_snapshot_id"): "snapshot-b"}}]
+
+
+def test_stale_prune_supports_elasticsearch_object_api_response_body(monkeypatch):
+    from types import SimpleNamespace
+    from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient
+
+    class FakeIndices:
+        async def exists(self, *, index):
+            return True
+
+        async def get_mapping(self, *, index):
+            return SimpleNamespace(body={index: {"mappings": {"properties": {
+                "_index_scope_id": {"type": "keyword"},
+                "_snapshot_id": {"type": "keyword"},
+            }}}})
+
+    class FakeES:
+        def __init__(self):
+            self.indices = FakeIndices()
+            self.delete_kwargs = None
+
+        async def delete_by_query(self, **kwargs):
+            self.delete_kwargs = kwargs
+            return {"deleted": 2}
+
+    monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+    fake = FakeES()
+    client = MiningElasticsearchClient(es_client=fake)
+
+    assert asyncio.run(client.prune_stale_scope_docs("RESB", "scope-live", "snapshot-new")) == 2
+    query = fake.delete_kwargs["body"]["query"]["bool"]
+    assert query["filter"] == [{"term": {"_index_scope_id": "scope-live"}}]
+    assert query["must_not"] == [{"term": {"_snapshot_id": "snapshot-new"}}]
 
 
 def test_stale_prune_fails_closed_when_populated_index_has_no_exact_metadata_mapping(monkeypatch):

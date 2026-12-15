@@ -7,8 +7,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from mes_mcp.connectors.oracle_mes import (
+from mes_mcp.connectors.oracle_mes import (  # noqa: E402
     OraclePoolConfig,
+    _pool_metrics,
     _schema,
     _table,
     database_link_status,
@@ -18,6 +19,28 @@ from mes_mcp.connectors.oracle_mes import (
 
 
 class OracleMesScopeTests(unittest.TestCase):
+    def test_oracle_pool_metrics_reports_bounded_capacity_without_secrets(self) -> None:
+        from types import SimpleNamespace
+        import oracledb
+
+        metrics = _pool_metrics(SimpleNamespace(
+            opened=5, busy=3, max=20, min=1, wait_timeout=5000,
+            getmode=oracledb.POOL_GETMODE_TIMEDWAIT,
+        ))
+
+        self.assertEqual(metrics, {
+            "state": "available",
+            "sample_phase": "after_acquire",
+            "opened": 5,
+            "busy": 3,
+            "idle": 2,
+            "minimum": 1,
+            "maximum": 20,
+            "capacity_remaining": 15,
+            "getmode": "TIMEDWAIT",
+            "wait_timeout_ms": 5000,
+        })
+        self.assertNotIn("password", metrics)
     def test_supported_schemas(self) -> None:
         self.assertEqual(_schema("TRACE"), "TRACE")
         self.assertEqual(_schema("linecontrol"), "LINECONTROL")
@@ -112,7 +135,10 @@ class OracleMesScopeTests(unittest.TestCase):
             captured.update(kwargs)
             return object()
 
-        fake_oracledb = SimpleNamespace(create_pool=create_pool)
+        fake_oracledb = SimpleNamespace(
+            create_pool=create_pool,
+            POOL_GETMODE_TIMEDWAIT=42,
+        )
         with (
             patch.dict("os.environ", values, clear=True),
             patch.dict(sys.modules, {"oracledb": fake_oracledb}),
@@ -123,6 +149,7 @@ class OracleMesScopeTests(unittest.TestCase):
         self.assertEqual(captured["min"], 2)
         self.assertEqual(captured["max"], 8)
         self.assertEqual(captured["wait_timeout"], 7000)
+        self.assertEqual(captured["getmode"], 42)
         self.assertEqual(captured["dsn"], "oracle.example:1521/MES")
         self.assertEqual(captured["user"], "mes_ro")
         self.assertEqual(captured["password"], "offline-secret")

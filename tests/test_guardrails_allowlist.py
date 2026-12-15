@@ -72,7 +72,7 @@ class TestAllowListLayers(unittest.TestCase):
         raise AssertionError("SAP_OBJECTS not found in sap_oracle.py")
 
     def test_verified_bom_and_procurement_objects_are_in_business_allowlist(self):
-        required = {"EKET", "EKES", "EKKN", "MAST", "MKAL", "STAS", "STKO", "STPO"}
+        required = {"EKET", "EKES", "EKKN", "MAST", "MKAL", "STAS", "STKO", "STPO", "AENR", "AEOI", "T415S", "T415T", "T419S", "T419T", "TCC01"}
         actual = self._load_sap_objects()
         self.assertEqual(required - actual, set())
 
@@ -81,6 +81,27 @@ class TestAllowListLayers(unittest.TestCase):
         # approved SAP business-row sources in SAP_OBJECTS.
         forbidden = {"EINE", "RESBD", "T000"}
         self.assertEqual(forbidden & self._load_sap_objects(), set())
+
+    def test_sap_ddic_metadata_sources_require_exact_bound_keys(self):
+        import sys
+        root = Path(__file__).resolve().parent.parent
+        sys.path.insert(0, str(root / "src"))
+        from mes_mcp.guardrails import validate_read_only_sql
+
+        valid = [
+            "SELECT * FROM SAPSR3.DD03L@S4 WHERE TABNAME = :tabname",
+            "SELECT * FROM SAPSR3.DD04L@S4 WHERE ROLLNAME = :rollname",
+            "SELECT * FROM SAPSR3.DD04T@S4 WHERE ROLLNAME = :rollname AND DDLANGUAGE = :language",
+            "SELECT * FROM SAPSR3.DD07L@S4 WHERE DOMNAME = :domname",
+            "SELECT * FROM SAPSR3.DD07T@S4 WHERE DOMNAME = :domname AND DDLANGUAGE = :language",
+        ]
+        for sql in valid:
+            with self.subTest(sql=sql):
+                self.assertEqual(validate_read_only_sql(sql), sql)
+        with self.assertRaisesRegex(ValueError, "ROLLNAME"):
+            validate_read_only_sql("SELECT * FROM SAPSR3.DD04L@S4 WHERE 1=1")
+        with self.assertRaisesRegex(ValueError, "DDLANGUAGE"):
+            validate_read_only_sql("SELECT * FROM SAPSR3.DD04T@S4 WHERE ROLLNAME = :rollname")
 
     def test_no_ifs_prefix_in_allowlist(self):
         """IFS-named tables must NOT appear in the allowlist."""

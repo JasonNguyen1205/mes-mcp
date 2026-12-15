@@ -8,12 +8,14 @@ import logging
 import os
 import re
 import smtplib
+import time
 import urllib.error
 import urllib.request
 from email.message import EmailMessage
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
+import threading
 
 from ..query_timeout import validate_query_timeout_ms
 from ..ict.parser import (
@@ -135,6 +137,7 @@ def _pool():
         max=config.max_connections,
         increment=1,
         timeout=30,
+        getmode=oracledb.POOL_GETMODE_TIMEDWAIT,
         wait_timeout=config.wait_timeout_ms,
     )
 
@@ -142,6 +145,51 @@ def _pool():
 @lru_cache(maxsize=1)
 def get_pool():
     return _pool()
+
+
+_POOL_METRICS_LOCAL = threading.local()
+
+
+def _pool_metrics(pool: Any) -> dict[str, Any]:
+    """Return non-sensitive Oracle pool capacity and utilization metadata."""
+    try:
+        opened = int(pool.opened)
+        busy = int(pool.busy)
+        maximum = int(pool.max)
+        minimum = int(pool.min)
+        wait_timeout = int(pool.wait_timeout)
+        mode_value = pool.getmode
+        try:
+            import oracledb as oracle_driver
+
+            timedwait_mode = oracle_driver.POOL_GETMODE_TIMEDWAIT
+        except ImportError:
+            timedwait_mode = object()
+        getmode = "TIMEDWAIT" if mode_value == timedwait_mode else str(mode_value)
+    except (AttributeError, TypeError, ValueError):
+        return {"state": "unavailable"}
+    return {
+        "state": "available",
+        "sample_phase": "after_acquire",
+        "opened": opened,
+        "busy": busy,
+        "idle": max(0, opened - busy),
+        "minimum": minimum,
+        "maximum": maximum,
+        "capacity_remaining": max(0, maximum - opened),
+        "getmode": getmode,
+        "wait_timeout_ms": wait_timeout,
+    }
+
+
+def oracle_pool_metrics() -> dict[str, Any]:
+    """Return the pool snapshot captured immediately after the current query acquired a connection."""
+    captured = getattr(_POOL_METRICS_LOCAL, "last", None)
+    if isinstance(captured, dict):
+        return dict(captured)
+    if get_pool.cache_info().currsize == 0:
+        return {"state": "not_initialized"}
+    return _pool_metrics(get_pool())
 
 
 def _json_value(value: Any) -> Any:
@@ -198,7 +246,11 @@ def _rows(sql: str, binds: dict[str, Any] | None = None, limit: int = 200, timeo
     if not 1 <= limit <= 1000:
         raise ValueError("limit must be between 1 and 1000")
     pool = get_pool()
+    acquire_started = time.perf_counter()
     with pool.acquire() as conn:
+        metrics = _pool_metrics(pool)
+        metrics["acquire_latency_ms"] = round((time.perf_counter() - acquire_started) * 1000, 3)
+        _POOL_METRICS_LOCAL.last = metrics
         try:
             conn.call_timeout = timeout_ms
             with conn.cursor() as cur:
@@ -4329,7 +4381,6 @@ def resolve_so_routing(order_no: str, part_no: str) -> dict[str, Any]:
     # Determine caller-part routing and FG-part routing separately.
     # mes_routing currently serves as the FG-part route (backward-compatible alias).
     # Add distinct outputs so callers can see both when they differ.
-    caller_part_route: list[dict] = []
     caller_part_truncated = False
     caller_part_status = "unresolved"
     caller_part_rows_fetched: list[dict] = []
@@ -5349,6 +5400,7 @@ def read_only_query(
 ) -> dict[str, Any]:
     """Execute a bounded read-only SELECT/WITH query through the MES Oracle pool."""
 
+    _POOL_METRICS_LOCAL.last = {"state": "not_sampled"}
     statement = _validate_read_only_sql(sql).rstrip()
     # Normalize one optional SQL-client terminator before cache-keying/execution.
     if statement.endswith(";"):
@@ -5369,8 +5421,8 @@ def read_only_query(
         }
 
     # --- cache-aware get_or_compute (single-flight on miss) ---
-    def _compute(s: str, b: dict[str, Any] | None, l: int, t: int) -> list[dict[str, Any]]:
-        return _rows(s, b or {}, l, t)
+    def _compute(s: str, b: dict[str, Any] | None, limit: int, t: int) -> list[dict[str, Any]]:
+        return _rows(s, b or {}, limit, t)
 
     try:
         cache = _get_cache()

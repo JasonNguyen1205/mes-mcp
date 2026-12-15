@@ -87,6 +87,110 @@ def test_load_orders_validates_order_plant_and_duplicate(tmp_path: Path) -> None
         queue.load_orders(invalid_plant)
 
 
+def _validation_gated_report_payload(snapshot_id: str, **overrides: Any) -> dict[str, Any]:
+    payload: dict[str, Any] = {
+        "snapshot_id": snapshot_id,
+        "status": "PARTIAL",
+        "source_errors": [],
+        "incomplete_streams": [{
+            "stage": "BOM",
+            "reason": "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED",
+        }],
+        "streams": {
+            "BOM": {
+                "scope_complete": True,
+                "selection_complete": True,
+                "unresolved_validation_gates": [
+                    "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED"
+                ],
+                "change_number_validation": {
+                    "status": "VERIFIED_DATE_AND_OBJECT_ASSOCIATION",
+                    "scope_complete": True,
+                },
+                "bom_status_customizing": {"status": "VERIFIED"},
+            },
+            "PRODUCTION_PLAN": {
+                "scope_complete": False,
+                "status": "UNVERIFIED_SOURCE_EXCLUDED",
+            },
+        },
+    }
+    payload.update(overrides)
+    return payload
+
+
+def test_read_report_status_accepts_only_known_complete_bom_validation_gate(tmp_path: Path) -> None:
+    report_dir = tmp_path / "1031234"
+    report_dir.mkdir()
+    report = _validation_gated_report_payload("snapshot-validation-gate")
+    (report_dir / "latest.json").write_text(json.dumps(report), encoding="utf-8")
+    assert queue._read_report_status(report_dir, "snapshot-validation-gate") == "COMPLETE_WITH_VALIDATION_GATES"
+
+    unknown_gate = _validation_gated_report_payload(
+        "snapshot-validation-gate",
+        incomplete_streams=[{"stage": "BOM", "reason": "UNKNOWN_BOM_GATE"}],
+    )
+    (report_dir / "latest.json").write_text(json.dumps(unknown_gate), encoding="utf-8")
+    assert queue._read_report_status(report_dir, "snapshot-validation-gate") == "PARTIAL"
+
+    failed_scope = _validation_gated_report_payload(
+        "snapshot-validation-gate",
+        streams={
+            "BOM": {
+                "scope_complete": False,
+                "selection_complete": True,
+                "unresolved_validation_gates": ["CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED"],
+                "change_number_validation": {"status": "VERIFIED_DATE_AND_OBJECT_ASSOCIATION", "scope_complete": True},
+                "bom_status_customizing": {"status": "VERIFIED"},
+            },
+        },
+    )
+    (report_dir / "latest.json").write_text(json.dumps(failed_scope), encoding="utf-8")
+    assert queue._read_report_status(report_dir, "snapshot-validation-gate") == "PARTIAL"
+
+
+def test_queue_discovers_validation_gated_report_without_restarting_worker(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    orders = [{"order_no": "1031234", "plant": "6730"}]
+    orders_file = _orders_file(tmp_path, orders)
+    state_file = tmp_path / "cache" / "state.json"
+    state_file.parent.mkdir()
+    state_file.write_text(json.dumps({
+        "snapshot_id": "snapshot-validation-gate",
+        "orders": orders,
+        "completed_orders": [],
+        "order_results": {},
+        "cycle_complete": False,
+    }), encoding="utf-8")
+    report_dir = tmp_path / "reports" / "1031234"
+    report_dir.mkdir(parents=True)
+    (report_dir / "latest.json").write_text(
+        json.dumps(_validation_gated_report_payload("snapshot-validation-gate")),
+        encoding="utf-8",
+    )
+
+    def unexpected_worker(**kwargs: Any) -> dict[str, Any]:
+        raise AssertionError("complete validation-gated report must not restart mining")
+
+    monkeypatch.setattr(queue, "_run_order", unexpected_worker)
+    result = queue.run_queue(
+        orders_file=orders_file,
+        state_file=state_file,
+        report_root=tmp_path / "reports",
+        log_root=tmp_path / "logs",
+        budget_seconds=600,
+        max_workers=1,
+    )
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert result == 0
+    assert state["cycle_complete"] is True
+    assert state["cycle_status"] == "COMPLETED_WITH_VALIDATION_GATES"
+    assert state["completed_orders"] == ["1031234"]
+    assert state["order_results"]["1031234"]["status"] == "COMPLETED_WITH_VALIDATION_GATES"
+    assert state["order_results"]["1031234"]["report_status"] == "COMPLETE_WITH_VALIDATION_GATES"
+
+
 def test_queue_resumes_same_snapshot_and_skips_completed_orders(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     orders = [
         {"order_no": "1030901", "plant": "1020"},

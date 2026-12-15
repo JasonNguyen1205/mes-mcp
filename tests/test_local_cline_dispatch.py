@@ -421,6 +421,82 @@ def test_authenticated_bridge_caller_enforces_total_transport_deadline(monkeypat
         caller(TOOL_NAME, ARGS)
 
 
+def test_transient_classifier_recognizes_nested_mcp_connection_closed():
+    from mes_mcp.mining.local_cline_dispatch import _is_transient_bridge_exception
+
+    class McpError(Exception):
+        pass
+
+    transient = ExceptionGroup("bridge transport closed", [McpError("Connection closed")])
+    permanent = ExceptionGroup("bridge request rejected", [McpError("Invalid params")])
+
+    assert _is_transient_bridge_exception(transient) is True
+    assert _is_transient_bridge_exception(permanent) is False
+
+
+def test_transient_classifier_recognizes_local_cline_taskgroup_tool_error_only():
+    from mes_mcp.mining.local_cline_dispatch import _is_transient_bridge_exception
+
+    class MCPClientError(Exception):
+        pass
+
+    nested = ExceptionGroup("client session task group", [RuntimeError("no running event loop"), MCPClientError("Error executing tool mes_read_only_query: unhandled errors in a TaskGroup (1 sub-exception)")])
+    transient = ExceptionGroup("bridge tool task group", [nested])
+    invalid_sql = MCPClientError("Error executing tool mes_read_only_query: invalid SQL")
+    wrong_tool = MCPClientError("Error executing tool sap_query: unhandled errors in a TaskGroup")
+
+    assert _is_transient_bridge_exception(transient) is True
+    assert _is_transient_bridge_exception(invalid_sql) is False
+    assert _is_transient_bridge_exception(wrong_tool) is False
+
+
+def test_authenticated_bridge_retries_local_cline_taskgroup_error(monkeypatch):
+    import mes_mcp.mining.local_cline_dispatch as dispatch
+
+    monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 1)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_INITIAL_DELAY_SECONDS", 0)
+    monkeypatch.setattr(dispatch, "BRIDGE_RETRY_MAX_DELAY_SECONDS", 0)
+
+    class MCPClientError(Exception):
+        pass
+
+    class FlakyBridgeClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def call(self, name, arguments=None):
+            self.calls += 1
+            if self.calls == 1:
+                nested = ExceptionGroup(
+                    "client session task group",
+                    [
+                        RuntimeError("no running event loop"),
+                        MCPClientError(
+                            "Error executing tool mes_read_only_query: "
+                            "unhandled errors in a TaskGroup (1 sub-exception)"
+                        ),
+                    ],
+                )
+                raise ExceptionGroup("bridge tool task group", [nested])
+            return {
+                "schema_version": "1.0",
+                "result_type": "mes_read_only_query",
+                "source_tool": "mes_mcp-oracle_mes_read_only_query",
+                "result": RESULT,
+            }
+
+    client = FlakyBridgeClient()
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://127.0.0.1:4000/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: client,
+    )
+
+    assert caller(TOOL_NAME, ARGS) == RESULT
+    assert client.calls == 2
+
+
 def test_authenticated_bridge_logs_nested_exception_group_traceback(caplog, monkeypatch):
     import mes_mcp.mining.local_cline_dispatch as dispatch
     monkeypatch.setattr(dispatch, "BRIDGE_MAX_RETRIES", 0)

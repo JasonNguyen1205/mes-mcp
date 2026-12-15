@@ -28,6 +28,13 @@ RUNNER_PATH = ROOT / "scripts/material-readiness-mining/runner.py"
 RUNNER_LOCK_PATH = Path.home() / ".cache/mes-mcp/material-readiness/runner.lock"
 ALLOWED_PLANTS = {"1020", "6730"}
 MAX_CONCURRENT_WORKERS = 2
+NON_RETRYABLE_BOM_VALIDATION_GATES = {
+    "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED",
+}
+TERMINAL_REPORT_STATUSES = {
+    "COMPLETE_WITH_GAPS",
+    "COMPLETE_WITH_VALIDATION_GATES",
+}
 
 
 def _utc_now() -> str:
@@ -76,6 +83,44 @@ def _read_state(path: Path, orders: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
+def _is_complete_with_validation_gates(report: dict[str, Any]) -> bool:
+    """Recognize only known, non-retryable validation gates after all mining scopes finish."""
+    if report.get("source_errors"):
+        return False
+    incomplete = report.get("incomplete_streams")
+    if not isinstance(incomplete, list) or not incomplete:
+        return False
+    if any(
+        not isinstance(item, dict)
+        or str(item.get("stage") or "").strip().upper() != "BOM"
+        or str(item.get("reason") or "").strip().upper() not in NON_RETRYABLE_BOM_VALIDATION_GATES
+        for item in incomplete
+    ):
+        return False
+    streams = report.get("streams")
+    if not isinstance(streams, dict) or not streams:
+        return False
+    bom = streams.get("BOM")
+    if not isinstance(bom, dict) or not bom.get("scope_complete") or not bom.get("selection_complete"):
+        return False
+    change_validation = bom.get("change_number_validation") or {}
+    status_customizing = bom.get("bom_status_customizing") or {}
+    if (
+        change_validation.get("status") != "VERIFIED_DATE_AND_OBJECT_ASSOCIATION"
+        or not change_validation.get("scope_complete")
+        or status_customizing.get("status") != "VERIFIED"
+    ):
+        return False
+    unresolved = set(bom.get("unresolved_validation_gates") or [])
+    if not unresolved or not unresolved.issubset(NON_RETRYABLE_BOM_VALIDATION_GATES):
+        return False
+    for stream in streams.values():
+        if isinstance(stream, dict) and stream.get("scope_complete") is False:
+            if stream.get("status") != "UNVERIFIED_SOURCE_EXCLUDED":
+                return False
+    return True
+
+
 def _read_report_status(report_dir: Path, expected_snapshot_id: str) -> str:
     """Return a fail-closed status for the order's durable snapshot report."""
     report_path = report_dir / "latest.json"
@@ -88,11 +133,13 @@ def _read_report_status(report_dir: Path, expected_snapshot_id: str) -> str:
     if not isinstance(report, dict) or report.get("snapshot_id") != expected_snapshot_id:
         return "STALE_REPORT"
     status = str(report.get("status") or "").strip().upper()
-    if status != "COMPLETE_WITH_GAPS":
-        return status or "UNVERIFIED_REPORT"
-    if report.get("source_errors") or report.get("incomplete_streams"):
-        return "PARTIAL"
-    return "COMPLETE_WITH_GAPS"
+    if status == "COMPLETE_WITH_GAPS":
+        if report.get("source_errors") or report.get("incomplete_streams"):
+            return "PARTIAL"
+        return "COMPLETE_WITH_GAPS"
+    if status == "PARTIAL" and _is_complete_with_validation_gates(report):
+        return "COMPLETE_WITH_VALIDATION_GATES"
+    return status or "UNVERIFIED_REPORT"
 
 
 def _write_state(path: Path, state: dict[str, Any]) -> None:
@@ -190,7 +237,10 @@ def _run_order(
         return_code = result.returncode
         if return_code == 0:
             report_status = _read_report_status(Path(child_env["MR_MINING_REPORT_DIR"]), snapshot_id)
-            status = "COMPLETED" if report_status == "COMPLETE_WITH_GAPS" else f"INCOMPLETE_{report_status}"
+            status = {
+                "COMPLETE_WITH_GAPS": "COMPLETED",
+                "COMPLETE_WITH_VALIDATION_GATES": "COMPLETED_WITH_VALIDATION_GATES",
+            }.get(report_status, f"INCOMPLETE_{report_status}")
         else:
             report_status = _read_report_status(Path(child_env["MR_MINING_REPORT_DIR"]), snapshot_id)
             status = "FAILED"
@@ -242,14 +292,22 @@ def run_queue(
         state = _read_state(state_file, orders)
         snapshot_id = str(state["snapshot_id"])
         completed = set(state.get("completed_orders", []))
-        for order_no in list(completed):
+        for order in orders:
+            order_no = order["order_no"]
             report_status = _read_report_status(report_root / order_no, snapshot_id)
-            if report_status != "COMPLETE_WITH_GAPS":
-                completed.discard(order_no)
-                state.setdefault("order_results", {}).setdefault(order_no, {})["status"] = (
-                    f"INCOMPLETE_{report_status}_REQUIRES_RETRY"
+            if report_status in TERMINAL_REPORT_STATUSES:
+                completed.add(order_no)
+                result = state.setdefault("order_results", {}).setdefault(order_no, {})
+                result["status"] = (
+                    "COMPLETED_WITH_VALIDATION_GATES"
+                    if report_status == "COMPLETE_WITH_VALIDATION_GATES" else "COMPLETED"
                 )
-                state["order_results"][order_no]["report_status"] = report_status
+                result["report_status"] = report_status
+            elif order_no in completed:
+                completed.discard(order_no)
+                result = state.setdefault("order_results", {}).setdefault(order_no, {})
+                result["status"] = f"INCOMPLETE_{report_status}_REQUIRES_RETRY"
+                result["report_status"] = report_status
         state["completed_orders"] = sorted(completed)
         state["active_orders"] = []  # old active entries are resumable after process loss
         run_dir = log_root / snapshot_id
@@ -303,7 +361,13 @@ def run_queue(
                         }
                     state.setdefault("order_results", {})[order_no] = result
                     state["active_orders"] = [item for item in state.get("active_orders", []) if item != order_no]
-                    if result["status"] == "COMPLETED" and result["report_status"] == "COMPLETE_WITH_GAPS":
+                    if (
+                        result["status"] == "COMPLETED"
+                        and result["report_status"] == "COMPLETE_WITH_GAPS"
+                    ) or (
+                        result["status"] == "COMPLETED_WITH_VALIDATION_GATES"
+                        and result["report_status"] == "COMPLETE_WITH_VALIDATION_GATES"
+                    ):
                         completed.add(order_no)
                     elif result["status"] == "PAUSED_BUDGET_RESUMABLE":
                         state["cycle_status"] = "PAUSED_BUDGET_RESUMABLE"
@@ -313,11 +377,21 @@ def run_queue(
                     _write_state(state_file, state)
             state["active_orders"] = []
             state["cycle_complete"] = len(completed) == len(orders)
-            state["cycle_status"] = "COMPLETED" if state["cycle_complete"] else (
-                "PAUSED_BUDGET_RESUMABLE"
-                if any(item.get("status") == "PAUSED_BUDGET_RESUMABLE" for item in state.get("order_results", {}).values())
-                else "INCOMPLETE_RESUMABLE"
-            )
+            if state["cycle_complete"]:
+                has_validation_gates = any(
+                    state.get("order_results", {}).get(order_no, {}).get("report_status")
+                    == "COMPLETE_WITH_VALIDATION_GATES"
+                    for order_no in completed
+                )
+                state["cycle_status"] = (
+                    "COMPLETED_WITH_VALIDATION_GATES" if has_validation_gates else "COMPLETED"
+                )
+            else:
+                state["cycle_status"] = (
+                    "PAUSED_BUDGET_RESUMABLE"
+                    if any(item.get("status") == "PAUSED_BUDGET_RESUMABLE" for item in state.get("order_results", {}).values())
+                    else "INCOMPLETE_RESUMABLE"
+                )
             _write_state(state_file, state)
             print(json.dumps({
                 "snapshot_id": snapshot_id,
@@ -326,6 +400,7 @@ def run_queue(
                 "active_orders": state["active_orders"],
                 "max_workers": max_workers,
                 "cycle_complete": state["cycle_complete"],
+                "cycle_status": state["cycle_status"],
                 "state_file": str(state_file),
             }, indent=2))
             return 1 if had_failure else 0

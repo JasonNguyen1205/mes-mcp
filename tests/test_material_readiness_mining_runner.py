@@ -230,6 +230,8 @@ def test_resb_builder_is_narrow_and_uses_composite_keyset(monkeypatch):
     assert "SAPSR3.RESB@S4" in sql
     assert "MANDT = :mandt" in sql and "WERKS = :plant" in sql and "AUFNR = :aufnr" in sql
     assert "ORDER BY RSNUM ASC, RSPOS ASC, RSART ASC" in sql
+    for field in ("STLNR", "STLAL", "STLKN", "STPOZ", "AENNR", "POSNR"):
+        assert field in sql.split("FROM", 1)[0]
     assert binds == {"mandt": "500", "plant": "6730", "aufnr": "000001029568"}
     page_sql, page_binds = runner.build_resb_query(("0008366249", "0039", "1"), 100)
     assert "RSNUM > :after_rsnum OR (RSNUM = :after_rsnum AND RSPOS > :after_rspos)" in page_sql
@@ -279,6 +281,87 @@ def test_run_indexed_scope_creates_empty_index_and_material_addressable_scope_st
     assert status["status"] == "COMPLETED_EMPTY"
     assert status["material_no"] == "000000000001851960"
     assert status["plant"] == "6730" and status["client"] == "500"
+
+
+def test_run_indexed_scope_reindexes_completed_sqlite_cache_before_history_preservation():
+    cached_rows = [{"MATNR": "M1", "LGORT": "0001", "CHARG": "B1"}, {"MATNR": "M1", "LGORT": "0002", "CHARG": "B2"}]
+
+    class FakeWorker:
+        def run_scope(self, **kwargs):
+            return {
+                "scope_complete": True, "total_rows": 2, "pages_fetched": 1,
+                "status": "COMPLETED_ALREADY", "es_indexed": True,
+            }
+
+    class FakeStore:
+        def read_rows(self, scope_id):
+            return cached_rows
+
+    class FakeIndexer:
+        preserve_snapshot_history = True
+
+        def __init__(self):
+            self.index_calls = []
+            self.status_calls = []
+
+        def ensure_index(self, object_name):
+            return True
+
+        def index_rows(self, object_name, scan_id, rows, **kwargs):
+            self.index_calls.append((object_name, scan_id, list(rows), kwargs))
+            return len(rows)
+
+        def prune_stale_scope(self, *args):
+            raise AssertionError("history mode must not prune")
+
+        def index_scope_status(self, **kwargs):
+            self.status_calls.append(kwargs)
+            return "scope-doc-id"
+
+    indexer = FakeIndexer()
+    result, rows = runner.run_indexed_scope(
+        worker=FakeWorker(), caller=lambda _name, _arguments: {}, store=FakeStore(), indexer=indexer,
+        source="SAPSR3.MCHB@S4", base_binds={"client": "500", "plant": "6730", "material": "M1"},
+        columns=("LGORT", "CHARG"), directions=("ASC", "ASC"), schema_id="verified-mchb-cache-reindex",
+        builder=lambda after, size: runner._build_mchb_query("M1", after, size),
+        index_object="MCHB", index_scope="MCHB:client=500:plant=6730:material=M1",
+        snapshot_id="snapshot-history-reindex", scan_id=125, page_size=1,
+    )
+    assert rows == cached_rows
+    assert result["es_reindexed_from_durable_cache"] == 2
+    assert result["snapshot_history_mode"] == "PRESERVED"
+    assert result["stale_documents_pruned"] == 0
+    assert len(indexer.index_calls) == 2
+    assert [call[2] for call in indexer.index_calls] == [[cached_rows[0]], [cached_rows[1]]]
+    for object_name, scan_id, indexed_rows, kwargs in indexer.index_calls:
+        assert object_name == "MCHB" and scan_id == 125 and len(indexed_rows) == 1
+        assert kwargs["snapshot_id"] == "snapshot-history-reindex"
+    assert indexer.status_calls[0]["snapshot_id"] == "snapshot-history-reindex"
+
+
+def test_run_indexed_scope_fails_closed_when_completed_cache_row_count_mismatches():
+    class FakeWorker:
+        def run_scope(self, **kwargs):
+            return {"scope_complete": True, "total_rows": 2, "pages_fetched": 1, "status": "COMPLETED_ALREADY"}
+
+    class FakeStore:
+        def read_rows(self, scope_id):
+            return [{"MATNR": "M1"}]
+
+    class FakeIndexer:
+        preserve_snapshot_history = True
+        def ensure_index(self, object_name):
+            return True
+
+    with pytest.raises(RuntimeError, match="Completed SQLite scope cache mismatch"):
+        runner.run_indexed_scope(
+            worker=FakeWorker(), caller=lambda _name, _arguments: {}, store=FakeStore(), indexer=FakeIndexer(),
+            source="SAPSR3.MCHB@S4", base_binds={"client": "500", "plant": "6730", "material": "M1"},
+            columns=("LGORT", "CHARG"), directions=("ASC", "ASC"), schema_id="verified-mchb-cache-mismatch",
+            builder=lambda after, size: runner._build_mchb_query("M1", after, size),
+            index_object="MCHB", index_scope="MCHB:client=500:plant=6730:material=M1",
+            snapshot_id="snapshot-history-mismatch", scan_id=126, page_size=100,
+        )
 
 
 def test_run_indexed_scope_preserves_history_without_pruning_when_enabled():
@@ -615,6 +698,7 @@ def test_followup_iteration_does_not_truncate_qm_lots_or_inhouse_headers():
 
 def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, monkeypatch):
     class FakeIndexer:
+        preserve_snapshot_history = True
         def __init__(self):
             self.statuses, self.indexed_rows = [], []
         def ensure_index(self, object_name):
@@ -624,7 +708,7 @@ def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, m
             self.indexed_rows.extend(rows)
             return len(rows)
         def prune_stale_scope(self, object_name, scope_id, snapshot_id):
-            return 0
+            raise AssertionError("immutable history mode must not prune completed MATDOC scopes")
         def index_scope_status(self, **kwargs):
             self.statuses.append(kwargs)
             return "scope-status-id"
@@ -662,6 +746,89 @@ def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, m
     assert calls["count"] == 8 and result["scope_complete"] is True
     assert result["rows_returned"] == 7 and result["windows"][0]["pages_completed"] == 8
     assert len(indexer.indexed_rows) == 7
+    assert result["windows"][0]["snapshot_history_mode"] == "PRESERVED"
+    assert result["windows"][0]["stale_documents_pruned"] == 0
+
+
+def test_collect_matdoc_windows_reindexes_completed_sqlite_cache_in_history_mode(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(runner, "PAGE_SIZE", 1)
+    cached_rows = [
+        {"KEY1": "00000001", "KEY2": "00000001", "KEY3": "0000000001", "KEY4": "00", "KEY5": "00", "KEY6": "00", "MBLNR": "4900000001"},
+        {"KEY1": "00000002", "KEY2": "00000001", "KEY3": "0000000002", "KEY4": "00", "KEY5": "00", "KEY6": "00", "MBLNR": "4900000002"},
+    ]
+
+    class FakeStore:
+        def load_checkpoint(self, scope_id):
+            return SimpleNamespace(scope_complete=True, rows_seen=2, pages_completed=2)
+
+        def read_rows(self, scope_id):
+            return cached_rows
+
+    class FakeIndexer:
+        preserve_snapshot_history = True
+
+        def __init__(self):
+            self.index_calls = []
+            self.status_calls = []
+
+        def ensure_index(self, object_name):
+            assert object_name == "MATDOC"
+            return True
+
+        def index_rows(self, object_name, scan_id, rows, **kwargs):
+            self.index_calls.append((object_name, scan_id, list(rows), kwargs))
+            return len(rows)
+
+        def prune_stale_scope(self, *args):
+            raise AssertionError("immutable history mode must not prune cached MATDOC rows")
+
+        def index_scope_status(self, **kwargs):
+            self.status_calls.append(kwargs)
+            return "matdoc-scope-status-id"
+
+    indexer = FakeIndexer()
+    result = asyncio.run(runner.collect_matdoc_windows(
+        mcp=object(), material="000000000001851960", plant="6730", mandt="500",
+        date_from=runner.date(2026, 10, 1), date_to=runner.date(2026, 10, 1),
+        snapshot_id="snapshot-matdoc-cache", scan_id=457, store=FakeStore(), indexer=indexer,
+    ))
+    assert result["scope_complete"] is True
+    assert result["rows_returned"] == 2
+    window = result["windows"][0]
+    assert window["resumed_completed_checkpoint"] is True
+    assert window["es_reindexed_from_durable_cache"] == 2
+    assert window["snapshot_history_mode"] == "PRESERVED"
+    assert window["stale_documents_pruned"] == 0
+    assert len(indexer.index_calls) == 2
+    assert [call[2] for call in indexer.index_calls] == [[cached_rows[0]], [cached_rows[1]]]
+    assert all(call[3]["snapshot_id"] == "snapshot-matdoc-cache" for call in indexer.index_calls)
+    assert indexer.status_calls[0]["snapshot_id"] == "snapshot-matdoc-cache"
+
+
+def test_collect_matdoc_windows_fails_closed_on_completed_cache_row_mismatch(tmp_path):
+    from types import SimpleNamespace
+
+    class FakeStore:
+        def load_checkpoint(self, scope_id):
+            return SimpleNamespace(scope_complete=True, rows_seen=2, pages_completed=1)
+
+        def read_rows(self, scope_id):
+            return [{"KEY1": "00000001"}]
+
+    class FakeIndexer:
+        preserve_snapshot_history = True
+
+        def ensure_index(self, object_name):
+            return True
+
+    with pytest.raises(RuntimeError, match="Completed MATDOC SQLite cache mismatch"):
+        asyncio.run(runner.collect_matdoc_windows(
+            mcp=object(), material="000000000001851960", plant="6730", mandt="500",
+            date_from=runner.date(2026, 10, 1), date_to=runner.date(2026, 10, 1),
+            snapshot_id="snapshot-matdoc-cache-mismatch", scan_id=458, store=FakeStore(), indexer=FakeIndexer(),
+        ))
 
 
 def test_order_discovery_uses_mv_pp_order_keyset_and_aufk_cross_check(monkeypatch, tmp_path):
@@ -799,6 +966,60 @@ def test_build_report_uses_order_scoped_finished_good_identity():
     assert "MARA identity match `VERIFIED`" in report
     assert "MARC plant match `VERIFIED`" in report
     assert "20003377" not in report
+
+
+def test_build_report_includes_live_bom_change_and_status_validation():
+    snapshot = {
+        "snapshot_id": "snapshot-bom-validation",
+        "order_no": "1031364",
+        "plant": "6730",
+        "client": "500",
+        "status": "PARTIAL",
+        "read_only": True,
+        "inference": {"readiness_verdict": "UNVERIFIED"},
+        "streams": {
+            "BOM": {
+                "status": "VERIFIED_EFFECTIVE_BOM_SELECTION",
+                "bom_number": "00004141",
+                "alternative": "01",
+                "unresolved_validation_gates": [],
+                "bom_status_customizing": {
+                    "stlst": "01", "status_text": "01 Active with history reqmt",
+                    "production_usage_enabled": True, "object_category_verified": True,
+                },
+                "change_number_validation": {
+                    "status": "VERIFIED_DATE_AND_OBJECT_ASSOCIATION", "scope_complete": True,
+                    "effectivity_status_semantics_verified": True,
+                    "effectivity_status_semantics_note": "T419S.AEFLG/DTFLG are metadata; AFKO/RESB/STPO lineage verifies production selection.",
+                    "change_numbers": [{
+                        "aennr": "P004421159", "aenst": "02", "aenst_text": "02 - Inactive",
+                        "aenr_valid_from": "20240101", "status_allows_changes": False,
+                        "status_effectivity_semantics": "OBSERVED_IN_PRODUCTION_ORDER_SELECTION",
+                        "object_assignment_matches_selected_bom_object": True,
+                        "effectivity_and_object_assignment_verified": True,
+                        "production_selection_observation": {"matched_material_item_count": 2, "material_item_count": 2},
+                    }],
+                },
+                "production_order_selection": {
+                    "status": "VERIFIED", "scope_complete": True,
+                    "afko_matches_selected_bom": True, "resb_scope_complete": True,
+                    "material_item_count": 2, "matched_material_item_count": 2,
+                    "unmatched_material_items": [],
+                },
+            }
+        },
+    }
+    report = runner.build_report(snapshot)
+    tick = chr(96)
+    assert "## Order-selected BOM validation" in report
+    assert f"STLST {tick}01{tick} — {tick}01 Active with history reqmt{tick}" in report
+    assert f"AENR {tick}P004421159{tick}: AENST {tick}02{tick} / {tick}02 - Inactive{tick}" in report
+    assert "AEOI BOM object assignment verified" in report
+    assert "Production-order BOM assignment: AFKO match" in report
+    assert "Production-order component reconciliation: RESB scope complete" in report
+    assert "OBSERVED_IN_PRODUCTION_ORDER_SELECTION" in report
+    assert "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED" not in report
+    assert "T419S.AEFLG/DTFLG are metadata" in report
 
 
 def test_order_material_index_keeps_closed_and_fully_issued_resb_materials():
@@ -1205,6 +1426,18 @@ def test_afpo_order_output_query_is_exact_and_retains_output_uom_and_quantities(
     assert binds == {"client": "500", "aufnr": "000001031075"}
 
 
+def test_afko_order_header_query_is_exact_and_normalizes_aufnr():
+    sql, binds = runner._build_afko_order_header_query("1031364", None, 100)
+    assert "FROM SAPSR3.AFKO@S4" in sql
+    assert "MANDT = :client AND AUFNR = :aufnr" in sql
+    for field in ("GSTRP", "GLTRP", "PLNBEZ", "STLNR", "STLAL", "STLAN", "PAENR"):
+        assert field in sql.split("FROM", 1)[0]
+    assert binds == {"client": "500", "aufnr": "000001031364"}
+    page_sql, page_binds = runner._build_afko_order_header_query("1031364", ("000001031364",), 100)
+    assert "AUFNR > :after_aufnr" in page_sql
+    assert page_binds["after_aufnr"] == "000001031364"
+
+
 def test_order_selected_bom_builders_use_verified_keys_and_keyset_order():
     mkal_sql, mkal_binds = runner._build_mkal_query("000000000001841754", "6730", None, 500)
     assert "FROM SAPSR3.MKAL@S4" in mkal_sql
@@ -1253,21 +1486,49 @@ def test_collect_order_bom_evidence_uses_afpo_verid_and_stas_selected_nodes(monk
     rows_by_object = {
         "MKAL": [{"MANDT": "500", "MATNR": "000000000001841754", "WERKS": "6730", "VERID": "1X01", "ADATU": "20251218", "BDATU": "99991231", "BSTMI": 0, "BSTMA": 99999, "STLAN": "3", "STLAL": "01"}],
         "MAST": [{"MANDT": "500", "MATNR": "000000000001841754", "WERKS": "6730", "STLAN": "3", "STLNR": "00008738", "STLAL": "01", "LOSVN": 0, "LOSBS": 0}],
-        "STKO": [{"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STKOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "LOEKZ": "", "BMEIN": "ST", "BMENG": 1, "STLST": "01"}],
+        "AFKO": [{"MANDT": "500", "AUFNR": "000001031075", "GSTRP": "20261112", "GLTRP": "20261113", "PLNBEZ": "000000000001841754", "STLNR": "00008738", "STLAL": "01", "STLAN": "3", "PAENR": None}],
+        "STKO": [{"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STKOZ": "0001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": "", "LOEKZ": "", "BMEIN": "ST", "BMENG": 1, "STLST": "01"}],
         "STAS": [
-            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000001", "STASZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": ""},
-            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000002", "STASZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": ""},
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000001", "STASZ": "0001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": ""},
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000002", "STASZ": "0001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": ""},
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000003", "STASZ": "0001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": ""},
+            {"STLTY": "M", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000004", "STASZ": "0001", "DATUV": "20251212", "AENNR": "005000000001", "LKENZ": ""},
         ],
         "STPO": [
-            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000001", "STPOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "IDNRK": "00000000001825591", "MENGE": 10, "MEINS": "G", "POSTP": "L", "POSNR": "0010"},
-            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000002", "STPOZ": "0001", "DATUV": "20251212", "AENNR": "", "LKENZ": "", "IDNRK": "00000000001847650", "MENGE": 5, "MEINS": "M", "POSTP": "L", "POSNR": "0020"},
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000001", "STPOZ": "00000001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": "", "IDNRK": "00000000001825591", "MENGE": 10, "MEINS": "G", "POSTP": "L", "POSNR": "0010"},
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000002", "STPOZ": "00000001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": "", "IDNRK": "00000000001847650", "MENGE": 5, "MEINS": "M", "POSTP": "L", "POSNR": "0020"},
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000003", "STPOZ": "00000001", "DATUV": "20251212", "AENNR": "P004421159", "LKENZ": "", "IDNRK": None, "MENGE": 1, "MEINS": "EA", "POSTP": "D", "POSNR": "0030"},
+            {"STLTY": "M", "STLNR": "00008738", "STLKN": "00000004", "STPOZ": "00000001", "DATUV": "20251212", "AENNR": "005000000001", "LKENZ": "", "IDNRK": "00000000001850000", "MENGE": 2, "MEINS": "KG", "POSTP": "L", "POSNR": "0040"},
         ],
+        "AENR": [
+            {"MANDT": "500", "AENNR": "P004421159", "AENST": "02", "DATUV": "20240101", "AETXT": "Test change"},
+            {"MANDT": "500", "AENNR": "005000000001", "AENST": "10", "DATUV": "20221201", "AETXT": "Initial migration"},
+        ],
+        "AEOI": [
+            {"MANDT": "500", "AENNR": "P004421159", "AETYP": "02", "OBJKT": "M00008738", "USOBJ": "opaque internal-use object value", "OBJDT": "20231215", "OITXT": "BOM assignment"},
+            {"MANDT": "500", "AENNR": "005000000001", "AETYP": "02", "OBJKT": "M00008738", "USOBJ": "opaque internal-use object value", "OBJDT": "20221201", "OITXT": "BOM assignment"},
+        ],
+        "T419S": [
+            {"MANDT": "500", "AENST": "02", "AEFLG": "", "DTFLG": "X", "DLOCK": ""},
+            {"MANDT": "500", "AENST": "10", "AEFLG": "X", "DTFLG": "X", "DLOCK": ""},
+        ],
+        "T419T": [
+            {"MANDT": "500", "SPRAS": "E", "AENST": "02", "AESTX": "02 - Inactive"},
+            {"MANDT": "500", "SPRAS": "E", "AENST": "10", "AESTX": "10 - Development 1020/6730"},
+        ],
+        "T415S": [{"MANDT": "500", "STLST": "01", "KZBDP": "X", "KZPAF": "X", "KZKLF": "X", "KZAPF": "X", "KZAUF": "X", "KZSME": "X", "KZRVA": "X", "KZAMS": "", "DLOCK": "", "AUPRF": ""}],
+        "T415T": [{"MANDT": "500", "SPRAS": "E", "STLST": "01", "STTXT": "01 Active with history reqmt"}],
+        "TCC01": [{"AETYP": "02", "STLTY": "M", "CCMAT": "X", "OBJACT": "X"}],
     }
 
     def fake_run_indexed_scope(**kwargs):
         obj = kwargs["index_object"]
         calls.append(obj)
-        rows = rows_by_object.get(obj, [])
+        rows = list(rows_by_object.get(obj, []))
+        binds = kwargs.get("base_binds", {})
+        for bind_name, field_name in (("aennr", "AENNR"), ("aenst", "AENST"), ("objkt", "OBJKT")):
+            if bind_name in binds:
+                rows = [row for row in rows if str(row.get(field_name) or "").strip() == str(binds[bind_name]).strip()]
         return ({"status": "COMPLETED", "scope_complete": True, "pages_fetched": 1, "total_rows": len(rows)}, rows)
 
     monkeypatch.setattr(runner, "run_indexed_scope", fake_run_indexed_scope)
@@ -1277,21 +1538,110 @@ def test_collect_order_bom_evidence_uses_afpo_verid_and_stas_selected_nodes(monk
         afpo_rows=[{"MATNR": "000000000001841754", "VERID": "1X01", "MEINS": "ST", "PSMNG": 100}],
         mvpp_order_row={"GSTRP": "20261112"},
         finished_good_master={"MARA": {"scope_complete": True, "rows": [{"MATNR": "000000000001841754", "MEINS": "ST"}]}},
+        resb_rows=[
+            {"AUFNR": "000001031075", "WERKS": "6730", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000001", "STPOZ": "00000001", "AENNR": "P004421159", "MATNR": "00000000001825591", "POSNR": "0010", "RSNUM": "0000000001", "RSPOS": "0010", "XLOEK": "", "ENMNG": 0},
+            {"AUFNR": "000001031075", "WERKS": "6730", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000002", "STPOZ": "00000001", "AENNR": "P004421159", "MATNR": "00000000001847650", "POSNR": "0020", "RSNUM": "0000000001", "RSPOS": "0020", "XLOEK": "X", "ENMNG": 2},
+            {"AUFNR": "000001031075", "WERKS": "6730", "STLNR": "00008738", "STLAL": "01", "STLKN": "00000004", "STPOZ": "00000001", "AENNR": "005000000001", "MATNR": "00000000001850000", "POSNR": "0040", "RSNUM": "0000000001", "RSPOS": "0040", "XLOEK": "", "ENMNG": 0},
+        ],
+        resb_scope_complete=True,
     )
-    assert calls == ["MKAL", "MAST", "STKO", "STAS", "STPO"]
+    assert calls[:6] == ["MKAL", "MAST", "AFKO", "STKO", "STAS", "STPO"]
+    assert calls.count("AENR") == 2
+    assert calls.count("AEOI") == 2
+    assert calls.count("T419S") == 2
+    assert calls.count("T419T") == 2
+    assert calls[-3:] == ["T415S", "T415T", "TCC01"]
     assert version["status"] == "VERIFIED_SINGLE_VERSION"
-    assert bom["status"] == "EVIDENCE_COLLECTED_NOT_VALIDATED_BOM"
+    assert bom["status"] == "VERIFIED_EFFECTIVE_BOM_SELECTION"
     assert bom["selection_complete"] is True
     assert bom["bom_number"] == "00008738" and bom["alternative"] == "01"
     assert bom["mast_lot_size_match"] is None
     assert bom["mast_lot_size_validation"] == "NOT_APPLICABLE_PRODUCTION_VERSION_SELECTED"
-    assert [row["STLKN"] for row in bom["effective_selection_nodes"]] == ["00000001", "00000002"]
-    assert [row["scaled_component_qty"] for row in bom["effective_selected_items"]] == [1000.0, 500.0]
+    assert [row["STLKN"] for row in bom["effective_selection_nodes"]] == ["00000001", "00000002", "00000003", "00000004"]
+    assert [row["scaled_component_qty"] for row in bom["effective_selected_items"]] == [1000.0, 500.0, 100.0, 200.0]
     assert counts == {
-        "MAST": 1, "STKO": 1, "STAS": 2, "STPO": 2,
-        "STAS_EFFECTIVE_SELECTED": 2, "STPO_EFFECTIVE_SELECTED": 2,
+        "AFKO": 1, "MAST": 1, "STKO": 1, "STAS": 4, "STPO": 4,
+        "AENR": 2, "AEOI": 2, "T419S": 2, "T419T": 2,
+        "T415S": 1, "T415T": 1, "TCC01": 1,
+        "STAS_EFFECTIVE_SELECTED": 4, "STPO_EFFECTIVE_SELECTED": 4,
     }
-    assert "BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED" in bom["unresolved_validation_gates"]
+    assert "CHANGE_NUMBER_EFFECTIVITY_NOT_RECONCILED" not in bom["unresolved_validation_gates"]
+    assert "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED" not in bom["unresolved_validation_gates"]
+    assert "PRODUCTION_ORDER_COMPONENT_SELECTION_NOT_RECONCILED" not in bom["unresolved_validation_gates"]
+    assert "BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED" not in bom["unresolved_validation_gates"]
+    assert bom["production_order_selection"]["status"] == "VERIFIED"
+    assert bom["production_order_selection"]["afko_matches_selected_bom"] is True
+    assert bom["production_order_selection"]["matched_material_item_count"] == 3
+    assert bom["production_order_selection"]["material_item_count"] == 3
+    assert bom["production_order_selection"]["non_material_item_count"] == 1
+    assert bom["production_order_selection"]["unmatched_material_items"] == []
+    assert bom["change_number_validation"]["status"] == "VERIFIED_DATE_AND_OBJECT_ASSOCIATION"
+    assert bom["change_number_validation"]["effectivity_status_semantics_verified"] is True
+    changes_by_number = {row["aennr"]: row for row in bom["change_number_validation"]["change_numbers"]}
+    inactive_change = changes_by_number["P004421159"]
+    development_change = changes_by_number["005000000001"]
+    assert inactive_change["aenst_text"] == "02 - Inactive"
+    assert inactive_change["status_allows_changes"] is False
+    assert inactive_change["status_effectivity_semantics"] == "OBSERVED_IN_PRODUCTION_ORDER_SELECTION"
+    assert inactive_change["production_selection_observation"]["matched_material_item_count"] == 2
+    assert inactive_change["production_selection_observation"]["non_material_item_count"] == 1
+    assert inactive_change["object_assignment_matches_selected_bom_object"] is True
+    assert inactive_change["aenoi_bom_assignment"]["USOBJ"] == "opaque internal-use object value"
+    assert development_change["aenst_text"] == "10 - Development 1020/6730"
+    assert development_change["status_allows_changes"] is True
+    assert development_change["status_effectivity_semantics"] == "OBSERVED_IN_PRODUCTION_ORDER_SELECTION"
+    assert development_change["production_selection_observation"]["matched_material_item_count"] == 1
+    assert bom["change_number_validation"]["aeoi_primary_key"] == ["MANDT", "AENNR", "AETYP", "OBJKT"]
+    assert bom["bom_status_customizing"]["status"] == "VERIFIED"
+    assert bom["bom_status_customizing"]["production_usage_enabled"] is True
+
+    calls.clear()
+    unverified_bom, _, _ = runner.collect_order_bom_evidence(
+        worker=object(), caller=object(), store=object(), indexer=object(),
+        snapshot_id="snapshot-bom-no-resb", scan_id=124, order_no="000001031075", plant="6730",
+        afpo_rows=[{"MATNR": "000000000001841754", "VERID": "1X01", "MEINS": "ST", "PSMNG": 100}],
+        mvpp_order_row={"GSTRP": "20261112"},
+        finished_good_master={"MARA": {"scope_complete": True, "rows": [{"MATNR": "000000000001841754", "MEINS": "ST"}]}},
+        resb_rows=[], resb_scope_complete=True,
+    )
+    assert unverified_bom["selection_complete"] is False
+    assert unverified_bom["production_order_selection"]["status"] == "UNVERIFIED"
+    assert "PRODUCTION_ORDER_COMPONENT_SELECTION_NOT_RECONCILED" in unverified_bom["unresolved_validation_gates"]
+    assert "CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED" in unverified_bom["unresolved_validation_gates"]
+
+    rows_by_object["AFKO"][0]["STLNR"] = "00009999"
+    mismatched_bom, _, _ = runner.collect_order_bom_evidence(
+        worker=object(), caller=object(), store=object(), indexer=object(),
+        snapshot_id="snapshot-bom-afko-mismatch", scan_id=125, order_no="000001031075", plant="6730",
+        afpo_rows=[{"MATNR": "000000000001841754", "VERID": "1X01", "MEINS": "ST", "PSMNG": 100}],
+        mvpp_order_row={"GSTRP": "20261112"},
+        finished_good_master={"MARA": {"scope_complete": True, "rows": [{"MATNR": "000000000001841754", "MEINS": "ST"}]}},
+        resb_rows=[], resb_scope_complete=True,
+    )
+    assert mismatched_bom["production_order_selection"]["afko_matches_selected_bom"] is False
+    assert "PRODUCTION_ORDER_BOM_ASSIGNMENT_NOT_RECONCILED" in mismatched_bom["unresolved_validation_gates"]
+
+
+def test_bom_validation_query_builders_enforce_exact_source_scope():
+    sql, binds = runner._build_aenr_query("P004421159", None, 500)
+    assert "FROM SAPSR3.AENR@S4" in sql and "MANDT = :client AND AENNR = :aennr" in sql
+    assert binds == {"client": runner.MANDT, "aennr": "P004421159"}
+
+    sql, binds = runner._build_aeoi_bom_query("P004421159", "M00004141", None, 500)
+    assert "AENNR = :aennr AND AETYP = :aetyp AND OBJKT = :objkt" in sql
+    assert binds == {"client": runner.MANDT, "aennr": "P004421159", "aetyp": "02", "objkt": "M00004141"}
+
+    sql, binds = runner._build_t415t_query("01", None, 500)
+    assert "MANDT = :client AND SPRAS = :language AND STLST = :stlst" in sql
+    assert binds == {"client": runner.MANDT, "language": "E", "stlst": "01"}
+
+    sql, binds = runner._build_t419t_query("02", None, 500)
+    assert "MANDT = :client AND SPRAS = :language AND AENST = :aenst" in sql
+    assert binds == {"client": runner.MANDT, "language": "E", "aenst": "02"}
+
+    sql, binds = runner._build_tcc01_query("02", None, 500)
+    assert "FROM SAPSR3.TCC01@S4 WHERE AETYP = :aetyp" in sql
+    assert binds == {"aetyp": "02"}
 
 
 def test_collect_order_bom_evidence_fails_closed_without_afpo_verid(monkeypatch):
@@ -1512,3 +1862,22 @@ def test_main_rejects_missing_authenticated_dispatch_before_filesystem_or_runtim
     assert not report_dir.exists()
     assert not runner_lock.exists()
     assert not store_path.exists()
+
+
+def test_cli_help_exits_before_mining_side_effects(monkeypatch, capsys):
+    monkeypatch.setattr(runner, "main", lambda: pytest.fail("--help must not enter the mining cycle"))
+
+    with pytest.raises(SystemExit) as exc_info:
+        runner._cli_main(["--help"])
+
+    assert exc_info.value.code == 0
+    assert "Bounded hourly Material Readiness evidence mining" in capsys.readouterr().out
+
+
+def test_cli_rejects_unknown_arguments_before_mining_side_effects(monkeypatch):
+    monkeypatch.setattr(runner, "main", lambda: pytest.fail("invalid arguments must not enter the mining cycle"))
+
+    with pytest.raises(SystemExit) as exc_info:
+        runner._cli_main(["--unexpected-argument"])
+
+    assert exc_info.value.code == 2

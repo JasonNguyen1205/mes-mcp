@@ -202,6 +202,47 @@ class SapLinkHealthTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             query_sap_link('/SCWM/AQUA', 'SELECT * FROM SAPSR3.AQUA@S4', limit=1)
 
+    def test_query_sap_link_requires_narrow_bom_validation_scopes(self):
+        cases = {
+            "AENR": (("MANDT", "mandt", "500"), ("AENNR", "aennr", "005000000001")),
+            "AEOI": (("MANDT", "mandt", "500"), ("AENNR", "aennr", "005000000001"), ("AETYP", "aetyp", "02"), ("OBJKT", "objkt", "M00004141")),
+            "T415S": (("MANDT", "mandt", "500"), ("STLST", "stlst", "01")),
+            "T415T": (("MANDT", "mandt", "500"), ("SPRAS", "spras", "E"), ("STLST", "stlst", "01")),
+            "T419S": (("MANDT", "mandt", "500"), ("AENST", "aenst", "02")),
+            "T419T": (("MANDT", "mandt", "500"), ("SPRAS", "spras", "E"), ("AENST", "aenst", "02")),
+            "TCC01": (("AETYP", "aetyp", "02"),),
+        }
+        for table, filters in cases.items():
+            where = " AND ".join(f"{column} = :{bind}" for column, bind, _ in filters)
+            binds = {bind: value for _, bind, value in filters}
+            sql = f"SELECT * FROM SAPSR3.{table}@S4 WHERE {where}"
+            with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]) as rows:
+                result = query_sap_link(table, sql, limit=10, binds=binds)
+            self.assertEqual(result["rows_returned"], 0)
+            rows.assert_called_once()
+            for column, bind, _ in filters:
+                missing_sql = sql.replace(f"{column} = :{bind}", "1 = 1")
+                with self.subTest(table=table, column=column), self.assertRaisesRegex(ValueError, f"bound {column}"):
+                    query_sap_link(table, missing_sql, limit=10, binds=binds)
+
+    def test_query_sap_link_ddic_metadata_requires_source_specific_bound_filters(self):
+        valid_cases = [
+            ("DD04L", "ROLLNAME = :rollname", {"rollname": "KZBDP"}),
+            ("DD04T", "ROLLNAME = :rollname AND DDLANGUAGE = :language", {"rollname": "KZBDP", "language": "E"}),
+            ("DD07L", "DOMNAME = :domname", {"domname": "XFELD"}),
+            ("DD07T", "DOMNAME = :domname AND DDLANGUAGE = :language", {"domname": "XFELD", "language": "E"}),
+        ]
+        for table, predicate, binds in valid_cases:
+            sql = f"SELECT * FROM SAPSR3.{table}@S4 WHERE {predicate}"
+            with patch("mes_mcp.connectors.sap_oracle._sap_rows", return_value=[]) as rows:
+                result = query_sap_link("MARA", sql, limit=10, binds=binds)
+            self.assertEqual(result["rows_returned"], 0)
+            rows.assert_called_once()
+        with self.assertRaisesRegex(ValueError, "bound ROLLNAME"):
+            query_sap_link("MARA", "SELECT * FROM SAPSR3.DD04L@S4 WHERE 1=1", limit=10)
+        with self.assertRaisesRegex(ValueError, "bound DDLANGUAGE"):
+            query_sap_link("MARA", "SELECT * FROM SAPSR3.DD04T@S4 WHERE ROLLNAME=:rollname", limit=10, binds={"rollname": "KZBDP"})
+
     def test_ewm_stock_rejects_invalid_cursor_before_query(self):
         with patch('mes_mcp.connectors.sap_oracle._sap_rows') as rows:
             result = warehouse_managed_stock_evidence('20003565', '6730', '673D', '0000166037', after_cursor='bad')
@@ -432,6 +473,8 @@ class SapMcpAllowlistTests(unittest.TestCase):
         # Project SAP references include plant and MRP customizing tables.
         self.assertIn("T001W", SAP_OBJECTS)
         self.assertIn("T438T", SAP_OBJECTS)
+        for name in ("AENR", "AEOI", "T415S", "T415T", "T419S", "T419T", "TCC01"):
+            self.assertIn(name, SAP_OBJECTS)
         self.assertEqual(_metadata_identifier("vbep"), "VBEP")
         self.assertIn("MKPF", SAP_COMPATIBILITY_OBJECTS)
         self.assertIn("MSEG", SAP_COMPATIBILITY_OBJECTS)
@@ -462,6 +505,52 @@ class SapMcpAllowlistTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "Missing bind values.*MANDT"):
             _validate_sap_source(business_sql, {}, set(SAP_OBJECTS))
+
+    def test_bom_validation_sources_require_exact_client_and_business_keys(self):
+        from mes_mcp.tools.sap import _validate_sap_source
+
+        cases = {
+            "AENR": (("MANDT", "mandt"), ("AENNR", "aennr")),
+            "AEOI": (("MANDT", "mandt"), ("AENNR", "aennr"), ("AETYP", "aetyp"), ("OBJKT", "objkt")),
+            "T415S": (("MANDT", "mandt"), ("STLST", "stlst")),
+            "T415T": (("MANDT", "mandt"), ("SPRAS", "spras"), ("STLST", "stlst")),
+            "T419S": (("MANDT", "mandt"), ("AENST", "aenst")),
+            "T419T": (("MANDT", "mandt"), ("SPRAS", "spras"), ("AENST", "aenst")),
+            "TCC01": (("AETYP", "aetyp"),),
+        }
+        values = {"mandt": "500", "aennr": "005000000001", "aetyp": "02", "objkt": "M00004141", "stlst": "01", "spras": "E", "aenst": "02"}
+        for table, filters in cases.items():
+            where = " AND ".join(f"{column} = :{bind}" for column, bind in filters)
+            binds = {bind: values[bind] for _, bind in filters}
+            sql = f"SELECT * FROM SAPSR3.{table}@S4 WHERE {where}"
+            self.assertEqual(_validate_sap_source(sql, binds, set(SAP_OBJECTS)), sql)
+            for column, bind in filters:
+                missing_filter_sql = sql.replace(f"{column} = :{bind}", "1 = 1")
+                with self.subTest(table=table, column=column), self.assertRaisesRegex(ValueError, f"bound {column}"):
+                    _validate_sap_source(missing_filter_sql, binds, set(SAP_OBJECTS))
+        t415t_sql = "SELECT * FROM SAPSR3.T415T@S4 WHERE MANDT = :mandt AND SPRAS = :spras AND STLST = :stlst"
+        with self.assertRaisesRegex(ValueError, "bound SPRAS"):
+            _validate_sap_source(t415t_sql.replace("AND SPRAS = :spras", ""), {"mandt": "500", "stlst": "01"}, set(SAP_OBJECTS))
+
+    def test_ddic_metadata_sources_require_source_specific_bound_keys(self):
+        from mes_mcp.tools.sap import _validate_sap_source
+
+        cases = [
+            ("DD03L", "TABNAME", "tabname", {"tabname": "T415S"}),
+            ("DD04L", "ROLLNAME", "rollname", {"rollname": "KZBDP"}),
+            ("DD04T", "ROLLNAME", "rollname", {"rollname": "KZBDP", "language": "E"}),
+            ("DD07L", "DOMNAME", "domname", {"domname": "XFELD"}),
+            ("DD07T", "DOMNAME", "domname", {"domname": "XFELD", "language": "E"}),
+        ]
+        for table, filter_column, bind_name, binds in cases:
+            extra = " AND DDLANGUAGE = :language" if table in {"DD04T", "DD07T"} else ""
+            sql = f"SELECT * FROM SAPSR3.{table}@S4 WHERE {filter_column} = :{bind_name}{extra}"
+            self.assertEqual(_validate_sap_source(sql, binds, set(SAP_OBJECTS)), sql)
+            with self.subTest(table=table), self.assertRaises(ValueError):
+                _validate_sap_source(sql.replace(f"{filter_column} = :{bind_name}", "1 = 1"), binds, set(SAP_OBJECTS))
+        dd04t_sql = "SELECT * FROM SAPSR3.DD04T@S4 WHERE ROLLNAME = :rollname"
+        with self.assertRaisesRegex(ValueError, "DDLANGUAGE"):
+            _validate_sap_source(dd04t_sql, {"rollname": "KZBDP"}, set(SAP_OBJECTS))
 
     def test_catalog_metadata_uses_select_star_and_bounded_pagination(self):
         from mes_mcp.connectors.sap_oracle import object_columns
@@ -1105,7 +1194,23 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
             "count": 1,
             "read_only": True,
         }
-        with patch("mes_mcp.tools.sap.read_only_query", return_value=connector_result) as query:
+        pool_metrics = {
+            "state": "available",
+            "sample_phase": "after_acquire",
+            "opened": 4,
+            "busy": 2,
+            "idle": 2,
+            "minimum": 1,
+            "maximum": 12,
+            "capacity_remaining": 8,
+            "getmode": "TIMEDWAIT",
+            "wait_timeout_ms": 5000,
+            "acquire_latency_ms": 1.25,
+        }
+        with (
+            patch("mes_mcp.tools.sap.read_only_query", return_value=connector_result) as query,
+            patch("mes_mcp.tools.sap.oracle_pool_metrics", return_value=pool_metrics) as metrics,
+        ):
             async with Client(create_server(self._settings())) as client:
                 response = await client.call_tool(
                     "oracle_mes_read_only_query",
@@ -1124,6 +1229,8 @@ class UnifiedReadOnlyQueryToolTests(unittest.IsolatedAsyncioTestCase):
             limit=1,
             timeout_ms=5000,
         )
+        self.assertEqual(response.data["oracle_pool_metrics"], pool_metrics)
+        metrics.assert_called_once_with()
         self.assertEqual(response.data["page_limit"], 1)
         self.assertTrue(response.data["page_may_be_incomplete"])
         self.assertFalse(response.data["page_exhausted"])

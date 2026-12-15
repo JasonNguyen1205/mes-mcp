@@ -188,7 +188,11 @@ def validate_read_only_sql(sql: str) -> str:
         flags=re.IGNORECASE,
     )
     metadata_sources = {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_OBJECTS", "ALL_COL_COMMENTS"}
-    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
+    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T", "DD04L", "DD04T", "DD07L", "DD07T"}
+    ddic_filter_by_source = {
+        "DD03L": "TABNAME", "DD02L": "TABNAME", "DD02T": "TABNAME", "DD03T": "TABNAME",
+        "DD04L": "ROLLNAME", "DD04T": "ROLLNAME", "DD07L": "DOMNAME", "DD07T": "DOMNAME",
+    }
     for raw_source, raw_link in remote_refs:
         source = raw_source.replace('"', "").replace(" ", "").upper()
         link = raw_link.upper()
@@ -212,11 +216,13 @@ def validate_read_only_sql(sql: str) -> str:
         if source.startswith("SAPSR3."):
             table_name = source.split(".", 1)[1]
             if table_name in sap_ddic_metadata_sources:
-                # Dictionary tables are metadata-only and must be scoped to one
-                # bound table name; do not allow broad DDIC scans through the
-                # generic live-query tool.
-                if not re.search(r"\b(?:[A-Z][A-Z0-9_$#]*\.)?TABNAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
-                    raise ValueError("SAP DDIC metadata queries require a bound TABNAME filter")
+                # Dictionary tables are metadata-only and require their own exact
+                # key filter; language-dependent texts also require DDLANGUAGE.
+                filter_column = ddic_filter_by_source[table_name]
+                if not re.search(rf"\b{filter_column}\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
+                    raise ValueError(f"SAP DDIC metadata queries require a bound {filter_column} filter")
+                if table_name in {"DD04T", "DD07T"} and not re.search(r"\bDDLANGUAGE\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
+                    raise ValueError(f"{table_name} requires a bound DDLANGUAGE filter")
                 continue
             if table_name.startswith("/"):
                 if table_name.upper() not in SAP_NAMESPACED_OBJECTS:

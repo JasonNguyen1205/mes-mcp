@@ -2914,3 +2914,1000 @@ Read-only git status and git diff --check across all three repositories; all dif
 - Commit includes four paths: scripts/material-readiness-mining/runner.py (safe auth preflight diagnostics), tests/test_mining_auth_guard.py (two regressions), docs/reports/MATERIAL_READINESS_ENGINEERING_CONTINUATION_2026-12-15.md (gate reconciliation and runtime/storage evidence), and this checkpoint.
 - A concurrent read-only Elasticsearch index-growth collector appended one new line to docs/operations/evidence/elasticsearch-index-growth-hourly.jsonl at 2026-12-15T13:00:58+07. The appended record is a GET /_stats/docs,store?level=indices aggregate snapshot. This file was not staged, committed, or otherwise modified by this continuation; preserve the external collector output.
 - Final continuation status remains PARTIAL: 630 passed, 2 skipped; Gate 4 BLOCKED/UNVERIFIED; dedicated miner credential MISSING; Gates 3/6/8/10 require live runtime acceptance; worker/timer remain disabled/inactive. No production data or service state changed.
+
+
+## Material Readiness shared LiteLLM env alignment — START — 2026-12-15T13:05+07:00
+
+- Owner directive: use existing shared /home/jason_nguyen/.config/litellm/litellm.env for the Material Readiness miner.
+- Safety design: keep LITELLM_MASTER_KEY_FILE as a path setting; runner and authenticated Local Cline dispatch parse only LITELLM_MASTER_KEY. Do not import the entire shared env into the worker process. Shared file owner/mode verified as jason_nguyen:0600.
+- Scope: update only the user unit key-file path, reload user systemd manager, verify key presence without printing it, and keep worker/timer disabled/inactive. No worker run or service start.
+
+## Material Readiness shared LiteLLM env alignment — END — 2026-12-15T13:07+07:00
+
+- Updated only the future worker unit setting LITELLM_MASTER_KEY_FILE from the missing dedicated path to /home/jason_nguyen/.config/litellm/litellm.env. Reloaded the user systemd manager; loaded unit confirms the shared path. No EnvironmentFile directive was added, so unrelated variables from litellm.env are not injected into the worker environment.
+- Shared file metadata: owner jason_nguyen, mode 0600. Actual production key loaders in scripts/material-readiness-mining/runner.py and src/mes_mcp/mining/local_cline_dispatch.py both resolved a non-empty key from the shared file; value was never displayed.
+- Safety: worker service remains inactive/disabled; timer remains inactive/disabled. No worker run, SAP/Oracle query, ES write, SQLite operation, HTTP service restart or credential modification.
+- Targeted tests: tests/test_mining_auth_guard.py and tests/test_material_readiness_mining_runner.py passed (see command output). git diff --check passed.
+- Workspace changes: modified .cline/task/current.md and .cline/topics/material-readiness-worker-policy-20261206/current.md; changed external user unit /home/jason_nguyen/.config/systemd/user/mes-mcp-material-readiness-mining.service (one Environment path line). No added/deleted repo files. Preserved unrelated collector append in docs/operations/evidence/elasticsearch-index-growth-hourly.jsonl.
+- Remaining Material Readiness gates are unchanged: storage/recovery gate and live worker/ES/pool acceptance remain incomplete. Shared credential path is now configured and loader-verified; this does not mean worker activation is approved or safe yet.
+
+
+## PPDS current SAP live refresh — START — 2026-12-15T13:09:23+07:00
+
+- User explicitly requested current SAP live evidence instead of relying on the immutable indexed PPDS snapshot.
+- Scope carried forward from the immediately preceding PPDS report: SAP production order 1028255, client MANDT 500, source SAPSR3.ZTB_PPDS_HISTORY@S4. The request is interpreted as a current live refresh of this same order/source, not a request to broaden to other orders/plants.
+- Mandatory path: authenticated Local Cline MCP → unified MES MCP. First discover current live DDIC for ZTB_PPDS_HISTORY; then use only DDIC-verified explicit columns and the exact MANDT/ORDNO scope with SELECT-only, bind variables, deterministic bounded keyset pagination and explicit timeout.
+- Current source code confirms ZTB_PPDS_HISTORY is in the exact SAP_OBJECTS business-row allowlist. This does not waive live DDIC verification, row-scope filters or query guardrails.
+- Skill files loaded directly: .cline/skills/mes-mcp/SKILL.md, .cline/skills/sap/SKILL.md, .cline/skills/oracle/SKILL.md, .cline/skills/material-readiness/SKILL.md, .cline/skills/mes-reporting/SKILL.md; PPDS live paging contract reviewed.
+- No indexed-ES fallback is permitted for this current-fact request. No direct Oracle/SQL*Plus/SAP client, no production writes, no config/credential changes, no service restart, worker/timer activation, or Git history operations.
+- Initial inspection: target FVN-ML-001, Ubuntu 24.04.5 LTS, user jason_nguyen, workspace /home/jason_nguyen/mes-mcp. Local Cline MCP service active; its exposed bridge includes mes_read_only_query. HTTP MES MCP registry exposes sap_object_columns, sap_allowed_objects and oracle_mes_read_only_query, but all live business access will be invoked through Local Cline MCP task profiles only.
+
+
+## Material Readiness four-gate closure — START — 2026-12-15T13:12+07:00
+
+- User requested closure of all remaining items: SQLite backup/recovery, live worker E2E, Elasticsearch idempotency acceptance and Oracle pool headroom.
+- Revalidated Primary FVN-NB-151 via RDC and target FVN-ML-001 through mes-rdc; repository /home/jason_nguyen/mes-mcp, branch main, HEAD and origin/main 027564b68cf318d58cdb4f92a054e9463dd57519. Existing dirty files preserved.
+- Shared LiteLLM env path is configured and both production key loaders were previously verified against it without exposing key material. Worker/timer remain disabled/inactive.
+- Initial current I/O PSI: avg10 0.55, avg60 0.91, avg300 1.79; /dev/sda observed write await ~89.84 ms in the short sample, so no SQLite full scan/copy/restore is started until storage and active backup artifact state are inspected.
+- Execution policy: use isolated test namespace/store for ES and pool acceptance where possible; no production ES index/document mutation, no SAP writes, no worker/timer activation until gates pass.
+
+## PPDS current SAP live refresh — END — 2026-12-15T13:21:52+07:00
+
+- Live SAP S/4 read-only refresh completed for exact prior report scope: MANDT=500, ORDNO=000001028255, SAPSR3.ZTB_PPDS_HISTORY@S4.
+- Live DDIC via authenticated Local Cline MCP mes-mcp__sap_object_columns: VERIFIED_PAGE, 135 columns, exhausted page, DDIC key (MANDT, CREATE_DATE, CREATE_TIME, ITEM). Evidence task task-ac6d83d6cad8.
+- Live aggregate via authenticated Local Cline MCP → Unified MES MCP oracle_mes_read_only_query: 1,701 total rows; 1,701 distinct composite cursor tuples; zero null cursor fields. Evidence task task-a911e39d1fa4.
+- Latest tuple determined using ORDER BY CREATE_DATE DESC, CREATE_TIME DESC, ITEM DESC (not independent MAX(date)/MAX(time)): latest timestamp 20261214/235221, ITEM 122371. Evidence task task-803ce0eedc3e.
+- Exact latest timestamp query returned 21 rows, page_may_be_incomplete=false, page_exhausted=true; timestamp group is bounded and exhausted. Evidence task task-dfd5c254ccd2.
+- Live reconciliation against immutable capture timestamp 2026-12-14T19:08:13Z: 21 rows after capture; all 21 share latest timestamp 20261214/235221. Indexed count was 1,680; current live total is 1,701. Evidence task task-5a61a06db9d4.
+- Latest timestamp group aggregate: 21 rows, 21 distinct materials, one plant WERKS=6730, two raw CATEGORY values AC..AU, CATEGORY_TYPE 1..2, STATUS=2, all 21 raw IS_ISSUED=1, RELEASED NULL, STARTED NULL, FREI_DAT=00000000; raw QUANTITY range -38,400..9,600. No quantity sum. Evidence task task-12914fd3c36b.
+- Interpretation boundary: PPDS flags are raw planning/history values; IS_ISSUED is not physical issue/MES consumption; RELEASED/STARTED/status fields do not alone prove operational release/start; no Material Readiness verdict. TYPE/ORDTYPE binary payload semantics remain unresolved.
+- Report created: outputs/mes-mom-reports/2026-12-15/ppds/PPDS_HISTORY_LIVE_S4_ORDER_1028255_2026-12-15.md; SHA-256 9551dfee1fb920e1c5579838d1858aa04ed9041752e6998cff9dc2c7d40f28dc. No source code/configuration changes, no SAP writes, no ES access/mutation, no service restart, no worker/timer activation, no Git history operations.
+- Final status: LIVE SAP SCOPE VERIFIED; latest timestamp group exhausted; full 1,701 row-level history export not performed; Material Readiness remains outside this report proof boundary.
+
+
+## PPDS SAP live full-row export — START — 2026-12-15T13:32:17+07:00
+
+- User requested continuation: export all 1,701 rows directly from SAP S/4, exact MANDT=500 and ORDNO=000001028255.
+- Reuse live DDIC verified key (MANDT, CREATE_DATE, CREATE_TIME, ITEM); perform bounded deterministic keyset pages through authenticated Local Cline MCP → Unified MES MCP oracle_mes_read_only_query only.
+- Preserve raw values; no ES fallback, no quantity aggregation, no SAP writes, no service restart, no worker/timer activation.
+- Existing report/checkpoint and unrelated dirty workspace changes preserved.
+
+## PPDS SAP live full-row export — END — 2026-12-15T13:50:30+07:00
+
+- Exact scope unchanged: SAPSR3.ZTB_PPDS_HISTORY@S4, MANDT=500, ORDNO=000001028255. All reads were SELECT-only via authenticated Local Cline MCP -> Unified MES MCP oracle_mes_read_only_query.
+- Nine verified keyset pages retrieved 1,700 unique rows with the full 36-column explicit projection. Page sizes: 200, 200, 200, 100, 200, 200, 200, 200, 200. All returned result_status=VERIFIED, page_may_be_incomplete=true; no page was falsely marked terminal.
+- A separate exact-key query verified ITEM=122371 at 20261214/235221, but returned 16 columns only (task task-8fceff219a6b). Combined key validation: 1,701 distinct composite keys.
+- Continuation after cursor 20261214/235221/122361 returned zero rows with NOT_FOUND in task task-bd6f540ae783, inconsistent with the separate exact-key result. Retry task task-15dbd38e9de5 emitted no structured oracle_mes_read_only_query tool event and was rejected by Local Cline validator. Terminal keyset page remains UNVERIFIED.
+- Artifacts written under outputs/mes-mom-reports/2026-12-15/ppds/: 1,700-row 36-column JSONL and CSV; one-row 16-column supplemental JSON; page-level manifest. The combined set has 1,701 distinct keys but is NOT a complete 1,701-row full-projection export.
+- Export artifact SHA-256:
+- PPDS_HISTORY_LIVE_S4_ORDER_1028255_2026-12-15.jsonl: e9ddfd2617ac6e9a8b66811afebdacb3296adf80d234b2f0bbed24211a1aa1f8
+- PPDS_HISTORY_LIVE_S4_ORDER_1028255_2026-12-15.csv: 410ff2ed150ecf6c225a61a18b56e280796b08b904263190e848df357ff9de6d
+- PPDS_HISTORY_LIVE_S4_ORDER_1028255_SUPPLEMENT_2026-12-15.json: 22c548f98baaee16beb224a2d238c3e89e35c75030ba79189924685224055cad
+- PPDS_HISTORY_LIVE_S4_ORDER_1028255_MANIFEST_2026-12-15.json: 39d07aaa03e21789cfa2e77cbe0c2f1011d4356c3e43d4cca46913faef6821c3
+- Updated report: outputs/mes-mom-reports/2026-12-15/ppds/PPDS_HISTORY_LIVE_S4_ORDER_1028255_2026-12-15.md.
+- No SAP writes, ES access/mutation, service restart, worker/timer activation, config/credential changes, commit, or push. Existing unrelated dirty files remain untouched.
+- Final status: 1,700 full rows VERIFIED; 1 supplemental exact row VERIFIED at reduced projection; 1,701 distinct keys reconciled; terminal keyset and complete full projection remain PENDING/UNVERIFIED.
+
+## PPDS SAP live missing-row reconciliation — START — 2026-12-15
+
+- Continue exact scope SAPSR3.ZTB_PPDS_HISTORY@S4, MANDT=500, ORDNO=000001028255. Preserve all existing workspace changes and export artifacts.
+- Inspect prior query evidence: terminal keyset query bound ORDNO as unpadded `1028255`, while the separately verified exact-key query bound CHAR(12) as `000001028255`. The keyset query returned zero rows despite the exact-key row at (20261214,235221,122371). This is a concrete bind-normalization discrepancy candidate; it is not yet proven as the only cause.
+- Next perform one exact-key live read with the full same 36-column explicit projection, using the CHAR(12)-normalized order bind and exact cursor key. Do not alter source or use alternate DB clients. Then reconcile the export and update manifest/report only if the full row is verified.
+- All access remains authenticated Local Cline MCP -> unified MES MCP oracle_mes_read_only_query; SELECT-only, exact binds, bounded limit and timeout. No ES, writes, service restarts, worker/timer activation, credentials/config changes or Git history operations.
+
+
+## PPDS SAP live missing-row reconciliation — END — 2026-12-15T14:00+07:00
+
+- Root cause isolated: the failed terminal keyset task task-bd6f540ae783 bound ORDNO as unpadded 1028255, although live DDIC contract identifies ORDNO as CHAR(12). The exact-key row query and the successful terminal continuation both used canonical 000001028255.
+- Full-projection exact-key evidence: task task-c571a2ca0fa7; authenticated Local Cline MCP -> Unified MES MCP oracle_mes_read_only_query; result_status=VERIFIED, count=1, exact key (20261214, 235221, 122371), all 36 projected fields present.
+- Corrected keyset terminal evidence: task task-c3687e6d597a; same exact MANDT/ORDNO scope and cursor after (20261214, 235221, 122361); returned ITEM=122371; result_status=VERIFIED, count=1, page_may_be_incomplete=false, page_exhausted=true.
+- Appended the full 36-column row to the primary JSONL and CSV. Artifact validation passed: 1,701 JSONL rows, 1,701 CSV rows, 1,701 unique composite keys, all 36 columns present in every row; latest timestamp group still 21 rows.
+- Manifest now records FULL_PROJECTION_COMPLETE, full_row_projection_complete=true, terminal_keyset_page_verified=true, the canonical bind diagnosis, and the terminal page evidence. The older 16-column supplemental artifact is retained and marked superseded/redundant in the manifest/report.
+- Final SHA-256:
+  - JSONL: f29194b9b162879887c1882456b3bf660598ddc2fd480e55a0b0713730885ff5
+  - CSV: 4a58b2154c202014a657cc300ce79161f11b22a214172bc98026f942c92c0b73
+  - Supplement: 22c548f98baaee16beb224a2d238c3e89e35c75030ba79189924685224055cad
+  - Manifest: 3d092d659e317bd0dc40e2050c06ab06d3a39efe4f61beb9aad1f76fc6bb7229
+  - Report: 27b5b88a5904d7371ad3736ba828610967002a330f9823d808869f87d6abde43
+- No SAP writes, ES access/mutation, service restart, worker/timer activation, credential/configuration changes, commit or push. Existing unrelated dirty workspace changes were preserved.
+- Workspace delta for this reconciliation: modified .cline/task/current.md with START/END evidence; updated ignored report/export artifacts under outputs/mes-mom-reports/2026-12-15/ppds/. No source files added/deleted/modified by this reconciliation.
+- Final status: COMPLETE for exact SAP live export scope MANDT=500 / ORDNO=000001028255, 1,701 rows x 36 projected columns, terminal page verified. This does not establish Material Readiness or other orders/plants.
+
+## Material Readiness runtime acceptance continuation — START — 2026-12-15
+
+- Re-verified execution route: FVN-NB-151 primary through mes-rdc exec mes-mcp to FVN-ML-001; canonical workspace /home/jason_nguyen/mes-mcp; fetched origin; preserved existing dirty worktree.
+- Focused regression before this incremental test change: 244 passed, 1 skipped.
+- Found oracle_pool_metrics() is already attached in the source-level oracle_mes_read_only_query handler, but the live MCP service started at 12:46:04+07:00 while tools/sap.py was modified at 13:21 and connectors/oracle_mes.py at 13:49. The live bridge therefore does not yet expose the current source implementation. No restart is authorized in this continuation.
+- Live Local Cline bridge probe task task-976cf031cccb returned NOT_FOUND for the deliberate WHERE 1=0 no-row probe and omitted oracle_pool_metrics; task task-549fa83b36a2 returned UNVERIFIED / ORA-00904 because guessed column ORDER_NO is invalid in TRACE.MV_PP_ORDER. No row absence is inferred.
+- Storage gate remains unsafe: I/O PSI elevated; an existing 12.9 GB backup-copy process is blocked in D state during fsync and destination remains a temporary .copying artifact. Do not restart/kill it, delete artifacts, or launch another SQLite scan/backup.
+- This continuation adds a focused MCP contract assertion that the registered query tool returns pool metrics. It does not activate workers, timers, or services and does not query/write SAP or Elasticsearch.
+
+
+## Material Readiness runtime acceptance continuation — END — 2026-12-15T14:11:39+07:00
+
+- Added one focused contract assertion in tests/test_sap_mcp.py: the registered oracle_mes_read_only_query MCP tool must include the oracle_pool_metrics snapshot returned by the connector helper. No production source code was changed in this incremental step.
+- Regression rerun after the assertion: 244 passed, 1 skipped in 8.63s. Ruff on tests/test_sap_mcp.py PASS. py_compile for the affected connector/tool/runner/test modules PASS. git diff --check PASS.
+- Broad Ruff on all previously dirty files still reports 19 findings; comparison against HEAD shows 21 baseline findings across the same five files, so this continuation introduced no new Ruff diagnostics and removed two existing unused-import findings in mining/es.py.
+- Live Local Cline bridge probe task-976cf031cccb: deliberate zero-row query returned NOT_FOUND as expected; oracle_pool_metrics absent from the bridge payload. The earlier guessed-column probe task-549fa83b36a2 returned UNVERIFIED / ORA-00904 and was not treated as a data-absence result.
+- Root cause for absent live metrics is now evidenced: mes-mcp-http.service MainPID=3197413 started 2026-12-15 12:46:04+07:00, before tools/sap.py mtime 13:21 and oracle_mes.py mtime 13:49. Current source already imports oracle_pool_metrics and attaches it to the MCP query result. Live runtime has not loaded that source. No service restart was performed; restart authorization for this separate MR runtime activation has not been obtained.
+- Storage state improved but backup is not accepted: no copy/fsync process remains; source backup mr-snapshots-20261215T1345Z.sqlite3 and destination temp .mr-snapshots-20261215T1345Z.copying both remain approximately 13 GB. Destination has not been renamed/promoted or hash-verified. I/O PSI now avg10=0.42, avg60=3.54, avg300=36.11; /mnt/data_storage has 469 GB free and root has 146 GB free. Do not delete or promote the temp artifact until exact byte/hash/integrity checks are completed under stable I/O.
+- mes-mcp-material-readiness-mining.service and its timer remain inactive and disabled. No worker E2E, Elasticsearch write/idempotency acceptance, or live MR snapshot mutation was performed.
+- Workspace changes this continuation: modified tests/test_sap_mcp.py (+19/-1) and appended this START/END evidence to .cline/task/current.md. All other dirty files are pre-existing and preserved. No source files added/deleted; no service restart, SAP write, ES write, credential/config change, commit or push.
+- Final status: local contract test COMPLETED; live pool metrics publication PENDING (runtime stale); storage backup integrity PENDING; worker E2E and ES acceptance PENDING. Material Readiness remains UNVERIFIED.
+
+## Material Readiness pool-metrics runtime activation — START — 2026-12-15
+
+- Project Owner authorized restarting only the user-level mes-mcp-http.service to load the current oracle_pool_metrics implementation.
+- Verified service is user-level at ~/.config/systemd/user/mes-mcp-http.service; system-level systemctl is not the owning manager.
+- Existing worker runner PID 4055100 was observed; it was not started or stopped in this action.
+- No worker/timer activation, SAP/ES writes, credential/config changes, or production cutover.
+
+## Material Readiness pool-metrics runtime activation — START — 2026-12-15T14:19+07:00
+
+- Project Owner authorized restarting only mes-mcp-http.service. The owning unit is user-level: ~/.config/systemd/user/mes-mcp-http.service; the system-level unit lookup is not applicable.
+- Pre-action user service process was PID 3197413 (started 12:46:04+07); source mtimes were sap.py 13:21:59 and oracle_mes.py 13:49:17.
+- No worker/timer was intentionally started. A separate runner process PID 4055100 (parent 4055080, start 14:14:57) was discovered during inspection while its systemd service and timer remained inactive/disabled; it was not modified.
+
+## Material Readiness pool-metrics runtime activation — END — 2026-12-15T14:22+07:00
+
+- Restarted only the user-level mes-mcp-http.service. Verified active/running, new MainPID=4060199, ExecMainStartTimestamp=14:19:13+07, NRestarts=0. New process start is later than both source mtimes.
+- Loopback listener 127.0.0.1:8000 is owned by PID 4060199. MCP initialize probe to /mcp did not return within 10 seconds; GET probes to / and /health did not return within 3 seconds, while /ready and /mcp GET returned 404. Therefore live MCP tools/list and oracle_mes_read_only_query payload verification remain UNVERIFIED; no claim is made that oracle_pool_metrics has been observed in a live tool response.
+- Local Cline MCP bridge at 10.100.10.156:8765 returned 401 without bearer authentication. Authenticated bridge invocation was not attempted because it would require accessing a process-held credential outside the approved direct tool flow.
+- Material Readiness mining systemd service and timer remain inactive/disabled. The pre-existing runner PID 4055100 remains running and was not stopped or modified. No SAP/ES writes, credentials/config changes, or other service restarts.
+- No production source changes were made during this activation. Existing dirty worktree changes were preserved.
+
+## Material Readiness existing E2E runner observation — START — 2026-12-15T14:22+07:00
+
+- During read-only verification, discovered pre-existing process tree PID 4055080 -> 4055100, launched at 14:14:57 with /tmp/mr-worker-e2e/orders.json and test report/log roots. This process was not started, stopped, or modified by this restart action.
+- Its systemd Material Readiness service and timer remain inactive/disabled. The standalone runner is nevertheless active.
+
+## Material Readiness existing E2E runner observation — END — 2026-12-15T14:23+07:00
+
+- State file shows order 1031102 / plant 6730 FAILED, return_code=1, report_status=PARTIAL. Log root cause: Elasticsearch BadRequestError 400 resource_already_exists_exception while creating mr_acceptance_20261215_worker_resb (already exists). This is a test-index idempotency/ensure-index defect candidate; do not delete the index.
+- Order 1031364 / plant 6730 remains active. Its runner has checkpointed EBAN pages through page 10, 5,000 rows, and issued bulk writes to the isolated mr_acceptance_20261215_worker_eban index. Cycle is not complete.
+- The restarted HTTP service PID 4060199 is accepting MCP HTTP traffic (journal shows POST/GET/DELETE /mcp 200/202 at 14:22:34-14:22:35). This proves runtime reachability, not the presence of oracle_pool_metrics in the specific query payload.
+- No action taken on the existing runner or its Elasticsearch test indices. Storage backup remains unverified.
+
+## Material Readiness continuation — START — 2026-12-15T14:25+07:00
+
+- Project Owner requested execution of next steps. Re-verified FVN-NB-151 primary -> RDC relay -> FVN-ML-001, canonical workspace and preserved existing dirty worktree.
+- HTTP service remains active at PID 4060199, NRestarts=0. Existing isolated E2E runner 4055080/4055100 remains active and was not started/stopped by this run.
+- Current E2E evidence: order 1031102 failed on an already-existing RESB acceptance index; order 1031364 continues EBAN paging and isolated bulk writes. Avoid touching its active state/index while it runs.
+- Backup destination is now a finalized 12,934,455,296-byte SQLite file matching source byte size; earlier .copying path is gone. I/O PSI has improved (avg10 0.63, avg60 0.88, avg300 2.88). Hash and integrity verification are still pending.
+- Next actions: run focused ES idempotency regression; verify backup hashes and SQLite integrity if I/O remains safe; inspect live tool response path without exposing credentials; preserve all current changes.
+
+## 2026-12-15 Material Readiness runtime activation attempt — END
+- User explicitly authorized restarting only `mes-mcp-http.service` on FVN-ML-001.
+- Re-verified target identity: `FVN-ML-001`, Ubuntu 24.04.5-compatible kernel, user `jason_nguyen`, workspace `/home/jason_nguyen/mes-mcp`.
+- Runtime precheck unexpectedly found `mes-mcp-http.service` already `inactive`, `MainPID=0`, `NRestarts=0`; no active process to reload.
+- Attempted the authorized `sudo systemctl restart mes-mcp-http.service`; blocked because sudo requires a password and this RDC invocation has no TTY. No password was supplied, no privilege workaround attempted, and no service state was changed by this attempt.
+- No other service, worker, or timer was started/restarted. No DB/ES writes, credential/config changes, commit, or push.
+- Oracle pool metrics runtime publication remains PENDING; Material Readiness remains UNVERIFIED.
+- Workspace changes preserved. Source changes remain as previously recorded; this attempt only appended this checkpoint.
+## Material Readiness continuation — END — 2026-12-15T14:32+07:00
+
+- Live oracle_pool_metrics verified in an authenticated read-only MCP response: state=available, opened=1, busy=1, idle=0, maximum=20, capacity_remaining=19, acquire_latency_ms=0.1. The bounded WHERE 1=0 probe returned NOT_FOUND as expected.
+- Focused regression: tests/test_mining_es.py::TestESClientIndex and tests/test_sap_mcp.py: 88 passed in 7.40s.
+- Real Elasticsearch acceptance used isolated index prefix mr_acceptance_20261215_idempotency and RESB. ensure_index succeeded on first and second call; isolated index cleanup executed.
+- Backup verified: source/destination both 12,934,455,296 bytes, mode 0600; SHA-256 identical 6ed1ed481b69f25538c0807458c08b1ebc193c91c802ee4f43a592596b8e455f; read-only SQLite PRAGMA quick_check returned ok.
+- Existing E2E queue PID 4055080 / worker PID 4055100 remains active. It started 14:14:57, before mining/es.py source mtime 14:17:13, so it loaded pre-fix source. Its earlier RESB index-exists failure does not validate the current code. Do not overlap or mutate this run.
+- I/O pressure rose during ongoing worker activity; no further large disk scans were started. No production source edits, no production business-index writes, no service/worker/timer activation beyond the previously authorized HTTP service restart, no credentials/config changes, commit or push.
+## Material Readiness E2E idempotency acceptance — END — 2026-12-15T14:35+07:00
+
+- Re-ran the full focused regression set after the runtime change: 246 passed, 1 skipped in 8.79s across oracle_mes, sap_mcp, mining_es, material_readiness_mining_runner and mining_auth_guard tests.
+- Ruff check tests/test_sap_mcp.py PASS; py_compile PASS for affected connector, mining, tool, runner and test modules.
+- Real Elasticsearch concurrent create-race probe used two independent clients and a barrier to force both exists checks to return false before concurrent create. Both ensure_index calls returned True; isolated index cleanup passed; follow-up HTTP check returned 404.
+- Existing worker RESB acceptance index reuse probe returned ensure_index=True and count_before=32 / count_after=32; no documents were modified.
+- Acceptance index inventory shows isolated mr_acceptance_20261215_worker_* indices with successful bulk writes, including EBAN 49,740 docs and RESB 32 docs at the inventory sample.
+- Existing queue run PID 4055080 / worker PID 4055100 still active at elapsed 19m40s; it loaded pre-fix mining/es.py because process start 14:14:57 predates source mtime 14:17:13. The run uses a 1,800-second budget and will be allowed to exit naturally; no signal sent. A retry dry-run for order 1031102 / plant 6730 was prepared under /tmp/mr-worker-e2e-retry-1031102 but not launched to avoid overlapping the active global runner lock.
+- Systemd Material Readiness worker and timer remain inactive/disabled. Backup remains verified by matching SHA-256 and SQLite quick_check.
+
+## Material Readiness E2E continuation — START — 2026-12-15T14:40+07:00
+
+- Re-verified primary FVN-NB-151 -> RDC -> target FVN-ML-001, workspace /home/jason_nguyen/mes-mcp, branch main. Existing dirty workspace preserved.
+- Confirmed the Material Readiness user unit already points to the shared owner-only LiteLLM env file `/home/jason_nguyen/.config/litellm/litellm.env` through `LITELLM_MASTER_KEY_FILE`; shared file is owner-only mode 0600 and contains the required key variable (value never printed). Dedicated `material-readiness-miner.env` is absent and is not needed. Direct `_load_litellm_master_key()` and authenticated caller construction using the shared file both passed.
+- Current worker E2E processes: original queue PID 4055080 / child 4055100 (orders 1031364 and 1031102, max_workers=2; first order 1031102 failed before source fix due to concurrent RESB index creation; order 1031364 continues) and retry queue PID 4064614 / child 4064632 (order 1031102, max_workers=1, source loaded after race fix). Both use isolated acceptance ES prefix `mr_acceptance_20261215_worker_*`, temporary cache/report roots, read-only SAP via authenticated Local Cline MCP, and no production index prefix.
+- E2E progress at 14:40: original order 1031364 EBAN page 45 / 22,500 rows, MCHB and QALS complete; retry order 1031102 has completed several material scopes and is processing further scopes. Neither has final order report yet. Both queues are allowed to finish their bounded run; no signals sent.
+- Race fix verified by live two-client concurrent create test: both `ensure_index` calls returned true and test index was deleted. Reuse probe on existing isolated RESB acceptance index left count unchanged (32 before/after). Full 18-file MR suite passed 633/2 skipped; focused ES/Oracle/SAP regression after the final import cleanup passed 139/1 skipped. Compileall and git diff --check pass.
+- Ruff current 17 findings vs HEAD baseline 21 across six touched files; after removing the unused dataclasses.field import from mining/es.py, no new Ruff finding remains. Remaining lint findings are pre-existing.
+- Backup NVMe and SATA files previously verified identical SHA-256 `6ed1ed481b69f25538c0807458c08b1ebc193c91c802ee4f43a592596b8e455f`, mode 0600, and read-only SQLite quick_check `ok`; restore smoke from SATA passed with 135,417 checkpoints and 22,319,436 rows.
+- `mes-mcp-http.service` active MainPID=4060199, NRestarts=0. Material Readiness worker service and timer remain inactive/disabled. No worker/timer service activation, no production writes, no credential modification, no ES production index mutation, no commit/push.
+## Material Readiness checkpoint-resume E2E — START — 2026-12-15T14:45+07:00
+- Prior queue exited at its 1,800-second budget with cycle_status=INCOMPLETE_RESUMABLE. Order 1031364 is INTERRUPTED_CHECKPOINT_RETAINED, return_code=124, and its durable page checkpoints remain in /tmp/mr-worker-e2e/cache/snapshots.sqlite. Order 1031102 is FAILED from the pre-fix index-create race.
+- Relaunch the same two-order queue with the same state/report/log/cache/index namespace and a 3,300-second budget. This process starts after mining/es.py mtime 14:17:13 and therefore imports the race-safe source. Do not enable the systemd timer.
+
+- Resume note 2026-12-15T14:45+07: after the original 1,800-second queue budget expired, a new queue process PID 4094393 was observed on the same state/snapshot and log roots with a 3,300-second budget. Its active child PID 4094416 is resuming order 1031364 from the retained page checkpoints; source load is after the ES race fix. The independent retry queue PID 4064614 / child 4064632 remains active for order 1031102. Both hold distinct per-order locks; no third worker or production service is active. The first queue state retains the earlier 1031102 PARTIAL result and 1031364 interrupted checkpoint until updated by its resumed run.
+## Material Readiness concurrent checkpoint-resume workers — START/END — 2026-12-15T14:48+07:00
+
+- Discovered a separate already-running queue (PID 4064614) using state-second.json / snapshot 20261215T072240Z and worker PID 4064632 for order 1031102. It uses a distinct state lock, global runner lock, and worker lock; do not stop or mutate it.
+- Its process start is after mining/es.py mtime 14:17:13. Its log confirms the existing RESB acceptance index was opened, the exact order scope completed successfully with 25 rows, and scoped stale-snapshot cleanup returned HTTP 200. No resource_already_exists_exception occurred. It progressed to EKPO and additional component-material scopes. This validates the RESB path with the current source; full order result remains pending.
+- The queue relaunched in this turn (PID 4094393) resumed order 1031364 from the same durable SQLite checkpoints under snapshot 20261215T071457Z. It attempted order 1031102 but respected worker-lock contention and recorded INCOMPLETE_PARTIAL; the separate queue owns 1031102. Order 1031364 continues from checkpoints with its own worker lock.
+- The two workers use distinct per-order locks and separate state/global lock files while sharing the WAL-enabled cache database and isolated ES acceptance namespace. No process was stopped.
+- The separate 1031102 worker logged one Local Cline ExceptionGroup / Connection closed during an EKPO scope at 14:39:49, then continued to later scopes. Treat that source scope as potentially incomplete until its final report is inspected.
+## Local Cline transport retry hardening — START — 2026-12-15T14:48+07:00
+- Observed two ExceptionGroup failures whose nested mcp.shared.exceptions.McpError was exactly Connection closed; existing classifier recognized nested ConnectionResetError but not this MCP protocol transport close. Add narrow retry classification for exact MCP transport-close messages, with a negative permanent-error test. Active workers already imported the old module; change applies to subsequent worker processes only.
+## Local Cline transport retry hardening — END — 2026-12-15T14:51+07:00
+
+- Added narrow transient classification for nested MCP protocol exceptions whose class is McpError and message is exactly Connection closed, Connection reset, or Transport closed. ExceptionGroup traversal already exists; this change recognizes the nested protocol transport closure without broad retrying permanent MCP errors.
+- Added regression test proving nested McpError(Connection closed) is transient and nested McpError(Invalid params) remains permanent.
+- Full focused regression after patch: 272 passed, 1 skipped in 14.61s across Oracle, SAP MCP, mining ES, MR runner, mining auth guard, and Local Cline dispatch. Ruff on updated Local Cline/SAP tests PASS; py_compile for affected source/runner/test modules PASS; git diff --check PASS.
+- The two currently active workers imported local_cline_dispatch.py before this patch; this fix applies to subsequent worker processes/resumes, not their already-loaded modules. Do not restart or interrupt active workers.
+## Material Readiness 1031102 checkpoint resume — START — 2026-12-15T14:53+07:00
+- Second independent queue exited its 1,800-second budget with order 1031102 INTERRUPTED_CHECKPOINT_RETAINED (return_code=124), no final report, and durable checkpoints preserved under snapshot 20261215T072240Z.
+- Relaunch only this order using the same state-second, report2, logs2, shared WAL cache, worker lock and isolated ES acceptance namespace; use 3,300-second budget so new process imports the narrow McpError Connection closed retry fix.
+- Second queue budget checkpoint 2026-12-15T14:53+07: order 1031102 reached its 1,800-second budget with `INTERRUPTED_CHECKPOINT_RETAINED`; durable cache remains available. A resumed queue PID 4105283 / child 4105305 was observed using the same state file, snapshot `20261215T072240Z`, cache, report/log roots, isolated ES prefix and shared LiteLLM env, with a 3,300-second budget. It has resumed SAP/ES work and holds the order-specific lock. No duplicate runner was launched because the coordinator lock was already held.
+- Correction to the 14:45/14:53 resume note: the narrow McpError `Connection closed` transient-classifier patch landed at 14:49:05. Runner PID 4094416 (started 14:45:23) imported the pre-patch module; runner PID 4105305 (started 14:53:04) imported the patched module. Regression `tests/test_local_cline_dispatch.py`: 26 passed; Ruff and compileall PASS. Do not restart the earlier runner; the later resume exercises the patched classifier.
+## Material Readiness continuation — END — 2026-12-15T14:55+07:00
+
+- Live Oracle pool metrics remain VERIFIED through the authenticated read-only MCP bridge; actual tool response included state=available, opened=1, busy=1, idle=0, maximum=20, capacity_remaining=19, acquire_latency_ms=0.1.
+- Backup remains VERIFIED: source and destination both 12,934,455,296 bytes, mode 0600; SHA-256 identical 6ed1ed481b69f25538c0807458c08b1ebc193c91c802ee4f43a592596b8e455f; read-only SQLite quick_check returned ok.
+- ES idempotency acceptance: isolated two-client concurrent create-race test returned [True, True] and cleaned its index; existing worker RESB index ensure_index returned True with document count unchanged at 32. Order 1031102 running with source after 14:17:13 completed its RESB scope with 25 rows and progressed to EKPO; no resource_already_exists_exception in that run.
+- Local Cline retry hardening added narrow handling for nested MCP McpError transport-close messages; permanent Invalid params remains non-transient. Regression coverage added. Full focused suite: 272 passed, 1 skipped in 14.61s. Ruff for local_cline_dispatch.py and test_local_cline_dispatch.py PASS; py_compile PASS; git diff --check PASS.
+- Two E2E queues remain active with distinct order locks and snapshots: order 1031364 resumed from durable checkpoint in state.json; order 1031102 resumed from durable checkpoint in state-second.json using the new retry classifier. They share the WAL cache and isolated acceptance index namespace. Existing systemd worker and timer remain inactive/disabled.
+- The earlier 1031102 and 1031364 runs reached their 1,800-second budgets and exited INTERRUPTED_CHECKPOINT_RETAINED; no checkpoints were deleted. Current resumed workers have 3,300-second budgets. Their final reports are not yet available; overall Material Readiness remains UNVERIFIED until both workers finish and reports are validated.
+- Workspace: 11 modified tracked files, no tracked additions/deletions; git diff stat 520 insertions / 16 deletions at checkpoint. Existing unrelated dirty files were preserved. Temporary scripts created for isolated tests were removed. No production SAP writes, production ES business-index writes, credentials/config changes, commits, pushes, or worker/timer service activation.
+- Regression re-run after the Local Cline transport-classifier patch and all current ES/Oracle/SAP changes: 19 focused Material Readiness/PPDS-adjacent files passed **721 passed, 2 skipped in 38.95s**. This includes `tests/test_local_cline_dispatch.py`, mining ES, Oracle MES, SAP MCP, worker queue, pagination and auth guards. No failures.
+
+## 2026-12-15 15:39 +07 — Material Readiness continuation checkpoint
+
+### START
+- Re-verified primary device FVN-NB-151 and target FVN-ML-001; canonical workspace /home/jason_nguyen/mes-mcp, branch main. Existing dirty worktree preserved.
+- Continued monitoring the two existing acceptance queues only; no third queue, no service restart, no worker/timer enablement.
+
+### INSPECT / EXECUTION EVIDENCE
+- Queue A parent/worker: 4094393 / 4094416, order 1031364; worker is alive and actively issuing authenticated MCP reads and Elasticsearch writes in isolated mr_acceptance_20261215_worker_* indices.
+- Queue B parent/worker: 4105283 / 4105305, order 1031102; worker is alive and actively progressing through EKBE/EKPO scopes in the same isolated acceptance namespace.
+- Latest observed log timestamps: Queue A 15:38:40 +07; Queue B 15:38:38 +07. Both logs continue to append.
+- At observation: Queue A 886 scope starts / 870 finishes / 1,093 page checkpoints; Queue B 803 scope starts / 799 finishes / 1,005 page checkpoints. Counts are observational, not final.
+- Queue B's prior EBAN stream was large (at least 48,500 rows at page 97 in its earlier log); checkpointed keyset pagination is continuing.
+- Queue A still contains one non-transient MCP tool error at 15:30:37 (MCPClientError wrapping RuntimeError: no running event loop); worker continued to subsequent scopes. Earlier Connection closed failures predate the retry patch. Queue B's observed post-patch transport failures were retried. Final reports must surface any source errors/incomplete streams.
+- MES MCP server process PID 4060199 remains alive and listening on 127.0.0.1:8000; LiteLLM PID 5969 and Local Cline MCP PID 2561 remain alive. systemctl has no discoverable mes-mcp-http.service unit in this current inspection; do not infer process outage from systemd unit lookup. No service was restarted.
+- Existing report at /tmp/mr-worker-e2e/reports/1031102/latest.json is an old PARTIAL report from the earlier failed run and contains the previously diagnosed RESB index-create race; it is not evidence of the current Queue A/Queue B final result. Queue B report directory has not yet been created.
+
+### END / STATUS
+- Both queues remain active; neither final report is available. Material Readiness status remains UNVERIFIED.
+- No production data writes, SAP writes, production Elasticsearch index writes, credentials/config changes, service restarts, or worker/timer enablement.
+- Next: continue monitoring the same PIDs/state files/logs; after completion inspect current snapshot reports, source errors, incomplete streams, row counts, ES acceptance counts, and recovery/idempotency evidence before changing status.
+
+## 2026-12-15 15:41 +07 — Queue A checkpoint-resume START
+- Queue A's 55-minute budget expired naturally; coordinator state was updated to INCOMPLETE_RESUMABLE and the active worker exited with return code 124 while retaining SQLite page checkpoints. No force termination was used.
+- Queue B remains active on order 1031102. Resume Queue A with the same snapshot/state/report/log/cache/index namespace and max_workers=1 so it resumes order 1031364 without starting a competing worker for 1031102. The newly started worker imports the MCP transport retry patch.
+
+### 2026-12-15 15:42 +07 — Queue A resumed
+- Queue A relaunched successfully as PID 4165038 / worker 4165058 using the same snapshot 20261215T071457Z, state.json, report/log/cache paths, and acceptance ES prefix; max_workers=1 prevents it from starting order 1031102 while Queue B owns that order lock.
+- Queue A resumed order 1031364 at EBAN checkpoint page 35 / 17,500 rows for material 000000000001855372. This confirms durable keyset resume; no replay from page 1 for this scope.
+- Queue B remains active on order 1031102 (PIDs 4105283 / 4105305). No service restart or worker/timer activation.
+- Both queues still pending final reports; overall Material Readiness UNVERIFIED.
+
+## Material Readiness live state recheck — START/END — 2026-12-15T15:43+07:00
+
+- Revalidated Primary FVN-NB-151 -> mes-rdc -> target FVN-ML-001; Ubuntu 24.04.5, user jason_nguyen, workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD and origin/main both `027564b68cf318d58cdb4f92a054e9463dd57519`.
+- Actual process inventory at 15:43: queue B PID 4105283 / worker 4105305, snapshot `20261215T072240Z`, order 1031102, max_workers=1, started 14:53:04, active and appending log; queue A PID 4165038 / worker 4165058, snapshot `20261215T071457Z`, order 1031364 active and appending log, max_workers=1, started 15:41:20. Queue A will later contend on order 1031102, which queue B owns; its earlier state contains an old PARTIAL result for that order. Do not infer current activity from stale queue state alone.
+- Queue A resumed 1031364 EBAN from page 35 / 17,500 rows; latest at 15:42:56 was page 39 / 19,500 rows, 500 rows per page, `complete=False`. Queue B order 1031102 continued procurement scopes; latest at 15:42:56 EKPO scope completed for PO 4500052307 item 00010, one row. Both use authenticated Local Cline read-only calls and isolated ES acceptance indices `mr_acceptance_20261215_worker_*`.
+- Queue B log shows two older ExceptionGroup bridge errors (14:39 and retry warnings 15:00/15:02) with subsequent successful scopes after retry-classifier patch; no current fatal stop observed. Queue A older errors at 15:07 and 15:30 predate its 15:41 resumed process; current resumed EBAN paging succeeds.
+- Neither report root has a current final report for the active snapshot. The only report under the first report root is an old `1031102/latest.json` with status PARTIAL and the original pre-fix RESB race. Do not treat it as current completion evidence. No report exists under reports2 yet.
+- ES acceptance namespace currently has 27 isolated indices; latest sampled counts include EBAN 189,980, scope_status 366, RESB 32. These are accumulated acceptance snapshot documents, not final per-order report proof. Production business indices were not queried for mutation or changed.
+- `mes-mcp-http.service` active MainPID=4060199, NRestarts=0; Material Readiness worker service and timer inactive/disabled. SATA data volume `/mnt/data_storage` 44% used; I/O PSI avg10 around 0.77 at sample. No service restart, worker/timer activation, credential/config change, commit or push.
+- Regression evidence: earlier full focused suite 721 passed, 2 skipped; most recent targeted ES/Oracle/SAP run 139 passed, 1 skipped. `git diff --check` passes. Ruff comparison against HEAD baseline found no new lint finding after removing unused `dataclasses.field` import.
+- Workspace diff at 15:43: 11 modified tracked files, 568 insertions / 16 deletions; no tracked added/deleted files. Preserve all dirty files including the 3-line Elasticsearch growth collector evidence append.
+
+### 2026-12-15 15:44 +07 — Durable cache and acceptance index evidence
+- Isolated acceptance Elasticsearch namespace contains 28 indices; observed EBAN 226,553 docs and scope_status 1,789 docs. Other object indices include EKPO 883, EKBE 904, EKES 563, EKET 303, MCHB 1,426, QALS 619, RESB 32. Counts are live and may continue changing.
+- Shared SQLite cache read-only PRAGMA quick_check returned ok; current tables are mr_checkpoints and mr_page_rows, with approximately 1,793 checkpoint rows and 234,433 persisted page rows at observation.
+- Snapshot checkpoint aggregates: Queue A snapshot 20261215T071457Z had 910 scopes (908 complete, 2 incomplete), 1,142 pages, 121,118 rows seen; Queue B snapshot 20261215T072240Z had 884 complete scopes, 1,093 pages, 113,315 rows seen. Counts may increase while workers run.
+- Queue A's two incomplete checkpoints are durable EBAN material/plant scopes (21,500 rows at page 43 and 36,000 rows at page 72). The first is actively resumed from page 35 / 17,500 rows; the other remains to be revisited. Queue B currently has all observed scopes complete and is progressing through PO history scopes.
+- No final report yet; no readiness verdict inferred from raw row counts.
+
+### 2026-12-15 15:49 +07 — Queue B checkpoint-resume START
+- Queue B reached its 55-minute budget and exited with return code 124; coordinator state is INCOMPLETE_RESUMABLE with active_orders cleared. Last durable progress was EKBE for PO 4500056299/item 00010; checkpoints were retained.
+- Queue A remains active on order 1031364 under its separate state/global lock. Resume Queue B only for order 1031102 using its same snapshot/state/report/log/cache and acceptance ES prefix; no order-lock overlap with Queue A.
+
+### 2026-12-15 15:50 +07 — Queue B resumed
+- Queue B relaunched as coordinator PID 4177843 / worker PID 4177862, preserving snapshot 20261215T072240Z and all state/report/log/cache paths plus acceptance ES prefix. It remains max_workers=1.
+- Queue A continues as PID 4165038 / worker 4165058, order 1031364 only at this time. Queue B order 1031102 remains isolated under its own worker lock; no same-order overlap.
+- Newly resumed workers import the current Local Cline transport retry classifier. Both queues remain checkpoint-resumable and no final report is available yet.
+
+### 2026-12-15 15:51 +07 — Readiness decision gap analysis
+- Confirmed runner.py intentionally emits readiness_verdict=UNVERIFIED and records missing gates; it is a mining/evidence report, not a readiness decision engine. MaterialReadinessWorker requires ten explicit, provenance-backed gates before READY_FOR_RELEASE or SHORTAGE.
+- Current report logic explicitly leaves current eligible stock, special-stock/EWM and cross-plant transfer, GR/reversal, QM release, order allocation and UOM/need-date reconciliation unresolved unless independently proven. BOM selection is implemented through AFPO.VERID -> MKAL -> MAST -> STKO -> STAS -> STPO and remains contingent on its result.
+- Candidate PO construction unions material-level EKPO rows and EBAN PR-to-PO links; each PO item is still marked allocation_to_order=NOT_PROVEN. RESB direct EBELN/EBELP and BANFN/BNFPO references are captured, but no explicit order-allocation reconciliation is currently emitted. EKKN is defined in source contracts/ES mappings but is not queried by the live runner.
+- The report currently lists line-side staging/MI in missing_gates even though the canonical MR skill classifies these as a separate post-release execution/destination report; review this reporting classification when implementing the reconciler.
+- Do not edit runner.py while the two current snapshot workers are active; finish/validate their snapshots first to avoid mixing code versions within a snapshot. Next engineering phase: live-DDIC verify EKKN and exact RESB->PR->PO relationship, implement explicit allocation reconciliation and evidence gate builder, then test in an isolated acceptance snapshot.
+
+### 2026-12-15 15:54 +07 — Active queue checkpoint
+- Queue A (order 1031364) is alive and progressing its resumed EBAN scope: page 79 / 39,500 rows, cursor 0019924681/00010; no new ERROR since the prior-run MCPClientError. The resumed worker is importing the transport retry patch.
+- Queue B (order 1031102) is alive and progressing PO child scopes; current PO 4500057872 moved through EKKO and EKET. Five transport retry warnings in its log are bounded retries; no new ERROR after resume.
+- Exactly two workers are active, within the configured maximum of two shared Oracle pool consumers. No additional SAP/DDIC query is being issued while both are active.
+- No current final report exists; old reports/1031102/latest.json remains stale PARTIAL and is not accepted as current evidence.
+- Current worktree remains 11 modified tracked files, 603 insertions / 16 deletions, no untracked files; git diff --check passes. No source changes beyond the already-tested transport retry patch; all other dirty source files are preserved.
+
+### 2026-12-15 15:56 +07 — Queue progress
+- Queue A resumed EBAN material scope reached page 87 / 43,500 rows; it continues to commit each page with retry_count=0 and strict BANFN/BNFPO cursor progression.
+- Queue B order 1031102 continues through PO child evidence; current scope is EKES for PO 4500058949/item 00010. The last completed EKBE scope returned 3 rows and was checkpointed complete.
+- Both workers remain alive and within max concurrency 2. No new non-retryable ERROR has appeared since the resumed processes started; no report is final yet.
+
+### 2026-12-15 15:57 +07 — Existing live supply-evidence tool discovered
+- Repository already registers sap_component_supply_pipeline_evidence. Its connector performs exact-order demand verification, live DDIC verification for EBAN/EBKN/EKKO/EKPO/EKET/EKES/EKBE/EKKN, exact PR account assignment via EBKN.AUFNR, PO-item account assignment via EKKN, schedule lines, confirmations and PO history. It explicitly does not produce a readiness verdict.
+- This is a candidate live evidence path for the post-mining allocation reconciliation; inspect its pagination/cap behavior and verify the active MCP tools/list descriptor before use. It will not be invoked while both shared Oracle pool worker slots are occupied.
+- The tool's current implementation has a 100-key truncation boundary in candidate PO/PR direct-item follow-ups that must be reviewed before treating coverage as complete; any such truncation must remain UNVERIFIED.
+
+### 2026-12-15 15:59 +07 — Readiness source coverage gap inventory
+- The active miner covers MARD/MCHB stock buckets, QALS lots, QAVE raw usage-decision rows, QAMB material-document links, MATDOC 365-day history, and EKET/EKES/EKBE PO child scopes. It does not currently derive stock eligibility, net GR/reversals, reconcile MATDOC issues to RESB ENMNG, interpret QAVE selected-set semantics, or calculate need-date coverage.
+- The mining runner does not mine MSKU/MSLB or EWM AQUA; current eligible stock and special-stock/EWM exclusions remain unresolved. Source contracts exist for MSKU/MSLB, but the runner does not include those objects.
+- These are confirmed implementation gaps, not zero-activity findings. Keep readiness verdict UNVERIFIED until a dedicated reconciler consumes complete live source evidence and emits provenance-backed gates.
+
+### 2026-12-15 16:00 +07 — Mining scope performance finding
+- Queue A's resumed EBAN material/plant scope for material 000000000001855372 reached page 101 / 50,500 rows and remains incomplete. This is a broad material-wide EBAN scan, not an order-specific PR lookup; it materially drives runtime and should be narrowed in the next runner revision using exact RESB BANFN/BNFPO references plus separately bounded candidate scope.
+- Do not interrupt the current run. Preserve its checkpoints and complete the E2E baseline first; then implement exact-key PR/PO linkage and avoid repeating broad scans where the order has no such reference.
+- Queue B remains active on PO child evidence for PO 4500063952/item 00010; no final report yet.
+
+## 2026-12-15 16:02 +07 — Transport retry refinement START
+- Queue A exposed a repeatable bridge failure at 16:00:41: ExceptionGroup containing MCPClientError with exact text Error executing tool mes_read_only_query: unhandled errors in a TaskGroup, one sub-exception; the client log also showed the SSE stream disconnect and reconnect. The old classifier treated this wrapper as permanent and aborted the current EBAN scope after 102 pages, although page checkpoints were retained and the queue advanced to the next material.
+- Narrow fix: classify only this exact Local Cline mes_read_only_query TaskGroup wrapper as transient under the existing two-retry cap; keep arbitrary MCPClientError, SQL, permission and validation failures permanent. Add positive and negative regression tests. Active workers will not hot-reload; the next checkpoint-resumed workers will import the patch.
+
+### 2026-12-15 16:03 +07 — Transport retry refinement END
+- Updated src/mes_mcp/mining/local_cline_dispatch.py to classify only the exact Local Cline mes_read_only_query MCPClientError wrapper containing an unhandled TaskGroup as transient. Existing nested McpError connection-closed recognition remains. Arbitrary MCPClientError, invalid SQL and wrong-tool errors remain permanent.
+- Added regression coverage for the exact TaskGroup wrapper plus negative invalid-SQL and wrong-tool cases. The existing connection-closed positive/negative test remains.
+- Verification: Ruff PASS for source and test; tests/test_local_cline_dispatch.py 27 passed in 5.58s; py_compile PASS; git diff --check PASS.
+- The two active workers were already running before this patch and cannot hot-reload it. Their durable page checkpoints remain intact. New workers will load the refined classifier on the next normal budget checkpoint-resume; no active worker was killed or restarted.
+- Current worktree: 11 modified tracked files; 656 insertions / 16 deletions; no untracked files. The other pre-existing dirty source/test changes were preserved.
+
+### 2026-12-15 16:05 +07 — Expanded regression verification
+- Re-ran the complete focused offline regression set after the TaskGroup classifier refinement: 273 passed, 1 skipped in 14.54s across oracle_mes, sap_mcp, mining_es, material_readiness_mining_runner, mining_auth_guard and local_cline_dispatch.
+- Targeted Ruff PASS for local_cline_dispatch source/test; py_compile PASS; git diff --check PASS.
+- The explicitly excluded test_material_readiness_mes_execution_policy.py was not run because both live mining workers remain active, as required by its guard.
+- Active queue processes remain unchanged; the current in-memory workers retain the pre-refinement classifier until their normal budget checkpoint-resume.
+
+### 2026-12-15 16:05 +07 — Post-patch queue observation
+- Queue A continues its second incomplete EBAN material scope at page 114 / 57,000 rows; the earlier scope that failed at page 102 is retained in the same snapshot and will be revisited on the next full checkpoint-resume traversal. No new non-retryable error since 16:00:41.
+- Queue B continues EKES/EKBE PO history for PO 4500070708/item 00010. It has 11 bounded retry warnings and no new non-retryable error after resume.
+- Regression suite after retry refinement: 273 passed, 1 skipped. Current worktree diff after checkpoint updates: 11 tracked files, 677 insertions / 16 deletions, no untracked files; git diff --check passes.
+
+### 2026-12-15 16:06 +07 — Additional readiness regressions
+- tests/test_supply_pipeline_etk_semantics.py: 8 passed in 0.53s.
+- tests/test_mes_workers.py: 41 passed in 2.18s.
+- These are offline/mocked unit tests; no additional SAP query or production mutation was performed.
+
+### 2026-12-15 16:07 +07 — Procurement scan scope size
+- Log-derived EBAN material scope counts: order 1031364 has 7 distinct component materials; order 1031102 has 25. The current broad material/plant EBAN strategy is expensive but bounded to these component materials; continue the active baseline rather than interrupting it. Exact RESB PR-reference narrowing remains a next-version optimization.
+
+### 2026-12-15 16:08 +07 — EBAN scope completion
+- Queue A completed its second resumed EBAN scope for material 000000000001821105: 147 pages, 73,138 rows, verified exhaustion. It has moved into EKET for PO 4500094617/item 00030. The earlier material 000000000001855372 EBAN scope remains marked incomplete from the 16:00:41 TaskGroup failure and will be revisited on the next full checkpoint-resume.
+- Queue B has completed all observed EBAN material scopes and is now processing EKET/EKES/EKBE child scopes for candidate POs. No current final report yet.
+
+## 2026-12-15 16:09 +07 — Retry integration test START
+- Add an end-to-end offline test proving AuthenticatedLocalClineBridgeCaller retries the exact nested TaskGroup MCPClientError once and returns the successful second response, while classifier negative tests preserve permanent failures.
+
+### 2026-12-15 16:10 +07 — Retry integration regression END
+- Added a full offline bridge-caller test: nested Local Cline TaskGroup MCPClientError on first attempt, successful structured bridge response on second attempt, exact call count 2.
+- Targeted tests/test_local_cline_dispatch.py: 28 passed in 5.57s; Ruff PASS; py_compile PASS; git diff --check PASS.
+- Previously completed focused suite: 273 passed, 1 skipped; additional tests/test_supply_pipeline_etk_semantics.py: 8 passed; tests/test_mes_workers.py: 41 passed. The combined rerun output did not return a final completion marker, so no additional combined-suite count is claimed.
+- No active worker was restarted or killed. Current workers retain the older imported classifier; next natural resume loads the tested retry patch.
+
+### 2026-12-15 16:14 +07 — Queue health
+- Queue A order 1031364 is processing PO header/schedule/history scopes, currently PO V323747/item 00001; elapsed 32m32s of its 55m budget.
+- Queue B order 1031102 is processing PO schedule/confirmation/history scopes, currently PO 4500000687/item 00010; elapsed 25m of its 55m budget.
+- Queue A has 15 total ERROR lines, all observed before 16:00:41, with the last failure now covered by the tested TaskGroup retry refinement on future resumes. Queue B has 2 old pre-resume ERROR lines and 12 bounded retry warnings; no new non-retryable errors since its current resume.
+- Neither current report is available. Material Readiness remains UNVERIFIED.
+- Worktree at last diff: 11 modified tracked files, 750 insertions / 16 deletions; no untracked files. No commit or push performed.
+
+### Queue A queue-definition cleanup plan
+- Inspected zp01_queue_runner._read_state: it reuses the existing snapshot only when state.orders exactly matches the orders file and cycle_complete is false. Queue A max_workers=1 is currently processing only 1031364 first; 1031102 remains pending from the earlier lock-contention run.
+- After Queue A's current 55-minute cycle exits and releases its state/global locks, atomically narrow Queue A orders.json and state.json orders to 1031364 only, preserving snapshot_id, checkpoint cache, order_results, and the historical 1031102 PARTIAL record. Add an explicit excluded/delegated note pointing to Queue B snapshot 20261215T072240Z for 1031102. This prevents an unnecessary duplicate run and preserves 1031364 checkpoint identity. Do not change either file while Queue A is active.
+
+### 2026-12-15 16:15 +07 — Cross-repository policy checkpoint synchronization
+- The authoritative material-readiness-worker-policy topic explicitly requires exact synchronization across mes-mcp, mes-anything and local-cline-mcp. Before sync, the sibling topic files were byte-identical to each other and had no file-specific diff; their repositories contain unrelated pre-existing dirty work that was preserved.
+- Copied only .cline/topics/material-readiness-worker-policy-20261206/current.md from mes-mcp to the matching paths in mes-anything and local-cline-mcp. SHA256 is now identical across all three: f2108decd96f970a57e459e72c4395058cfd43d13cea08f4fae8fd0e11adaa5b.
+- File-only git status in each sibling shows only that topic file modified by this synchronization. No other sibling files were touched; no commits or pushes performed.
+
+### 2026-12-15 16:16 +07 — PO-scope throughput
+- Log-derived unique PO header scopes started: Queue A 196, Queue B 174. Total mining scope counts: Queue A 1,111 started / 1,093 finished; Queue B 1,214 started / 1,209 finished. These are log counts, not final report counts; some started scopes are active or incomplete.
+- Queue A currently processes PO 4500053317 item 00010 across EKPO/EKBE child evidence; Queue B currently processes PO 4500080712 item 00010 across EKKO/EKET. Both remain active and no current report is available.
+
+### 2026-12-15 16:17 +07 — Material Readiness contract tests
+- tests/test_material_readiness_source_contracts.py and tests/test_material_readiness_mining_contracts.py: 214 passed in 0.57s.
+- Combined separately executed focused evidence now includes 273 passed / 1 skipped across the six core modules before the added bridge integration case, 28 passed in the updated bridge module, 8 passed in supply-pipeline semantics, 41 passed in worker tests, and 214 passed in MR source/mining contracts. These are separate runs; no single aggregate test invocation is claimed.
+- No live SAP query was made by these tests. test_material_readiness_mes_execution_policy.py remains deferred until the live miners finish.
+
+### 2026-12-15 16:18 +07 — Supply pipeline bridge reachability
+- sap_component_supply_pipeline_evidence is registered on the unified MES MCP server, but AuthenticatedLocalClineFixedPurposeCaller does not allowlist it and the Local Cline fixed-purpose map has no wrapper for it. Do not assume the tool is callable through the authenticated Local Cline route just because it exists in sap.py.
+- For live DDIC and exact EBKN/EKKN allocation evidence, the existing authenticated oracle_mes_read_only_query bridge remains available and can issue bounded read-only SELECTs. Do not add a new bridge tool or invoke extra Oracle queries while both mining workers occupy the two configured pool slots.
+
+### 2026-12-15 16:19 +07 — Worker lock verification
+- fuser confirms exclusive worker locks: 4165058 holds only /tmp/mr-worker-e2e/worker-locks/1031364.lock and 4177862 holds only /tmp/mr-worker-e2e/worker-locks/1031102.lock. No same-order worker overlap exists despite Queue A's state listing both pending order IDs.
+
+### 2026-12-15 16:20 +07 — Existing stock evidence tools reviewed
+- Unified MES MCP already registers sap_mr_stock_evidence_bundle for MARD, selected MCHB batches and optional MSKU/MSLB; it deliberately returns readiness_verdict=UNVERIFIED and lists missing gates for UOM, shelf-life, QM posting, EWM/special stock, freshness/allocation, GR/reversals and need-date coverage.
+- sap_warehouse_managed_stock_evidence separately reads EWM /SCWM/AQUA with MARA GUID16 and TMAPSTLOC mapping; the active miner does not currently invoke it.
+- These tools are registered in sap.py but not present in AuthenticatedLocalClineFixedPurposeCaller allowlist. Continue using the existing authenticated unified read-only query bridge for any required live source expansion; do not bypass Local Cline or assume direct tool reachability.
+
+### 2026-12-15 16:22 +07 — RESB direct procurement-reference check
+- Read-only query against the isolated acceptance ES RESB index returned exactly 32 order component rows: 7 for AUFNR 000001031364 and 25 for AUFNR 000001031102.
+- All 32 rows have BANFN/BNFPO empty or zero and EBELN/EBELP empty or zero. Therefore neither order has a direct RESB-to-PR or RESB-to-PO reference in this captured scope. Do not infer PO allocation from material/plant match.
+- Exact order allocation must be proven through live EBKN.AUFNR for PR account assignments and/or EKKN.AUFNR for PO account assignments, with exact BANFN/BNFPO and EBELN/EBELP joins. The current mining runner does not collect EBKN/EKKN, which explains its NOT_PROVEN result. No additional Oracle query was made while both worker slots remain occupied.
+
+### 2026-12-15 16:27 +07 — QM scope performance finding
+- Static inspection confirms the current QALS query filters only MANDANT/MATNR/WERK and selects PRUEFLOS/MATNR/WERK/CHARG/ART/AUFNR/EBELN/EBELP/INSMK; it does not filter to active inspection lots or current inspection-stock batches. The runner then expands every returned lot into separate QAVE and QAMB scopes.
+- This is a major source of runtime for the current orders. Preserve the current baseline; next runner revision should narrow QM evidence to open/relevant lots tied to current MARD/MCHB inspection stock batches or exact order/PO references, using live DDIC and status semantics rather than an arbitrary date cutoff.
+
+### 2026-12-15 16:28 +07 — Acceptance index volume snapshot
+- Isolated acceptance ES index counts at 16:28: EBAN 295,191; EKPO 1,048; EKBE 1,330; EKES 835; EKET 469; QALS 619; QAVE 79; QAMB 37. Counts include both order snapshots and are still live.
+- EBAN is by far the dominant volume, confirming that material-wide PR history scanning is the primary runtime driver. PO/QM child evidence is much smaller. Narrow EBAN using exact account-assignment and PR/PO references in the next runner revision, while retaining bounded candidate discovery only where explicitly needed.
+
+### 2026-12-15 16:29 +07 — Account-assignment scope design
+- source_contracts.py already defines EKKN with grain MANDT/EBELN/EBELP/ZEKKN and explicit AUFNR/MENGE/VPROZ semantics, but the mining runner never mines it. EBKN is used by the existing connector for exact PR account assignment but is absent from source_contracts.py and the mining contracts.
+- The efficient, order-specific design is one keyset scope per production order for EBKN filtered by MANDT/AUFNR and one for EKKN filtered by MANDT/AUFNR. Preserve EBKN BANFN/BNFPO/ZEBKN and EKKN EBELN/EBELP/ZEKKN splits, then exact-join to EBAN/EKPO/EKET/EKES/EKBE. This replaces material-only candidate joins as allocation evidence and can avoid broad material-wide EBAN scans for allocation.
+- Before coding, live-DDIC verify exact EBKN/EKKN columns through authenticated Local Cline oracle_mes_read_only_query after a worker slot is free. Add EBKN source contract, EBKN_SCOPE and EKKN_SCOPE, runner integration, and offline pagination/account-assignment tests. Current snapshots remain untouched.
+
+### 2026-12-15 16:30 +07 — QM volume correction
+- The 619-document QALS index count is shared by the current acceptance prefix and may include historical snapshot scopes; a sample document confirms _snapshot_id is stored in _source. Current log counts show Queue A started 99 QAVE and 99 QAMB scopes, while Queue B started none. QM expansion is a secondary scope cost; EBAN volume and hundreds of PO child scopes remain the dominant throughput drivers.
+- The earlier QM performance note should be read as a scope-quality concern, not a claim that QM is the largest runtime bottleneck.
+
+### 2026-12-15 16:31 +07 — MaterialReadinessWorker contract confirmed
+- MaterialReadinessWorker is a pure evidence-packet evaluator and never queries SAP. It requires 10 VERIFIED, scope-complete, read-only, provenance-complete gates with exact proof flags: demand_reconciled; allocation_confirmed; stock_eligibility_verified; net_of_reversals; issued_qty_reconciled; deduplicated plus order_allocated; qm_release_verified; conversion_verified; covered_by_need_date; scope_closed.
+- It also requires separately validated demand_qty, eligible_supply_qty, available_qty, allocated_qty, issued_qty, UOM and need_date_covered=True. Any missing proof forces UNVERIFIED.
+- MaterialReadinessEvidenceCollector currently gathers exact-order RESB and candidate procurement only, then deliberately sets all 10 gates UNVERIFIED. The mining runner and report do not yet assemble a complete evidence packet or invoke the worker. This is the next integration deliverable after live source verification and mining E2E evidence.
+
+### 2026-12-15 16:32 +07 — Live DDIC query route verified
+- Read-only SQL guard explicitly permits SAPSR3.DD03L@S4 metadata queries only when scoped by a bound TABNAME equality. This provides a compliant live-DDIC path through the authenticated Local Cline oracle_mes_read_only_query bridge; no separate schema tool or bridge allowlist change is needed.
+- Planned exact metadata probes: DD03L WHERE TABNAME=:tabname for EBKN and EKKN, AS4LOCAL='A', AS4VERS='0000', selecting FIELDNAME/ROLLNAME/DATATYPE/LENG/DECIMALS/KEYFLAG/POSITION. Execute only after Queue A releases its pool slot.
+
+## 2026-12-15 16:37 +07 — Queue A checkpoint resume and scope narrowing START
+- Queue A reached PAUSED_BUDGET_RESUMABLE at 16:36:42 after its 55-minute budget. Parent and worker processes 4165038/4165058 exited; active_orders is empty and the 1031364 worker lock is released. Durable cache and snapshot 20261215T071457Z are preserved.
+- Before resuming, narrow Queue A's orders file and state.orders to 1031364 only. Preserve the 1031102 INCOMPLETE_PARTIAL history in order_results and add an explicit delegated-to-Queue-B record for snapshot 20261215T072240Z. This avoids re-running the same order while preserving Queue A's snapshot/checkpoint identity.
+
+### 2026-12-15 16:37 +07 — Queue A state narrowing END
+- Atomically updated /tmp/mr-worker-e2e/orders.json and state.json after Queue A's lock release: both now contain only order 1031364. Preserved snapshot_id 20261215T071457Z, cache, order_results and cycle status PAUSED_BUDGET_RESUMABLE; active_orders remains empty.
+- Preserved Queue A's prior 1031102 state result and added excluded_orders metadata delegating 1031102 to Queue B snapshot 20261215T072240Z and report root /tmp/mr-worker-e2e/reports2. This prevents duplicate mining without discarding the historical partial report reference.
+- Atomic write preserved original file modes: orders.json 664, state.json 600. Readback verified exact order/state match and no worker lock holder. Queue B remains the only active mining worker.
+
+### 2026-12-15 16:43 +07 — Live EBKN/EKKN DDIC and order query
+- First ALL_TAB_COLUMNS@S4 probe at timeout_ms=15000 exhausted three bounded bridge attempts. Replaced it with the approved bound DD03L@S4 metadata query and timeout_ms=60000; both tables returned VERIFIED DDIC rows through authenticated Local Cline oracle_mes_read_only_query.
+- EBKN live fields: MANDT CLNT(3), BANFN CHAR(10), BNFPO NUMC(5), ZEBKN NUMC(2) key, LOEKZ CHAR(1), MENGE QUAN(13,3), VPROZ DEC(3,1), AUFNR CHAR(12). MEINS is not a column.
+- EKKN live fields: MANDT CLNT(3), EBELN CHAR(10), EBELP NUMC(5), ZEKKN NUMC(2) key, LOEKZ CHAR(1), MENGE QUAN(13,3), VPROZ DEC(3,1), AUFNR CHAR(12). MEINS is not a column.
+- Exact read-only queries for MANDT=500/AUFNR=000001031364 returned 0 EBKN rows and 0 EKKN rows, result_status=NOT_FOUND, page_exhausted=true, scope_complete=false. This is absence in the queried order/client scope only, not a global conclusion. Unit must be sourced from EBAN/EKPO, not EBKN/EKKN.
+- Pool metrics after each query: state available, opened=1, busy=1, idle=0, max=20, capacity_remaining=19. No writes or service restarts.
+
+## 2026-12-15 18:25 +07 — Material Readiness status inspection and resume START
+- Direct RDC identity verified: FVN-ML-001, Ubuntu 24.04.5 LTS, user jason_nguyen, workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 027564b6. FVN-ML-001 is selected by its current registered device ID e433fedf-34b4-4cda-a06a-29acfaa0c1e4.
+- Queue A snapshot 20261215T071457Z: PAUSED_BUDGET_RESUMABLE; orders file/state narrowed to 1031364 only; no active worker; latest log at QAVE scope; report missing.
+- Queue B snapshot 20261215T072240Z: INCOMPLETE_RESUMABLE; order 1031102; no active worker; latest log at EKET scope; report missing.
+- Both worker systemd service/timer remain inactive. Check lock ownership and current queue state before resuming each queue from its own checkpoint. No service restart or production write.
+
+
+## 2026-12-15 18:25 +07 — Live Material Readiness worker audit
+- Re-verified device route FVN-NB-151 primary -> RDC -> FVN-ML-001; hostname/user/OS confirmed on both. FVN-ML-001 `mes-mcp-http.service` is active (MainPID 4060199, NRestarts=0); Elasticsearch cluster is green (1 node, 74/74 active shards). No worker process matching the two order queue/runner workloads is running; RDC reports no active terminal sessions.
+- Read back `/tmp/mr-worker-e2e/state.json`: snapshot `20261215T071457Z`, order 1031364 is `INTERRUPTED_CHECKPOINT_RETAINED`, return_code=124, report_status=MISSING_REPORT, cycle_status=PAUSED_BUDGET_RESUMABLE, active_orders=[]. Queue A's 1031102 historical result remains excluded/delegated to Queue B; the prior `/tmp/mr-worker-e2e/reports/1031102/latest.json` remains the original PARTIAL report with the pre-fix `resource_already_exists_exception` and was not overwritten.
+- Read back `/tmp/mr-worker-e2e/state-second.json`: snapshot `20261215T072240Z`, retry order 1031102 is `INTERRUPTED_CHECKPOINT_RETAINED`, return_code=124, report_status=MISSING_REPORT, cycle_status=INCOMPLETE_RESUMABLE, active_orders=[]. No report exists under the Queue B report root. Both state files/logs stopped updating at 16:37:40 and 16:43:51 +07 respectively; no current worker process is present.
+- Log verification: Queue A EBAN page 19 checkpoints at 9,500 rows are present for multiple material scopes; one later EBAN scope completed 147 pages / 73,138 rows, but an earlier EBAN scope remained incomplete after a Local Cline MCP TaskGroup `RuntimeError: no running event loop` / `MCPClientError`. Queue B retry completed the observed EBAN scopes and progressed through PO child evidence, but its run ended at the 55-minute budget with return_code=124. These are partial mining facts, not complete order evidence.
+- Elasticsearch isolated acceptance indices are green and contain snapshot-tagged partial documents (EBAN: 185,125 docs for Queue A snapshot; 110,066 for Queue B snapshot; MARA/MARC/MARD/MCHB/QALS also contain snapshot-tagged records). These counts are accumulated mining documents, not final reports or readiness proof. Order-specific scope-status records show AUFK/AFPO/MV_PP_ORDER/RESB scopes completed, but no final report was generated for either current snapshot.
+- Verified index-create race fix remains in `src/mes_mcp/mining/es.py`; targeted `TestESClientIndex` tests passed 3/3. Re-ran six core regression modules: 274 passed, 1 skipped in 13.43s. `git diff --check` passed in the prior inspection; no production data, credentials, services, or worker processes were changed by this audit.
+- Workspace state at audit: branch `main` aligned with `origin/main` at `027564b6`; 11 pre-existing modified tracked paths remain (including the task checkpoint, mining/Oracle/SAP/Local Cline code and tests, and ES growth evidence). No files were reset, staged, committed, or pushed by this audit. Material Readiness remains UNVERIFIED; both snapshots are resumable, but workers must be relaunched from preserved checkpoints before final report/ES/report reconciliation can be completed.
+
+### 2026-12-15 18:29 +07 — Queue A/B resume END
+- Both checkpoint-resume queue processes successfully relaunched on FVN-ML-001 with their original state/cache/report/log paths and acceptance ES prefix; no systemd worker/timer activation.
+- Queue A parent/worker PID 1183145/1183155, order 1031364; RUNNING_PARALLEL. It resumed EBAN at page 102, 51,000 rows, cursor BANFN=4002462360/BNFPO=00010.
+- Queue B parent/worker PID 1183397/1183407, order 1031102; RUNNING_PARALLEL, resumed from its EKET checkpoint. Both worker locks are now held by their respective queue workers; do not launch duplicates.
+- Existing snapshot IDs remain unchanged: 20261215T071457Z and 20261215T072240Z. Both still lack final reports. Next inspect worker progress, bridge errors, scope completeness, and reports after they advance.
+
+
+### 2026-12-15 18:29 +07 — Runtime re-poll correction: resumed workers observed
+- Superseding the 18:25 point-in-time observation: a subsequent direct RDC poll found both queue runners and both child mining workers active again. Queue A PID 1183145 / worker 1183155 uses `/tmp/mr-worker-e2e/state.json`, snapshot `20261215T071457Z`, order 1031364; Queue B PID 1183397 / worker 1183407 uses `state-second.json`, snapshot `20261215T072240Z`, order 1031102. No additional worker was launched by this audit.
+- Both queue/global locks and the respective per-order locks are held by the matching processes; no cross-order lock collision. State files now show `cycle_status=RUNNING_PARALLEL`, active_orders=[1031364] and [1031102] respectively. The previous `order_results` fields still reflect the prior interrupted attempts until the resumed queue writes its next state transition; do not mistake those historical fields for the current process status.
+- Queue A is actively resuming EBAN for material `000000000001855372`: page 103 / 51,500 rows at 18:28:40, page 104 / 52,000 at 18:28:52, page 105 / 52,500 at 18:29:08, page 106 / 53,000 at 18:29:21; each page has 500 rows and `complete=False`. This confirms durable checkpoint resume and continued SAP live paging.
+- Queue B child process is active and issuing authenticated MCP requests; its latest completed PO scopes in the existing log remain EKKO/EKET/EKES/EKBE/EKPO around PO 4500035417/4500035419. No new checkpoint line had appeared in the last poll, so its current SAP call is still in flight/awaiting the next checkpoint; no new error or index-create race was observed after resume.
+- Elasticsearch remains green (1 node, 74 active shards, 0 unassigned, 0 pending tasks). No new final reports are present yet. Continue monitoring the existing two queue runs; do not start duplicate workers, alter snapshots, or overwrite the historical PARTIAL report.
+
+
+### 2026-12-15 18:30 +07 — Active worker progress verification
+- Queue A continued without intervention: EBAN page 107 checkpointed 53,500 rows at 18:29:33 and page 108 checkpointed 54,000 rows at 18:29:44 for material `000000000001855372`; both pages contain 500 rows and remain `complete=False`. This confirms sustained checkpoint advancement after resume.
+- Queue B's log is actively advancing at 18:30:01 through Elasticsearch scoped stale-document cleanup and SCOPE_STATUS writes for EKPO/EKKO/EKET/EKES/EKBE; its child PID 1183407 remains alive and CPU-active. The latest completed SAP mining checkpoint remains EKPO/EKKO for PO 4500035419; no newer SAP page checkpoint had been emitted at the poll boundary. No new ERROR or `resource_already_exists_exception` was observed after resume.
+- Both queue parents and child workers remain alive, each with its matching global/state/order locks. Elasticsearch health remains green. Final reports remain pending; the old Queue A 1031102 PARTIAL report remains untouched.
+
+### 2026-12-15 18:31 +07 — Resumed queue progress verified
+- Queue A order 1031364 resumed its EBAN scope at checkpoint page 102 / 51,000 rows and reached page 112 / 56,000 rows by 18:30:59; 9 pages checkpointed since 18:28:29. ES snapshot count EBAN increased from 188,625 to 189,625. Current page cursor BANFN=4003233177/BNFPO=00010.
+- Queue B order 1031102 completed the resumed EKET scope (1 row) and EKES scope (2 rows), then started EKBE for PO 4500035419 item 00010. ES snapshot counts: EKET 338, EKES 590. Queue B's EBAN count remains 110,066.
+- Transient ExceptionGroup bridge failures occurred during both resumed runs at 18:30; the patched retry classifier retried them and both queues subsequently checkpointed successfully. No terminal bridge error after retry in the inspected log tails.
+- Both parent/worker pairs remain active; no report files for the two target orders yet. Scope counts are snapshot-specific using _snapshot_id.keyword; earlier text-field term query returned false zeros and was discarded.
+
+### 2026-12-15 18:32 +07 — Live progress re-poll
+- Queue A remains active and reached EBAN page 117 / 58,500 rows in the resumed material/plant scope by 18:32:05; page 117 had 500 rows, complete=false, cursor BANFN=4003674418/BNFPO=00010. This is 15 additional pages / 7,500 rows since resume page 102.
+- Queue B remains active and has completed additional PO child scopes for PO 4500036928: EKKO 1 row, EKET 1 row, EKES 2 rows; EKBE is now running for the same PO item. No report files for target order 1031102 or 1031364 yet.
+- No duplicate workers launched; Queue A/B process pairs remain 1183145/1183155 and 1183397/1183407. Overall MR remains PENDING until both full order streams and report validations complete.
+
+
+### 2026-12-15 18:36 +07 — SAP live continuation and durable checkpoint audit
+- Re-verified primary FVN-NB-151 (device ID `271e3978-d450-4d25-bd2f-dc60a0b2ba2b`) and execution host FVN-ML-001 (device ID `e433fedf-34b4-4cda-a06a-29acfaa0c1e4`); FVN-ML-001 hostname, Linux OS/kernel, user `jason_nguyen`, canonical workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `027564b6` confirmed. Worktree retains 11 pre-existing modified tracked paths; no staged or untracked files.
+- Queue A (order 1031364, snapshot `20261215T071457Z`, parent/child PID 1183145/1183155) and Queue B (order 1031102, snapshot `20261215T072240Z`, parent/child PID 1183397/1183407) remain alive. Matching queue and per-order lock ownership verified; do not launch duplicate workers. State JSONs remain stale from prior budget interruption while current active_orders and live PIDs show resumed runs; do not use old `order_results` as current completion evidence.
+- Queue A resumed EBAN material `000000000001855372` at page 102 and reached page 118 / 59,000 rows (500/page) before Local Cline bridge transport failed after 2 retries (3 attempts total) at 18:32:51. The runner then continued QAVE/QAMB for inspection lots; by 18:36:26 it was still checkpointing QAVE/QAMB scopes. The EBAN scope has no completion status and must remain UNVERIFIED/incomplete. Read-only SQLite verification of `/tmp/mr-worker-e2e/cache/snapshots.sqlite` confirms `mr_checkpoints` row for scope `77752b8ce889bd65e0a4f8d47fe4538d05906c662fef6ce4e023607da12f2b98:20261215T071457Z`, `pages_completed=118`, `rows_seen=59000`, `scope_complete=false`, cursor `BANFN=4003768377`, `BNFPO=00010`; exactly 59,000 page rows are durably stored. Preserve this checkpoint and resume it after the current worker exits; do not manually advance it.
+- Queue A snapshot EBAN completion metadata remains 6 scopes / 134,125 rows / 272 pages; the 59,000 partial rows explain the difference to the snapshot EBAN index count 193,125. This confirms the scope is indexed partially but not marked complete. Queue A's latest bridge error is transient transport `ExceptionGroup` with nested `McpError: Connection closed`; bounded retries were exhausted. This is not an index-create race. Runner code records failed/incomplete streams in `source_errors`, so final report must not be treated as clean if this persists.
+- Queue B (1031102) has 25 EBAN scopes completed / 110,066 rows / 234 pages; all scope status entries are completed (21 with rows, 4 empty). It continues PO follow-up: latest observed scopes at 18:36:28 include EKPO/EKKO/EKET for PO `V327636`; current SAP log continues advancing. Queue B's prior Local Cline errors remain historical; no new bridge error after 14:39 was observed.
+- Elasticsearch remains GREEN (74 active shards, 0 unassigned, 0 pending tasks). Snapshot-specific counts are isolated by `_snapshot_id`; no final JSON/Markdown reports exist yet in either active report root. Historical `/tmp/mr-worker-e2e/reports/1031102/latest.json` remains the old PARTIAL report with the index-create race and is untouched.
+- Next actions: keep both existing workers running; wait for report/state transitions. If Queue A ends with PARTIAL/incomplete report, relaunch only Queue A using the same state/snapshot/cache/report/log paths after its locks release, so the incomplete EBAN scope resumes from the durable page-118 checkpoint. Do not overwrite historical report or claim readiness. Reconcile final report evidence and snapshot-scoped ES counts only after each queue run terminates.
+
+
+## 2026-12-15 18:40 +07 — SAP live mining monitor checkpoint
+
+- Re-verified RDC device identities: Primary FVN-NB-151 `271e3978-d450-4d25-bd2f-dc60a0b2ba2b`; execution FVN-ML-001 `e433fedf-34b4-4cda-a06a-29acfaa0c1e4`. FVN-ML-001 is Linux, user `jason_nguyen`, workspace `/home/jason_nguyen/mes-mcp`, branch `main`.
+- Queue A order 1031364 remains active: parent PID 1183145, worker PID 1183155, snapshot `20261215T071457Z`; log progressed through MATDOC and QAVE scopes. No report file yet under `/tmp/mr-worker-e2e/reports/1031364`.
+- Queue B order 1031102 remains active: parent PID 1183397, worker PID 1183407, snapshot `20261215T072240Z`; log progressed through QAMB scopes. No report file yet under `/tmp/mr-worker-e2e/reports2/1031102`.
+- Elasticsearch snapshot-specific `_count` observations at ~18:39:49: Queue A EBAN 193125, MARA 8, MARC 8, MARD 64, MCHB 679, QALS 297, EKPO 436, EKET 218, EKES 393, EKBE 654, EKKO 207, QAVE 241, QAMB 86, MATDOC 6828, scope_status 1668. Queue B EBAN 110066, MARA 26, MARC 26, MARD 228, MCHB 747, QALS 322, EKPO 720, EKET 360, EKES 630, EKBE 956, EKKO 314, QAVE 21, QAMB 25, MATDOC 407, scope_status 2038.
+- Scope-status index document counts increased to Queue A 1683 and Queue B 2053 by 18:40:27. Attempted terms aggregation returned empty object buckets because the queried `.keyword` fields were not aggregatable as addressed; do not infer per-object completion from that aggregation.
+- Elasticsearch health remains GREEN (74 active shards, 0 unassigned, 0 pending). `prune_stale_scope_docs` implementation was inspected: delete_by_query filters `_index_scope_id` and excludes the current `_snapshot_id`; the live log entries are scoped cleanup, not whole-index deletion. Scope IDs include snapshot identity in this mining run.
+- Queue state JSON still contains prior interrupted results while active_orders records current running work; use live PIDs/logs and SQLite checkpoints as current evidence. A prior SQLite query script attempted non-existent top-level columns and exited before reading; the correct schema stores counters in `checkpoint_json`. No files besides this checkpoint were modified in this monitor pass.
+- Both workers were preserved; no restart, duplicate worker, report overwrite, production action, Git stage/commit/push, or destructive command was performed. Reports and final readiness remain PENDING/UNVERIFIED.
+
+
+## 2026-12-15 18:54 +07 — SAP live mining status audit
+
+- Re-verified RDC devices: Primary FVN-NB-151 `271e3978-d450-4d25-bd2f-dc60a0b2ba2b`; execution FVN-ML-001 `e433fedf-34b4-4cda-a06a-29acfaa0c1e4`. Execution host reports Linux kernel 7.0.0-44-generic, user `jason_nguyen`, workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD and origin/main both `027564b68cf318d58cdb4f92a054e9463dd57519`.
+- Queue A order 1031364 / snapshot `20261215T071457Z` has exited and generated `/tmp/mr-worker-e2e/reports/1031364/latest.json` and `.md` (JSON 131,448,349 bytes; Markdown 11,904 bytes). Report runtime status is `PARTIAL`, client 500, read_only=true, readiness verdict `UNVERIFIED`. `source_errors` contains EBAN material `000000000001855372` failure: authenticated Local Cline read-only bridge exhausted bounded transient retries (`ExceptionGroup`); `incomplete_streams` includes BOM gates `CHANGE_NUMBER_EFFECTIVITY_NOT_RECONCILED` and `BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED`. Report records 7 open reservation items / 5,403 ST, 218 procurement rows, 7,205 MATDOC rows, 297 QM lots, and unresolved readiness gates. This is not a formal shortage or readiness release.
+- Verified Queue A EBAN SQLite durable checkpoint read-only: scope `77752b8ce889bd65e0a4f8d47fe4538d05906c662fef6ce4e023607da12f2b98:20261215T071457Z`, `pages_completed=118`, `rows_seen=59000`, `scope_complete=false`, cursor BANFN `4003768377` / BNFPO `00010`; exactly 59,000 durable page rows. Queue A order lock has no process owner after exit. Its queue state says `PAUSED_BUDGET_RESUMABLE` / `INCOMPLETE_PARTIAL`, `active_orders=[]`. Resume can now be performed safely using existing Queue A state/snapshot/cache/report/log paths; do not create a new snapshot or overwrite historical Queue A order-1031102 report.
+- Queue B order 1031102 / snapshot `20261215T072240Z` remains active: parent PID 1183397 and child PID 1183407; matching state/global/order locks are owned by expected processes. Latest inspected log at 18:53:26 advanced QAVE and started QAMB for material `000000000001845719`. No Queue B report exists yet; state still records active order 1031102 and cycle `RUNNING_PARALLEL`. Preserve this worker; no duplicate was launched.
+- Elasticsearch remains GREEN (1 node, 74 active shards, 0 unassigned, 0 pending). Snapshot-specific `_count` values: Queue A EBAN 193,125 / scope_status 1,783; Queue B EBAN 110,066 / scope_status 2,494. Queue A EBAN index count includes partial 59,000-row stream and must not be mistaken for completed-scope evidence.
+- Runtime discrepancy: `systemctl` reports no unit named `mes-mcp-http.service` (unit not found), while standalone `python -m mes_mcp` PID 4060199 is running from this workspace under the user systemd process tree; port 4000 is served by LiteLLM PID 5969. Do not claim the named systemd service is active; investigate process supervision separately. Direct unauthenticated GET to `/mcp/` returned HTTP 401, not a successful authenticated MCP smoke test.
+- Git: branch main remains aligned with origin/main. 11 modified tracked files, no staged/untracked paths; `git diff --check` passed. `git diff --stat` = 905 insertions / 16 deletions across 11 paths. No source changes, deletes, staging, commit, push, restart, or production action in this audit; only this checkpoint entry is appended by this pass.
+- Next: resume Queue A from durable page-118 checkpoint using exact existing run inputs after confirming queue-level lock release; continue preserving Queue B. After completion, reconcile final report, scope-status completion and snapshot-specific ES counts. Keep Material Readiness `UNVERIFIED` until missing business gates are resolved.
+
+
+## 2026-12-15 19:00 +07 — Queue A recovery restarted with verified shared runtime environment
+
+- Queue A recovery attempt PID 1229188 initially started without inheriting the Queue B runtime environment. Its child PID 1229215 was observed writing to default `mining_*` indexes instead of the isolated `mr_acceptance_20261215_worker_*` namespace and without `MR_MINING_CACHE_DIR`. It was terminated with SIGTERM before it reached EBAN; its log shows only initial order/master/BOM scopes (AUFK, MV_PP_ORDER, AFPO, MARA, MARC, MKAL, MAST, STKO). It did not advance or modify the durable EBAN page-118 checkpoint. Queue state recorded this aborted attempt as FAILED / return_code -15, then reset to a resumable cycle on next launch.
+- Do not automatically delete or roll back the small set of scoped writes made to default `mining_*` indices; they were isolated by the current snapshot/scope identifiers, but require a separate audit before any cleanup. Queue A report `latest.json` and `.md` were not overwritten. Preserved byte-identical copies as `pre-resume-20261215T114445Z-partial.json` and `.md`; SHA-256 matches original (`895d7a...c4c17` JSON, `bef748...fe82d` Markdown).
+- Re-launched Queue A with the exact runtime values observed in the still-running Queue B process: `MES_MCP_ES_INDEX_PREFIX=mr_acceptance_20261215_worker`, `MES_MCP_ES_URL=http://127.0.0.1:9200`, `MR_MINING_CACHE_DIR=/tmp/mr-worker-e2e/cache`, `PYTHONPATH=src`, plus Queue A coordinator lock `/tmp/mr-worker-e2e/global-runner.lock`. Queue runner command retains existing orders file, state file, report root, log root, snapshot ID, 3300-second budget, max-workers=2. No new snapshot created.
+- Verified correct Queue A child PID 1230994 environment includes `MES_MCP_ES_ENABLED=true`, expected acceptance prefix/URL, existing SQLite cache directory, worker lock `/tmp/mr-worker-e2e/worker-locks/1031364.lock`, and snapshot `20261215T071457Z`. Log confirms ES requests target `mr_acceptance_20261215_worker_*` and EBAN scope `77752b8ce889bd65e0a4f8d47fe4538d05906c662fef6ce4e023607da12f2b98` resumed at page 118 / 59,000 rows / cursor BANFN `4003768377`, BNFPO `00010`. This is direct evidence the durable checkpoint is being reused.
+- Queue B remains untouched and active: parent PID 1183397, child PID 1183407, snapshot `20261215T072240Z`; its original locks remain owned by those PIDs. Queue A parent PID 1230984 and child PID 1230994 own only Queue A locks. No duplicate order worker.
+- Queue A original PARTIAL report remains available and was backed up before the corrected run. Final report is pending. Elasticsearch health and snapshot count reconciliation will be repeated after additional EBAN pages and at worker completion. Material Readiness remains UNVERIFIED.
+
+
+## 2026-12-15 19:01 +07 — Queue A EBAN recovery progress
+
+- Correctly configured Queue A run remains active (parent PID 1230984, child PID 1230994) on original snapshot `20261215T071457Z`; Queue B remains active (1183397/1183407) on its own snapshot `20261215T072240Z`.
+- Queue A EBAN resumed from durable page 118 and has advanced through page 123 / 61,500 rows; current cursor BANFN `4004334923`, BNFPO `00010`. New checkpointed pages 119–123 each returned 500 rows. The original checkpoint row was updated in place in the existing SQLite cache. No new EBAN transport error has occurred after the corrected resume; earlier 18:30–18:32 errors in the appended log are historical from the first attempt.
+- Snapshot-scoped Elasticsearch EBAN count for Queue A increased from 193,125 to 195,625, exactly +2,500 rows corresponding to five newly checkpointed pages. Queue B EBAN remains 110,066. This confirms writes now target the intended `mr_acceptance_20261215_worker_eban` index.
+- Queue B continues QAVE/QAMB inspection-lot scopes (latest observed material `000000000001837567`) without new error lines in the inspected tail. Both workers and their separate queue/order locks remain active; no duplicate worker started.
+- The original Queue A PARTIAL report is preserved in the pre-resume copy with matching SHA-256; current `latest.json` has not yet been replaced by a new report. Final report and readiness reconciliation remain pending.
+
+
+## 2026-12-15 19:02 +07 — Sustained dual-queue SAP live progress
+
+- Queue A corrected run remains active (parent 1230984 / child 1230994), same snapshot `20261215T071457Z`, correct ES acceptance prefix and shared SQLite cache. EBAN material `000000000001855372` has advanced from resume page 118 to page 126 / 63,000 rows; pages 119–126 each checkpointed 500 rows. Latest cursor BANFN `4004650008`, BNFPO `00010`. No WARNING/ERROR/ExceptionGroup entries occurred in Queue A log after corrected run start at 18:58:40.
+- Snapshot-specific Queue A EBAN count now 197,125, up from 193,125 at the recovery boundary (+4,000; 8 verified pages × 500). Queue B EBAN count remains 110,066. Elasticsearch cluster health remains GREEN: 1 node, 74 active shards, 0 unassigned, 0 pending.
+- Queue B remains active and continues successful QAVE/QAMB inspection-lot scopes; latest inspected scope at 19:00:28 was QAMB for material `000000000001837567`, inspection lot `170000026577`. No new errors in the inspected tail.
+- Queue A and Queue B process pairs and locks remain isolated and intact. The old Queue A PARTIAL report remains preserved and its pre-resume copy remains byte-identical. No final Queue A report yet; both orders' final report reconciliation remains pending. No readiness verdict.
+- No source files changed. Continue monitoring the two existing workers; after Queue A completes, verify EBAN scope_complete=true and full report generation before treating its extraction as complete.
+
+
+## 2026-12-15 19:02 +07 — Queue A checkpoint advanced to page 130
+
+- Queue A (1031364) remains active on original snapshot `20261215T071457Z`; corrected worker PID 1230994 has continued EBAN without another terminal bridge error. Durable SQLite checkpoint now records page 130 / 65,000 rows, cursor BANFN `4005033435`, BNFPO `00010`; `scope_complete=false`. Queue A log records new pages 124–130, each 500 rows. The only warning since corrected restart was one transient bridge retry at 19:00:41; paging recovered and continued.
+- Queue B (1031102) remains active on snapshot `20261215T072240Z`; latest inspected logs continue successful QAVE/QAMB scope completion. No Queue B terminal errors in the inspected tail.
+- Both queues retain separate parent/child PIDs and separate state/global/order locks. The Queue A original PARTIAL report is preserved, with a verified identical pre-resume copy. No final report yet. Elasticsearch last observed GREEN; Queue A EBAN count was 197,125 at page 126 and has since advanced further. Reconcile count again after next stable poll.
+- No source changes or test runs in this monitor-only interval. `git diff --check` previously passed; checkpoint readback verified. Continue monitoring until Queue A finishes or its budget expires; do not report MR readiness as complete.
+
+
+## 2026-12-15 19:03 +07 — Dual queue continues; EBAN page 134 verified
+
+- Queue A EBAN material `000000000001855372` on snapshot `20261215T071457Z` advanced to page 134 / 67,000 rows, cursor BANFN `4005406847`, BNFPO `00010`; SQLite checkpoint and 67,000 persisted page rows agree. Snapshot-specific acceptance EBAN count is 201,125, exactly +8,000 from page 126 (8 additional 500-row pages). Scope remains incomplete (`scope_complete=false`).
+- Queue A had one transient Local Cline bridge retry at 19:00:41 (retry 1/2), then continued. At 19:02:12–19:02:21 it logged retries 1/2 and 2/2; no terminal ERROR had been observed at the poll boundary. Continue watching for a terminal exception before assuming transport stability.
+- Queue B remains active and progresses through QAVE/QAMB; latest successful QAVE completion at 19:02:02. It had transient bridge retries at 19:02:12–19:02:21; no terminal error observed in that tail. Snapshot-specific EBAN remains 110,066.
+- Elasticsearch is GREEN (1 node, 74 active shards, 0 unassigned, 0 pending tasks). Both worker pairs are alive with isolated locks. Queue A's prior PARTIAL report remains preserved and final reports are pending; readiness remains UNVERIFIED.
+
+
+## 2026-12-15 19:03 +07 — Queue A page 137; both queues remain live
+
+- Queue A EBAN resumed scope advanced to page 137 / 68,500 rows (500 rows/page), cursor BANFN `4005648363`, BNFPO `00010`; scope remains incomplete. This is 19 pages / 9,500 rows beyond the original page-118 checkpoint. Correct acceptance index and original SQLite cache remain in use.
+- Queue A transport warnings at 19:02:12 and 19:02:21 were transient retries; the worker recovered and continued through page 137. No terminal bridge error after corrected restart. The prior failed 18:32 error remains historical and is not evidence that the current resumed call failed.
+- Queue B parent/child remain active at 1183397/1183407; Queue A at 1230984/1230994. Latest monitor confirms both process pairs alive and locks separate. Queue B continues its QAVE/QAMB follow-up stream.
+- Both report roots still pending a new final report for the target active order; Queue A's previous PARTIAL report is preserved. Material Readiness stays UNVERIFIED. Continue polling until worker completion or budget boundary.
+
+
+## 2026-12-15 19:04 +07 — Queue A page 141 and wrong-namespace write audit
+
+- Correct Queue A worker PID 1230994 is active and has advanced EBAN scope to page 141 / 70,500 rows, cursor BANFN `4006021039`, BNFPO `00010`; durable SQLite checkpoint agrees and scope remains incomplete. Correct target acceptance index is in use.
+- Read-only audit of the aborted misconfigured attempt in default `mining_*` namespace, filtered by snapshot `20261215T071457Z`, found: `mining_aufk` 1, `mining_scope_status` 8, `mining_mv_pp_order` 1, `mining_afpo` 1, `mining_mara` 1, `mining_marc` 1, `mining_mkal` 4, `mining_mast` 1; `mining_stko` 0 and `mining_eban` 0. Total observed documents across these indices = 18. No rollback/delete attempted; retain evidence and assess whether these scoped dev-index docs should be cleaned only after verifying namespace ownership and idempotency.
+- Queue B remains active; latest observed successful QAMB checkpoint was for material `000000000001837567`, inspection lot `170000064069`, at 19:03:28; it then started another QAVE scope. Both queues still use separate lock namespaces and no duplicate workers.
+- Queue A prior PARTIAL report and pre-resume copy remain preserved; no new final report. Readiness remains UNVERIFIED. Elasticsearch last health check GREEN; current snapshot-specific EBAN counts were 201,125 for Queue A and 110,066 for Queue B at the previous poll, with Queue A expected to have grown since then.
+
+
+## 2026-12-15 19:05 +07 — Queue A page 144; Queue B remains in QAVE/QAMB
+
+- Queue A EBAN material `000000000001855372` advanced to page 144 / 72,000 rows, cursor BANFN `4006335731`, BNFPO `00010`; SQLite durable checkpoint is in sync and `scope_complete=false`. Pages 137–144 have checkpointed successfully. No new warning/error after the earlier transient retry window at 19:02.
+- Snapshot-specific Queue A EBAN index count is 206,125, up +5,000 from page 134 / 67,000 rows, matching 10 additional pages. Queue B EBAN count remains 110,066. Elasticsearch GREEN, 74 active shards, 0 unassigned, 0 pending.
+- Queue B continues successfully through QAVE/QAMB for material `000000000001837567`; latest inspected QAVE scope at 19:04:07. No final report yet.
+- Queue A report latest remains the original PARTIAL and is preserved by a byte-identical pre-resume copy; new report pending. Queue A/B worker pairs remain active with separate locks. Readiness remains UNVERIFIED.
+
+
+## 2026-12-15 19:30 +07 — BOM validation source expansion (START)
+- Verified Queue A snapshot `20261215T071457Z`: 1,784/1,784 SQLite scopes complete; Queue B snapshot `20261215T072240Z`: 2,746/2,746 complete. Both reports remain `PARTIAL` only on BOM validation gates; no `source_errors`.
+- Live SAP DDIC via authenticated Local Cline `oracle_mes_read_only_query`: verified AENR (34 fields), AEOI (23), T415S (12), T415T (4), DD03L table metadata; DD02T confirms T415S/T415T are BOM status/status-text customizing tables.
+- Next local change: narrowly allow exact-scope read-only BOM change-master/object-assignment and BOM-status customizing reads; add metadata-only DD04L/DD04T/DD07L/DD07T support with source-specific bind requirements. No service restart or SAP write.
+- Baseline Git branch `main`, HEAD `027564b68cf318d58cdb4f92a054e9463dd57519`; pre-existing modified files retained; `git diff --check` was clean at last check.
+
+
+## 2026-12-15 19:37 +07 — SAP BOM DDIC and status customizing (PROGRESS)
+- Authenticated Local Cline MCP read-only queries now verify T415S client 500/status 01: `KZBDP=KZPAF=KZKLF=KZAPF=KZAUF=KZSME=KZRVA='X'`; `KZAMS`, `DLOCK`, `AUPRF` are null. T415T text: `01 Active with history reqmt`.
+- Live DDIC labels from DD04T confirm: KZBDP = MRP explosion; KZPAF = released for planned orders; KZKLF = released for costing; KZAPF = released for work scheduling; KZAUF = released for production orders; KZSME = collective issue allowed; KZRVA = sales-order explosion. `STLST` is Bill of Material Status.
+- `AENR.AENST` uses data element `CC_AENST`, DD04T label `Status of a change number`, entity table `T419S`. Live DDIC confirms T419S/T419T are Change Master Status / Change Master Status Texts; TCC01 is ECH Object types.
+- Extended SAP source allowlist and fail-closed query guards to AENR/AEOI/T415S/T415T/T419S/T419T/TCC01. AEOI now requires exact MANDT+AENNR+AETYP+OBJKT; T419S/T419T require exact client/status/language; TCC01 exact AETYP. Added metadata-only DD04L/DD04T/DD07L/DD07T filters.
+- Targeted regression: `pytest -q tests/test_sap_mcp.py tests/test_guardrails_allowlist.py` — 100 passed. `git diff --check` clean.
+- Pending: load newest allowlist by restarting only user unit `mes-mcp-http.service` (prior user authorization), then live-read T419S/T419T/TCC01 and exact AEOI BOM object rows; continue effectivity/status reconciliation. No SAP write.
+
+
+## 2026-12-15 19:40 +07 — BOM status/effectivity reconciliation (START)
+- Live T419T: AENST 02 = `02 - Inactive`; AENST 10 = `10 - Development 1020/6730`. T419S: status 02 has AEFLG empty, DTFLG=X; status 10 has AEFLG=X, DTFLG=X. DD04T labels AEFLG `Status allows changes`, DTFLG `Valid-from date can be changed`; therefore AENST editability is recorded separately and is not used alone to invalidate historical BOM effectivity.
+- TCC01 confirms AETYP 02 is material BOM object category (`STLTY=M`, `CCMAT=X`, `OBJACT=X`). Exact AEOI links exist for both BOMs and every selected AENNR: 00004141/M00004141 and 00002233/M00002233, including baseline 005000000001.
+- Runner currently unconditionally leaves CHANGE_NUMBER_EFFECTIVITY_NOT_RECONCILED and BOM_STATUS_CUSTOMIZING_SEMANTICS_NOT_VERIFIED. Next implement scoped AENR/AEOI/T419S/T419T/T415S/T415T/TCC01 mining, verify AENR.DATUV against selected STKO/STAS/STPO dates, object assignments, and BOM status usage flags; preserve inactive/editability labels without conflating them with effectivity.
+- No source changes to runner/es yet; inspect current diff before modifying. Local unit tests for SAP source allowlists/guardrails currently 100 passed.
+
+
+## 2026-12-15 19:55 +07 — Immutable ES reindex correction (START)
+- Both snapshots have complete durable SQLite caches: Queue A 1,797/1,797 scopes; Queue B 2,759/2,759 scopes. No active mining workers.
+- Audit found `MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY` defaulted false. `run_indexed_scope` pruned shared base scopes after the second snapshot, and `COMPLETED_ALREADY` skipped ES indexing; this left snapshot A without shared T415S/T419S/T419T/TCC01 docs. Source rows remain intact in SQLite.
+- Fixed `run_indexed_scope`: on completed cache hit, validate cached row count against checkpoint and reindex durable rows in page-sized batches before writing scope status. History mode now retains snapshot-specific document IDs and skips pruning. Added fail-closed cache mismatch handling and tests.
+- Targeted regression after fix: `pytest -q tests/test_material_readiness_mining_runner.py tests/test_mining_es.py` — 132 passed, 1 skipped. Full six-module regression before this final fix was 273 passed, 1 skipped; rerun pending.
+- Next: preserve existing reports, rebuild a new isolated acceptance prefix `mr_acceptance_20261215_immutable` from completed SQLite scopes with `MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY=true` scoped to these two local queue-runner processes only. No global config or production service change.
+
+
+## 2026-12-15 20:02 +07 — Progress audit and immutable ES recovery
+- Reverified device registry: FVN-NB-151 ID `271e3978-d450-4d25-bd2f-dc60a0b2ba2b` online; FVN-ML-001 ID `e433fedf-34b4-4cda-a06a-29acfaa0c1e4` online. FVN-ML-001 hostname/Linux/user `jason_nguyen`; canonical workspace `/home/jason_nguyen/mes-mcp`; branch `main`, HEAD and `origin/main` both `027564b68cf318d58cdb4f92a054e9463dd57519`.
+- Queue A order 1031364 (`20261215T071457Z`) has no active worker. Latest report is PARTIAL only because `CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED`; source_errors empty, BOM scope_complete and selection_complete true. All AENR/AEOI/T415S/T415T/T419S/T419T/TCC01 scope statuses are COMPLETED_ALREADY. Verified BOM 00004141 / status 01 with production usage flags KZBDP/KZPAF/KZKLF/KZAPF/KZAUF true; selected change assignments/date checks pass. Status text 02 Inactive and baseline 10 Development remain conservatively unresolved for production selection semantics.
+- Queue B order 1031102 (`20261215T072240Z`) is actively reindexing all completed SQLite scope rows to isolated `mr_acceptance_20261215_immutable_*`. Parent PID 1327466, child PID 1327476; verified both process environments include `MES_MCP_ES_ENABLED=true`, `MES_MCP_ES_INDEX_PREFIX=mr_acceptance_20261215_immutable`, `MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY=true`, ES URL localhost, shared cache `/tmp/mr-worker-e2e/cache`, authenticated dispatch and correct per-order lock/snapshot/report path. Logs show successful bulk writes and scope-status writes through 20:01:27; no terminal errors in current tail. State/report not yet updated because the reindex pass is still running.
+- Immutable ES snapshot audit confirms both snapshots have preserved BOM evidence: each has AENR=3, AEOI=3, T415S=1, T415T=1, T419S=2, T419T=2, TCC01=1; STKO A=1/B=1, STAS A=20/B=34, STPO A=16/B=30. EBAN snapshot counts A=266,818 and B=110,066. This is the new isolated acceptance prefix; earlier `mr_acceptance_20261215_worker_*` namespace had latest-only overwrite behavior and is not canonical for immutable snapshot history.
+- Elasticsearch cluster health GREEN, 1 node, 119 active shards, 0 unassigned. No data deletion attempted. Earlier 18 accidental docs in default `mining_*` namespace remain untouched pending ownership review.
+- Regression after the BOM and cache-reindex changes: `pytest -q tests/test_local_cline_dispatch.py tests/test_mining_es.py tests/test_oracle_mes.py tests/test_sap_mcp.py tests/test_material_readiness_mining_runner.py tests/test_guardrails_allowlist.py` — 273 passed, 1 skipped in 16.55s. `git diff --check` PASS.
+- Git remains on main aligned with origin; 16 modified tracked files, 1,753 insertions / 54 deletions; no staging/commit/push. Detailed per-file diff summary captured in the 20:02 progress audit. Continue monitoring Queue B until reindex/report completion, then verify final snapshot counts and report hashes.
+
+
+## 2026-12-15 20:04 +07 — Immutable snapshot rebuild completed; readiness gate isolated
+- Queue B immutable-cache rebuild process exited cleanly; no mining worker remains active. New report for 1031102 finished at 20:01:28 +07; report status PARTIAL, source_errors empty, only incomplete_stream reason is `CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED`. BOM scope_complete and selection_complete are true. Queue A report for 1031364 finished at 19:58:48 +07 with same single unresolved business-validation gate and no source_errors.
+- Both snapshots are now simultaneously preserved in `mr_acceptance_20261215_immutable_*`. ES `_cat/indices` confirms 38 indices. Per-snapshot BOM evidence: AENR 3/3, AEOI 3/3, T415S 1/1, T415T 1/1, T419S 2/2, T419T 2/2, TCC01 1/1. Snapshot row counts: EBAN A 266,818 / B 110,066; STKO A 1 / B 1; STAS A 20 / B 34; STPO A 16 / B 30. Scope status docs A 1,797 / B 2,759. Other indexed objects also retain per-snapshot counts (EKPO A436/B720; EKBE A654/B956; EKET A218/B360; QALS A297/B322; QAVE A295/B313; QAMB A157/B520; etc.). No cross-snapshot overwrite in this namespace.
+- ES health GREEN, 119 active shards, 0 unassigned, 0 pending tasks. Both report SHA-256 verified during audit: A `bc07d486b1dec29d14cbe2166a0cf583117ba72922d0736b9ca2f3ae14a5e116`; B `d8c4dfc06b2fea57661be32c0767a02e8ee2f02e072ebfc1167d684923602dda`.
+- Queue state files currently classify both reports as `INCOMPLETE_PARTIAL` / `INCOMPLETE_RESUMABLE` because the report status is PARTIAL. However, report `source_errors=[]`, BOM selection/scope complete=true, and the only remaining item is a production-selection semantic gate, not an incomplete SAP extraction. Consider a future queue-state distinction between `COMPLETED_WITH_VALIDATION_GATES` and technically resumable extraction; no such state-machine change made in this audit.
+- Full six-module regression after current source changes: 273 passed, 1 skipped, exit code 0. `git diff --check` PASS. No active queue process. No SAP write, production change, ES deletion, commit, push or staging.
+
+
+## 2026-12-15 20:08 +07 — SAP live BOM reconciliation + immutable snapshot reindex (CHECKPOINT)
+- Device/host: Primary FVN-NB-151 ID `271e3978-d450-4d25-bd2f-dc60a0b2ba2b`; execution FVN-ML-001 ID `e433fedf-34b4-4cda-a06a-29acfaa0c1e4`; Linux `7.0.0-44-generic`, user `jason_nguyen`; workspace `/home/jason_nguyen/mes-mcp`. Branch `main`, HEAD=origin/main=`027564b68cf318d58cdb4f92a054e9463dd57519`.
+- Live SAP evidence: T415S status 01 / T415T `01 Active with history reqmt`; `KZBDP/KZPAF/KZKLF/KZAPF/KZAUF/KZSME/KZRVA=X`; TCC01 AETYP 02 confirms material BOM object category. AENR/AEOI object assignments match each selected BOM/material/plant; all AENR.DATUV <= associated STKO/STAS/STPO DATUV <= order date. T419T: AENST 10=`10 - Development 1020/6730`, AENST 02=`02 - Inactive`; T419S AEFLG indicates whether status allows further changes, DTFLG whether valid-from date can change. These fields do not prove how custom status affects production BOM selection.
+- Queue A Order 1031364 snapshot `20261215T071457Z`: SQLite 1,797/1,797 scopes complete; immutable ES `mr_acceptance_20261215_immutable_*` 1,797 scope-status docs, 272,538 total docs, EBAN 266,818; AENR 3, AEOI 3, T415S/T415T 1 each, T419S/T419T 2 each, TCC01 1.
+- Queue B Order 1031102 snapshot `20261215T072240Z`: SQLite 2,759/2,759 scopes complete; immutable ES 2,759 scope-status docs, 118,547 total docs, EBAN 110,066; same BOM validation counts AENR 3, AEOI 3, T415S/T415T 1 each, T419S/T419T 2 each, TCC01 1.
+- Immutable ES prefix totals: 38 indices, 391,085 docs. Per-snapshot IDs differ for shared T415S/T419S records; no delete-by-query against immutable prefix. Cluster GREEN, 1 node, 119 active shards, 0 unassigned. Legacy latest-only prefix retained unchanged; no global ES config changed. `MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY=true` was scoped to the two local acceptance queue-runner processes only.
+- Reports regenerated: `/tmp/mr-worker-e2e/reports/1031364/latest.json` + `latest.md`; `/tmp/mr-worker-e2e/reports2/1031102/latest.json` + `latest.md`. Both `PARTIAL`, `source_errors=[]`, BOM scope and selection complete, BOM status customizing VERIFIED, change-number date/object association VERIFIED. Sole remaining gate: `CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED`; readiness remains UNVERIFIED. Markdown now includes per-AENR/AENST/AEOI and BOM status evidence. JSON hashes unchanged during Markdown rebuild. Pre-bom and pre-immutable report/state backups preserved under each report root and `/tmp/mr-worker-e2e`.
+- Code changes this milestone: expanded live SAP allowlist/query guards for AENR/AEOI/T415S/T415T/T419S/T419T/TCC01; explicit ES mappings and row keys; runner performs scoped live status/effectivity/object-assignment checks; completed SQLite scopes are reindexed to ES in page-sized batches with cache-row-count verification; report Markdown includes BOM validation details. No SAP writes.
+- Regression after final code changes: `pytest -q tests/test_local_cline_dispatch.py tests/test_mining_es.py tests/test_oracle_mes.py tests/test_sap_mcp.py tests/test_material_readiness_mining_runner.py tests/test_guardrails_allowlist.py` — 274 passed, 1 skipped. `py_compile` passed; `git diff --check` passed.
+- Runtime: `mes-mcp-http.service` user unit active/running, MainPID 1287021, NRestarts=0, ExecMainStatus=0. No active mining workers. Queue states remain resumable because report status is PARTIAL, not because workers are still running.
+- Workspace: 16 tracked files modified, 0 added, 0 deleted, 1,840 insertions / 54 deletions in aggregate; HEAD unchanged; no staging, commit, push, reset, or discard. Existing earlier-session modifications retained. Prior 18-document accidental write in default `mining_*` namespace remains untouched; no cleanup attempted.
+- Remaining blocker is SAP process semantics for custom AENST statuses (Development/Inactive) versus production BOM selection. Do not promote readiness or clear this gate without authoritative process evidence.
+
+
+## 2026-12-15 20:10 +07 — Queue terminal-state correction (START)
+- Current reports have all retriable SAP scopes complete and `source_errors=[]`; only the recognized BOM custom-status semantic gate remains. `PRODUCTION_PLAN` is explicitly `UNVERIFIED_SOURCE_EXCLUDED`, not a failed extraction.
+- Queue currently maps any report `PARTIAL` to `INCOMPLETE_PARTIAL` and leaves completed_orders empty, so a subsequent cycle can re-run all completed scopes indefinitely. Implement a fail-closed terminal state `COMPLETED_WITH_VALIDATION_GATES` only when BOM selection, AENR/AEOI date/object checks, BOM status customizing, all non-excluded scopes, and known gate allowlist are verified. Unknown gates/source errors remain retryable. Auto-discover terminal reports on resume to avoid rerunning workers.
+- This changes queue orchestration state only; report status remains PARTIAL and readiness remains UNVERIFIED. No SAP or ES data mutation.
+
+
+## 2026-12-15 20:08 +07 — Review/checkpoint/knowledge update (START)
+- Verified device registry: primary FVN-NB-151 is online (routing ID verified ephemerally); execution FVN-ML-001 is online. Host identity: Linux 7.0.0-44-generic, user jason_nguyen, canonical workspace /home/jason_nguyen/mes-mcp, branch main, HEAD=origin/main=027564b68cf318d58cdb4f92a054e9463dd57519.
+- Read AGENTS.md, .clinerules/00-core.md, 01-rdc-first-execution.md, 50-security.md, 90-shared-workspace-execution.md, current task checkpoint, Material Readiness worker policy, live-mining topic, master roadmap and team charter.
+- Review baseline: six-module regression after final runner/ES/report changes = 274 passed, 1 skipped; py_compile passed; git diff --check passed. No active mining workers. User-level mes-mcp-http.service is loaded/active/running, MainPID=1287021, NRestarts=0, ExecMainStatus=0.
+- Reports: Order 1031364 / snapshot 20261215T071457Z and Order 1031102 / snapshot 20261215T072240Z both PARTIAL, read_only=true, source_errors empty, incomplete_streams contains only CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED. Both BOM scope_complete and selection_complete true. Report JSON SHA-256: A bc07d486b1dec29d14cbe2166a0cf583117ba72922d0736b9ca2f3ae14a5e116; B d8c4dfc06b2fea57661be32c0767a02e8ee2f02e072ebfc1167d684923602dda.
+- Live SAP facts retained: T415S/T415T status 01 = “01 Active with history reqmt”; production usage flags KZBDP/KZPAF/KZKLF/KZAPF/KZAUF all X; TCC01 AETYP 02 identifies material BOM category. AENR/AEOI rows and dates captured for both selected BOMs; T419T status 10 is Development 1020/6730 and status 02 Inactive. T419S.AEFLG/DTFLG describe editability, not historical production BOM selection semantics.
+- Review findings to document: (1) immutable ES rebuild still omits MATDOC: per-snapshot immutable MATDOC count=0 while legacy worker-prefix snapshot counts are A=7,205 and B=2,553. collect_matdoc_windows() COMPLETED-checkpoint branch reads SQLite rows and writes scope status but does not reindex cached rows; therefore the immutable prefix is not a complete copy of all report evidence. (2) AEOI assignment validation currently uses USOBJ material-prefix plus plant substring; exact USOBJ field layout/plant extraction is not verified. (3) AEOI keyset cursor uses AETYP+OBJKT with AENNR fixed; uniqueness against multiple USOBJ assignments is not established by captured DDIC evidence. Current AEOI scopes return one row per change number, so no omission was observed in these two orders, but general correctness remains unverified.
+- Queue state files remain INCOMPLETE_PARTIAL / resumable despite completed SQLite scopes; this reflects the single remaining BOM semantic validation gate rather than active workers. No worker is active.
+- Next: append the verified review and caveats to .cline/topics/material-readiness-live-mining/current.md; correct checkpoint status; retain canonical RAG unchanged because production selection semantics and AEOI object-key parsing are not yet validated. No service/runtime/production changes.
+
+
+## 2026-12-15 20:16 +07 — Queue state finalized with validation gate (COMPLETED WITH GATES)
+- Updated `zp01_queue_runner.py` to classify only the explicitly allowlisted BOM status gate as `COMPLETE_WITH_VALIDATION_GATES`, and only when source_errors are empty, BOM selection + AENR/AEOI reconciliation + T415S/T415T customizing are verified, and every non-complete stream is explicitly `UNVERIFIED_SOURCE_EXCLUDED`. Unknown gates or source errors remain `PARTIAL`/retryable.
+- Queue resume now discovers terminal reports before scheduling workers. Both existing reports were reclassified without rerunning miners: Queue A state `cycle_complete=true`, `cycle_status=COMPLETED_WITH_VALIDATION_GATES`, completed_orders `[1031364]`; Queue B same for `[1031102]`; active_orders empty. Report JSON remains `PARTIAL`; readiness remains UNVERIFIED.
+- Queue tests verify allowlisted gate classification, unknown-gate fail-closed behavior, excluded source handling, and no worker restart for terminal reports. Full seven-module regression: 288 passed, 1 skipped in 13.47s. `py_compile` passed. `git diff --check` passed after removing two pre-existing trailing-whitespace lines in live-mining topic notes.
+- Final runtime verification: `mes-mcp-http.service` active/running (MainPID 1287021, NRestarts=0, ExecMainStatus=0); no active mining workers. Elasticsearch immutable prefix remains 38 indices / 391,085 docs, snapshot scope-status counts 1,797 and 2,759, cluster GREEN / 119 active shards / 0 unassigned.
+- Final workspace diff: 20 tracked files modified, 0 added, 0 deleted; 2,106 insertions / 72 deletions total (includes prior-session uncommitted work retained). Branch main HEAD still equals origin/main `027564b68cf318d58cdb4f92a054e9463dd57519`; no staging/commit/push/reset/discard.
+- Final blocker remains authoritative SAP process semantics for custom AENST `02 Inactive` and `10 Development 1020/6730` versus production BOM selection. No local repository procedure was found that resolves this. Keep `CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED`; do not issue READY/release. Default `mining_*` namespace's earlier 18 accidental documents remain untouched pending ownership/idempotency review.
+
+
+## 2026-12-15 20:13 +07 — Review and knowledge update (COMPLETED WITH FOLLOW-UPS)
+- Verified final queue state: Queue A snapshot 20261215T071457Z is COMPLETED_WITH_VALIDATION_GATES, cycle_complete=true, completed_orders=[1031364]; Queue B snapshot 20261215T072240Z is COMPLETED_WITH_VALIDATION_GATES, cycle_complete=true, completed_orders=[1031102]. Both active_orders are empty. The report status remains PARTIAL and Material Readiness remains UNVERIFIED; this is a terminal extraction state, not a readiness approval.
+- Queue-state implementation in scripts/material-readiness-mining/zp01_queue_runner.py recognizes only the known BOM status-effectivity gate when source_errors are empty, BOM selection and scopes are complete, AENR/AEOI date/object checks and BOM customizing are verified, and no unknown incomplete streams exist. Real report directories return COMPLETE_WITH_VALIDATION_GATES. Queue tests: tests/test_zp01_queue_runner.py — 14 passed.
+- A manual queue invocation after the snapshots were already cycle-complete correctly caused _read_state() to allocate new snapshot IDs; it then paused at the runner-lock/budget gate before launching a worker. Restored both state files byte-for-byte from pre-invocation backups; hashes A c1283f07fa84d783464208bc0ae41450a6aeaa9e3ba95c987f464eef45614e6d and B dbd9a2fc2a36519bf3d215d0c501f6cf9d7e209237a59671e66700289c15946b. No child worker started; no mining worker remains active.
+- Follow-up live DDIC through authenticated Local Cline -> unified MES MCP closes the AEOI keyset concern: DD03L returned 23 AEOI fields; KEYFLAG=X on MANDT, AENNR, AETYP, OBJKT only. Since MANDT/AENNR are fixed, AETYP+OBJKT is a verified unique cursor; ES row identity MANDT+AENNR+AETYP+OBJKT matches the DDIC primary key. USOBJ is non-key CHAR(90), data element AEUSOBJ, domain AEOBJEKT; DD04T label “Change object (internal use)”. Therefore the earlier concern about a non-unique AEOI cursor is CLOSED.
+- AEOI object-association correction: current runner validates exact AETYP=02 and OBJKT=M<selected BOM>; it does not parse USOBJ for material/plant. USOBJ remains raw non-key metadata. Final JSON SHA-256 A=cb9a4199ba5ee14d67a98e6b464adf8197650d2a25136dc6b6f852aa2f521312, B=a3def80e275aad5fdccb6b436248322c773c27dc62d6dc5a85e17201a74b7dd6.
+- Immutable ES reconciliation: 38 indices / 400,843 docs, cluster GREEN (119 active shards, 0 unassigned); per-snapshot scope-status A=1,797/B=2,759, EBAN A=266,818/B=110,066, MATDOC A=7,205/B=2,553, AENR 3/3, AEOI 3/3, T415S/T415T 1/1 each, T419S/T419T 2/2 each, TCC01 1/1 each. The cache-only MATDOC replay verified 35 A windows and 125 B windows against SQLite/report totals, reindexed 9,758 rows in snapshot-history mode, and explicitly denied live SAP/MCP reads. POST _count and _search confirm AEOI exactly three docs per snapshot; earlier apparent duplicates came from a GET _count request with a body that was ignored. No ES deletion was performed.
+- Both reports remain PARTIAL with source_errors=[] and only CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED in incomplete_streams. AENST 10 Development and 02 Inactive semantics still require authoritative production BOM-selection process evidence. Do not promote readiness or clear the gate.
+- Knowledge updated and read back: .cline/topics/material-readiness-live-mining/current.md and discovery-rules.md. The notes distinguish verified AEOI key identity from unverified USOBJ parsing, document the MATDOC reindex gap and terminal queue state. Canonical SAP RAG / AnythingLLM knowledge was deliberately not promoted while semantics remain unresolved.
+- Regression/verification: seven-module suite pytest -q tests/test_local_cline_dispatch.py tests/test_mining_es.py tests/test_oracle_mes.py tests/test_sap_mcp.py tests/test_material_readiness_mining_runner.py tests/test_guardrails_allowlist.py tests/test_zp01_queue_runner.py - 290 passed, 1 skipped, exit 0. py_compile passed for all modified Python modules. git diff --check PASS.
+- Runtime: user-level mes-mcp-http.service active/running, MainPID 1287021, NRestarts=0, ExecMainStatus=0. No mining worker active. No SAP write, production data change, service restart, global ES config change, ES deletion, commit or push.
+- Git diff at 20:27:57 before this final checkpoint append: 2,297 insertions / 87 deletions across 20 tracked paths; no staged/untracked paths.
+  - .cline/task/current.md: +739/-0
+  - .cline/topics/material-readiness-live-mining/current.md: +31/-0
+  - .cline/topics/material-readiness-live-mining/discovery-rules.md: +17/-0
+  - .cline/topics/material-readiness-worker-policy-20261206/current.md: +16/-0
+  - docs/operations/evidence/elasticsearch-index-growth-hourly.jsonl: +8/-0
+  - scripts/material-readiness-mining/runner.py: +449/-20
+  - scripts/material-readiness-mining/zp01_queue_runner.py: +93/-18
+  - src/mes_mcp/connectors/oracle_mes.py: +53/-0
+  - src/mes_mcp/connectors/sap_oracle.py: +30/-3
+  - src/mes_mcp/guardrails.py: +12/-6
+  - src/mes_mcp/mining/es.py: +82/-9
+  - src/mes_mcp/mining/local_cline_dispatch.py: +11/-0
+  - src/mes_mcp/tools/sap.py: +31/-16
+  - tests/test_guardrails_allowlist.py: +22/-1
+  - tests/test_local_cline_dispatch.py: +76/-0
+  - tests/test_material_readiness_mining_runner.py: +257/-8
+  - tests/test_mining_es.py: +142/-4
+  - tests/test_oracle_mes.py: +28/-1
+  - tests/test_sap_mcp.py: +108/-1
+  - tests/test_zp01_queue_runner.py: +104/-0
+- Next engineering actions: obtain authoritative process evidence for AENST Development/Inactive effectivity in production BOM selection. Keep readiness UNVERIFIED and SAP RAG/AnythingLLM promotion pending until that business semantic gate is resolved.
+
+
+## 2026-12-15 20:28 +07 — Final review verification
+- Final report artifacts: Order 1031364 / snapshot 20261215T071457Z JSON SHA-256 cb9a4199ba5ee14d67a98e6b464adf8197650d2a25136dc6b6f852aa2f521312; Order 1031102 / snapshot 20261215T072240Z SHA-256 a3def80e275aad5fdccb6b436248322c773c27dc62d6dc5a85e17201a74b7dd6. Both report status PARTIAL, source_errors empty, BOM scope_complete=true, selection_complete=true, and only CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED remains.
+- Corrected POST _count verification: immutable MATDOC A=7,205 / B=2,553; EBAN A=266,818 / B=110,066; AENR 3/3; AEOI 3/3; T415S/T415T 1/1 each; T419S/T419T 2/2 each; TCC01 1/1. Scope-status A=1,797 / B=2,759. 38 immutable indices / 400,843 docs; cluster GREEN, 119 active shards, 0 unassigned. AEOI has no duplicate source rows; earlier apparent duplicate counts came from GET _count with an ignored body. No ES docs deleted.
+- MATDOC cache replay is complete and tested. SQLite preflight: Order A 7 materials / 35 windows / 7,205 rows; Order B 25 materials / 125 windows / 2,553 rows. Every checkpoint was complete and row counts matched the reports. Replay used MES_MCP_ES_PRESERVE_SNAPSHOT_HISTORY=true, bounded batches, and a deny-live-read guard; no SAP/MCP query was executed during replay.
+- Live DDIC AEOI primary key verified as MANDT+AENNR+AETYP+OBJKT; query cursor AETYP+OBJKT is unique under fixed MANDT/AENNR. Current runner checks AETYP=02 and OBJKT=M<selected BOM>; USOBJ is retained as raw non-key metadata and is not parsed for material/plant.
+- Queue states: both snapshots COMPLETED_WITH_VALIDATION_GATES, cycle_complete=true, active_orders empty. Reports remain PARTIAL and readiness UNVERIFIED because AENST Development/Inactive production-selection semantics remain unresolved.
+- Both direct cache-backed order workers exited with status PARTIAL and no source_errors; no mining worker is active. User-level mes-mcp-http.service active/running, MainPID 1287021, NRestarts=0, ExecMainStatus=0.
+- Knowledge readback: .cline/topics/material-readiness-live-mining/current.md and discovery-rules.md updated with final MATDOC parity, AEOI DDIC key, USOBJ handling, POST count rule, and remaining business gate.
+- Final regression: seven-module suite 290 passed, 1 skipped; py_compile passed; git diff --check PASS.
+- Workspace: main, HEAD=origin/main=027564b68cf318d58cdb4f92a054e9463dd57519; current diff 2,309 insertions / 87 deletions across 20 tracked files, 0 staged, 0 untracked; per-file detail immediately above. No commit/push/reset/discard, service restart, SAP write, production data change, global ES setting change, or ES deletion.
+- Remaining project action: resolve the authoritative SAP production BOM-selection semantics for AENST 10 Development and 02 Inactive. Keep the reports read-only and readiness UNVERIFIED; do not promote canonical SAP RAG/AnythingLLM until this gate is resolved.
+
+## 2026-12-15 21:06 +07 — SAP production BOM selection semantics (START)
+
+**Objective:** Resolve whether AENST 10 (Development) and AENST 02 (Inactive) are excluded from production BOM selection, then make the Material Readiness runner verify actual production-order selection instead of inferring selection from T419S editability flags or status labels.
+
+**Execution context:** FVN-ML-001, Linux, user `jason_nguyen`, workspace `/home/jason_nguyen/mes-mcp`, branch `main`; HEAD and `origin/main` both `027564b68cf318d58cdb4f92a054e9463dd57519`. Existing worktree before this phase: 20 modified tracked files, 0 staged, 0 untracked; 2,310 insertions / 87 deletions. No pre-existing edits were reset or discarded.
+
+**Live read-only SAP evidence via authenticated Local Cline bridge only:**
+- DDIC: `AFKO.AUFNR` is CHAR(12), key; `RESB` has `AUFNR`, `STLNR`, `STLAL`, `STLKN`, `STPOZ`, `AENNR`, `MATNR`, `XLOEK`, `ENMNG`; `STPO` has matching BOM item keys and `AENNR`.
+- Order 1031364 (`AUFNR=000001031364`): AFKO material 1899656, BOM 00004141, alternative 01, usage 3, dates 2027-01-01..2027-01-04.
+- Order 1031102 (`AUFNR=000001031102`): AFKO material 1848810, BOM 00002233, alternative 01, usage 3, dates 2026-10-24..2026-10-29.
+- RESB exact order scope returned 32 rows and exhausted its page. Order 1031364 has 7 top-level BOM component reservations: 4 for AENNR 005000000001 (AENST 10) and 3 for P004461268 (AENST 02), all with XLOEK unset. Order 1031102 has historical top-level BOM 00002233 reservation rows for AENNR 005000000001 (14), P004700866 (4), and P004865299 (2); all are XLOEK-marked historical rows, with issued quantities present.
+- Live AENR equality queries verified: 005000000001 => AENST 10, DATUV 2022-12-01; P004461268 => AENST 02, DATUV 2024-01-26; P004700866 => AENST 02, DATUV 2025-04-01; P004865299 => AENST 02, DATUV 2025-06-17.
+- Live STPO rows for BOM 00004141 reconcile the 4 AENST-10 and 3 AENST-02 material items to RESB by STLNR/STLAL/STLKN/STPOZ/AENNR/MATNR/POSNR; STPO rows are not deleted and have open-ended validity. P004421159 is a document item (POSTP=D, IDNRK null), so no RESB material reservation is expected for it.
+- Existing immutable acceptance reports contain T419S/T419T status customizing: AENST 10 label `Development 1020/6730` (AEFLG=X, DTFLG=X); AENST 02 label `Inactive` (AEFLG blank, DTFLG=X). Direct live T419S/T419T probes were rejected by source policy requiring an AENNR filter; no bypass was attempted. Treat the immutable snapshot as the source for these customizing rows.
+
+**Finding:** In the observed SAP client 500 production orders, AENST 10 and AENST 02 are not exclusion filters for already-effective BOM assignments. Both statuses occur on BOM items that SAP selected into production-order component reservations. T419S AEFLG/DTFLG and T419T labels must not be used as production-selection filters. This is order/BOM-scoped evidence, not a universal rule for every custom status.
+
+**Implementation plan:** Extend the runner's RESB projection with BOM lineage fields; query the exact AFKO production-order header; reconcile each effective material-bearing STPO item to RESB using order, plant, BOM, alternative, STLKN, STPOZ, AENNR and material. Treat document items with no IDNRK as non-material items, and distinguish active from deleted/historical reservations without discarding evidence of prior explosion. Clear the status-semantics gate only when AFKO and RESB scopes are complete and every material-bearing selected item reconciles; otherwise remain fail-closed. Add positive and negative regression tests.
+
+**Safety/worker policy:** All SAP reads in this investigation used `local-cline__mes_read_only_query`; no SAP writes, direct Oracle/SQL*Plus access, ES writes, service restarts, worker activation, or timer operations. The 2026-12-06 worker policy requires all 11 pre-activation gates before worker activation; this phase will perform local code/tests only and will not start a worker. Existing immutable reports remain unchanged until a future authorized worker run.
+
+**Checkpoint state:** START — evidence gathered; code changes not yet made. Skill/policy files reviewed: MES-MCP core, SAP, Oracle, Material Readiness, shared execution workflow, worker activation policy, project roadmap and confirmed process rules.
+
+## 2026-12-15T21:32:55+07:00 — SAP production BOM selection semantics (END)
+
+**Outcome:** COMPLETED for the read-only SAP semantics investigation, local runner implementation, regression coverage, and working knowledge. PENDING for regenerating acceptance reports; no worker activation was performed.
+
+**Verified SAP evidence:**
+- AFKO confirms order 1031364 selects material 1899656 / BOM 00004141 / alternative 01 / usage 3; order 1031102 selects material 1848810 / BOM 00002233 / alternative 01 / usage 3.
+- Effective STAS-selected material-bearing STPO items reconcile exactly to RESB: order 1031364 = 7/7 active rows; order 1031102 = 20/20 historical rows. Zero STPO-only and zero RESB-only item keys.
+- Order 1031102's 20 top-level RESB rows comprise 14 AENNR 005000000001 (AENST 10), 4 P004700866 (AENST 02), and 2 P004865299 (AENST 02). All have XLOEK=X; 14 have issued quantity.
+- Order 1031364's 7 top-level RESB rows comprise 4 AENNR 005000000001 (AENST 10) and 3 P004461268 (AENST 02), all XLOEK blank.
+- AENNR P004421159 on BOM 00004141 is a document item (POSTP=D, IDNRK null), so no material RESB row is expected.
+- T419S/T419T labels/flags remain attributed to immutable acceptance snapshot evidence, not a fresh live read. Direct live probes were rejected by source policy; no bypass.
+
+**Implementation completed:**
+- `runner.py`: exact AFKO order-header query; RESB lineage projection now includes STLNR/STLAL/STLKN/STPOZ/AENNR/POSNR; exact STPO-to-RESB reconciliation; active vs historical reservation classification; document-item handling; status-semantics gate based on real order selection, not AENST label or AEFLG; JSON/Markdown report exposes `production_order_selection`.
+- `tests/test_material_readiness_mining_runner.py`: covers AENST 10 with AEFLG=X and AENST 02 with AEFLG blank, active/historical RESB rows, document items, missing RESB evidence, and AFKO BOM mismatch.
+- Working knowledge/evidence: `.cline/topics/material-readiness-live-mining/production-order-selection-evidence-20261215.md`, topic `current.md`, `discovery-rules.md`, and roadmap addendum updated.
+
+**Validation:**
+- `py_compile`: PASS.
+- `ruff check` on runner and test file: PASS.
+- Full regression: 291 passed, 1 skipped.
+- Required runner regression via `uv run pytest tests/test_material_readiness_mining_runner.py -q`: 94 passed.
+- `git diff --check`: PASS.
+- Ruff format check would reformat the two large target files; formatter was not applied to avoid unrelated whole-file churn.
+
+**Runtime/safety:**
+- `mes-mcp-http.service`: active.
+- `mes-mcp-material-readiness-mining.service`: disabled/inactive.
+- `mes-mcp-material-readiness-mining.timer`: disabled/inactive.
+- No active Material Readiness worker process. A stale diagnostic shell from an earlier run was terminated; no worker/service was touched.
+- No SAP writes, ES index writes, production data changes, service restarts, worker/timer changes, credentials changes, commits, or pushes.
+- Existing immutable reports and ES snapshots remain unchanged and still report `PARTIAL`; the new runner has not yet generated a new acceptance snapshot. Worker rerun remains PENDING until the 11 pre-activation technical gates are revalidated.
+
+**Workspace diff:**
+- Incremental changes in this phase: `runner.py` +221/-10; `tests/test_material_readiness_mining_runner.py` +107/-6; `.cline/task/current.md` +23; topic current +19; discovery rules +12; roadmap +7; new evidence file +115 lines. Total incremental: +504/-16 across 7 tracked files plus 1 new untracked evidence file.
+- Cumulative worktree versus HEAD: 21 modified tracked files, 1 untracked evidence file; `git diff --stat` reports 2,756 insertions / 103 deletions across tracked files (the untracked evidence file is 115 lines and not included in that stat). 0 staged files. Branch `main`; HEAD and `origin/main` remain `027564b68cf318d58cdb4f92a054e9463dd57519`.
+- Pre-existing dirty files from prior work were preserved; no reset, discard, commit, or push.
+
+
+## 2026-12-15T22:30+07:00 — Result verification (END)
+
+**Identity:** Device registry confirms FVN-NB-151 Primary ID `271e3978-d450-4d25-bd2f-dc60a0b2ba2b` online; direct read confirms hostname FVN-NB-151, WSL2 Linux 6.6.87.2, user jason_nguyen. Execution target FVN-ML-001 ID `e433fedf-34b4-4cda-a06a-29acfaa0c1e4` online; direct read confirms Linux 7.0.0-44-generic, user jason_nguyen, workspace `/home/jason_nguyen/mes-mcp`. Primary has no local copy of the MES workspace; execution was correctly performed on FVN-ML-001.
+
+**Independent verification:**
+- `py_compile`: PASS.
+- Ruff lint: PASS (`All checks passed!`).
+- Full regression on current worktree: **291 passed, 1 skipped** (13.12s).
+- Dedicated runner regression: **94 passed** (`uv run pytest tests/test_material_readiness_mining_runner.py -q`). `uv` is installed at `/home/jason_nguyen/.local/bin/uv`, not inside `.venv/bin`.
+- `git diff --check`: PASS.
+- HTTP MCP service active/running, MainPID 1287021, NRestarts=0, ExecMainStatus=0.
+- Material Readiness worker service disabled/inactive; timer disabled/inactive; no active worker processes.
+- Both existing reports remain `PARTIAL`, `source_errors=[]`, with old gate `CHANGE_NUMBER_STATUS_EFFECTIVITY_SEMANTICS_NOT_VERIFIED`; they contain no `production_order_selection` field. This is expected because no new acceptance run was executed. Do not claim the report gate is cleared until a new acceptance snapshot is generated and independently inspected.
+- Git branch `main`, HEAD=origin/main=`027564b68cf318d58cdb4f92a054e9463dd57519`; 21 modified tracked files, 1 untracked evidence file, 0 staged; actual tracked diff **2,756 insertions / 103 deletions**, untracked evidence file 115 lines; `git diff --check` clean. Existing dirty work preserved; no commit/push/reset/discard.
+
+**Review correction:** The previous checkpoint line stating 2,699 insertions was inaccurate. Corrected to the independently observed `git diff --stat` value 2,756 insertions / 103 deletions.
+
+
+## 2026-12-15 22:43 +07 — Material Readiness continuation checkpoint (START)
+
+- Re-verified Primary FVN-NB-151 and execution target FVN-ML-001 through RDC; target hostname/user/workspace are correct. Branch `main`, HEAD equals `origin/main` at `027564b68cf318d58cdb4f92a054e9463dd57519`; all existing dirty/untracked changes preserved.
+- Correct runtime scope is user-level systemd: `mes-mcp-http.service` is active (PID 1287021). The Material Readiness oneshot unit and timer are disabled; no worker process is active. Initial system-level `systemctl` checks were not authoritative for these user services.
+- Reviewed current worker policy (11 pre-activation gates), live-mining topic evidence, latest task and roadmap. Existing reports remain the prior PARTIAL snapshots; no new acceptance snapshot started.
+- SQLite checkpoint store is 12,934,455,296 bytes. Storage/active-store safety must be assessed before reusing it. Runner's authenticated-dispatch preflight rejects a bare invocation unless `MR_MINING_AUTHENTICATED_CLINE_DISPATCH=1` is supplied by the reviewed service environment; do not bypass this preflight.
+- Next: inspect actual gate evidence and runner contract, run the required focused regression and verify LiteLLM/Local Cline path without exposing credentials. Do not activate the worker/timer or reuse the 12.9 GB store until storage safety and all gates are independently evidenced.
+- No service/config/credential changes, SAP writes, ES writes, report regeneration, or Git mutations beyond this checkpoint append.
+
+
+## 2026-12-15 22:53 +07 — Two-order acceptance regeneration (START)
+
+- Added a CLI argument guard to `scripts/material-readiness-mining/runner.py`: `--help` now exits before `main()` and unknown arguments are rejected before any mining side effect. Added two regression tests. This corrects the unsafe no-parser behavior discovered during this continuation.
+- Validation after the fix: focused runner suite **96 passed**; full suite with the repository's required import path `PYTHONPATH=.`: **1,650 passed, 2 skipped, 1 warning**; Ruff passed for runner/tests; py_compile and `git diff --check` passed. A first full-suite invocation without `PYTHONPATH=.` had 97 import-path failures (`ModuleNotFoundError: src`) and was rerun correctly; no code changes were needed for that environment issue.
+- Runtime gates rechecked: authenticated LiteLLM/Local Cline/MES MCP services active; user-level MES MCP HTTP active; worker/timer disabled and inactive; runner/queue locks available; no active MR worker or D-state process. Root filesystem has 144 GB free; `/mnt/data_storage` SSD has 492 GB free.
+- Existing 12.9 GB checkpoint DB is left untouched. New acceptance runs will use a separate owner-scoped cache on `/mnt/data_storage`, a separate report directory, explicit order overrides only for 1031364 and 1031102, and `mr_acceptance_20261215_immutable` with snapshot-history preservation enabled. The service/timer will not be enabled or restarted.
+- Previous reports were confirmed `PARTIAL`, `source_errors=[]`, with the former BOM semantics gate. They are not overwritten. Current live evidence for AFKO/RESB/STPO and exact STPO↔RESB lineage remains in `production-order-selection-evidence-20261215.md`.
+- Incident note: an earlier diagnostic command mistakenly invoked the runner because it ignored `--help`; that process was terminated. No new report was written and no durable page checkpoint was added (latest stored checkpoint remained 2026-12-15 15:43:24 UTC). `ensure_index(RESB)` may have checked/created the default `mining_resb` index; its existence state is not independently verified here. No cleanup/deletion attempted. Future invocations now have safe CLI handling and must explicitly set the immutable acceptance prefix.
+- Planned execution: one foreground, bounded, read-only source run per explicitly named order; no worker/timer activation, no SAP writes, no service/config/credential changes, no Git staging/commit/push.
+
+
+## 2026-12-15 23:38 +07 — Material Readiness acceptance run monitoring / knowledge checkpoint
+
+### Runtime and scope (verified on FVN-ML-001)
+- Primary FVN-NB-151 and target FVN-ML-001 identities were revalidated through RDC; workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD/origin-main `027564b68cf318d58cdb4f92a054e9463dd57519` at run start. Existing dirty worktree preserved.
+- User-level `mes-mcp-http.service` is active; LiteLLM proxy and Local Cline authenticated MCP dispatch are responding. Material Readiness worker/timer remain disabled/inactive; no scheduled worker process is running. The current run is a bounded foreground acceptance invocation, not worker/timer activation.
+- Order 1031364 acceptance snapshot `20261215T155342Z` is still running as PID 2298328 (`runner.py`), elapsed ~42m at last observation. It is currently mining EBAN for material `000000000001855372`, plant 6730, page size 500. Latest verified checkpoint: page 140, 70,000 rows, cursor `('4005918885','00010')`, retry_count=0, scope_elapsed ~2,027s. Each page is committed to the isolated SQLite checkpoint and bulk-indexed into `mr_acceptance_20261215_immutable_eban` (HEAD 200, bulk 200). No report JSON/Markdown exists yet; `run.log` is the only report-dir file. Do not call the snapshot complete or infer readiness.
+- Isolated cache: `/mnt/data_storage/mes-mcp/material-readiness-acceptance/20261215/1031364/20261215T155342Z/cache/snapshots.sqlite` (~68 MB at last check). Isolated report/log dir: `/tmp/mr-worker-e2e/new-runner/1031364/20261215T155342Z/`. SSD `/mnt/data_storage` had ~491 GB free. The legacy 12.9 GB checkpoint DB was not used or modified.
+- Order 1031102 acceptance run has NOT started. Prior reports for both orders remain PARTIAL and unchanged. No RAG promotion.
+
+### Safety correction and tests
+- Added argparse CLI guard in `scripts/material-readiness-mining/runner.py`: `--help` now exits before side-effecting `main()`; unknown args exit 2 before mining. Added two regression tests. Focused runner suite 96 passed; full suite with `PYTHONPATH=.` 1,650 passed, 2 skipped, 1 warning; Ruff, py_compile and `git diff --check` passed.
+- A prior diagnostic invocation before the guard mistakenly entered `main()` and was terminated; later log/cache checks showed no report and no page checkpoint from that accidental attempt. It may have checked/created default `mining_resb`; existence is not confirmed and no cleanup was attempted.
+- No SAP writes, ES deletes, service restarts, timer/worker enablement, credential/config changes, or Git stage/commit/push/reset/discard.
+
+### Next actions
+1. Monitor the active foreground run by reading the existing process/log; do not launch a duplicate.
+2. When order 1031364 reaches terminal state, validate report status, `source_errors`, incomplete gates, `production_order_selection`, source scope completion, ES snapshot counts, SHA256 and SQLite checkpoints; preserve PARTIAL/UNVERIFIED if any gate remains.
+3. Only then start a separate isolated snapshot for order 1031102, with its own cache/report directory and explicit order filter.
+4. Re-run final regression and verify user services remain unchanged; update checkpoint with terminal evidence. Do not enable the scheduled worker/timer merely because acceptance reports complete.
+
+
+### 2026-12-15 23:39 +07 — Checkpoint correction after read-back
+- The immediately subsequent live process/log read advanced the verified EBAN cursor beyond the earlier 23:38 note: page **146 / 73,000 rows**, cursor `('4006521283','00010')`, retry_count=0, scope_elapsed ~2,078s. The earlier page-140 / 70,000-row value is retained only as the prior observation, not current progress.
+- Report directory still contains only `run.log`; runner PID 2298328 remains active. SSD cache size ~70.4 MB; SSD free space ~491 GB. User-level HTTP service active; MR worker and timer inactive/disabled.
+
+## 2026-12-15 23:41 +07 — Roadmap continuation / acceptance monitoring checkpoint (START)
+
+- Control host verified: FVN-NB-151, user `jason_nguyen`; canonical workspace reached through `mes-rdc` and verified as FVN-ML-001, user `jason_nguyen`, repository `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `027564b6`. No direct RDC session was opened against FVN-ML-001.
+- Preserved all existing worktrees. Current baseline: mes-mcp 21 modified tracked files + 1 untracked; mes-anything 13 modified tracked files + 15 untracked; local-cline-mcp 16 modified tracked files + 1 untracked. No staged changes.
+- Skill-use ledger: read `.clinerules/00-core.md`, `.clinerules/50-security.md`, `.cline/skills/mes-mcp/SKILL.md`, `.cline/skills/sap/SKILL.md`, `.cline/skills/oracle/SKILL.md`, `.cline/skills/material-readiness/SKILL.md`, `.cline/skills/mr-schema-discovery/SKILL.md`, `.cline/skills/mr-production-orders/SKILL.md`, and the required canonical Material Readiness/SAP/MES terminology and live-source policy references. Applied live-SAP read-only path, verified-schema/keyset pagination, source-grain and readiness-separation rules.
+- Existing foreground acceptance run for order 1031364 remains active as PID 2298328; do not start a duplicate. Snapshot `20261215T155342Z`, client 500 / plant 6730, material `000000000001855372`; latest observed EBAN page 176 / 88,000 rows, page size 500, cursor `(4009699268,00010)`, retry_count=0, scope_elapsed ~2,313.73s. Per-page MCP requests and immutable ES bulk writes are returning successful responses; no final report exists yet.
+- Isolated cache/report paths remain separate from the legacy 12.9 GB checkpoint store and previous reports. SSD `/mnt/data_storage` has ~491 GB free. User-level `mes-mcp-http.service` is active. `mes-mcp-material-readiness-mining.service` and `.timer` are disabled; do not activate them until all 11 gates are independently evidenced.
+- No source code was modified in this continuation step. No SAP writes, production writes, service/config/credential changes, worker/timer operations, RAG promotion, or Git stage/commit/push/reset/stash/clean/checkout.
+- Next: continue polling the existing run; after terminal state validate report status, source errors/incomplete streams, selection evidence, every scope/checkpoint, SQLite↔ES parity, hashes and report totals. Only then proceed to order 1031102 in its own isolated snapshot.
+
+## 2026-12-15 23:46 +07 — Cross-repository and operational gate refresh (END)
+
+- Cross-repository focused regressions: MES MCP runner **96 passed**; MES Anything knowledge generation/shared knowledge/policy **50 passed, 6 subtests passed**; Local Cline bridge/task/profile/config/hook **223 passed**. Ruff checks for the in-scope MES MCP runner, MES Anything knowledge-sync files, and all Local Cline `src/tests` passed. Python compile and `git diff --check` passed in all three repositories.
+- P1 collector: user timer active/enabled; last sample `2026-12-15T23:05:00.527507+07:00`; next scheduled `2026-12-16T00:03:18+07:00`. Evidence now has 100 valid, unique, strictly increasing samples from `2026-12-11T23:38:28.414011+07:00` to `2026-12-15T23:05:00.527507+07:00` (95.44 hours); no interval exceeds 75 minutes. Index count changed 42→119; aggregate primary docs 3,402,986→4,442,123 and primary store bytes 866,454,013→1,137,089,276. Index identity set changed and per-index metrics changed, so no flat-growth assumption or forecast is made. Seven-day minimum remains unmet.
+- P2: `/mnt/data_storage` remains ext4 `rw,relatime`, ~491 GB free; no quota utilities or `prjquota/pquota` mount option found. Enforceable hard cap remains UNVERIFIED; persistent non-production ES remains NO-GO.
+- OracleSync: expected NVMe serial `CN52CBC2202928`, UUID `2e7c7117-5d0c-4f14-8c1c-a440205c0526`, mounted at `/mnt/OracleSync`; no matching `/etc/fstab` UUID entry. `ollama.service` is active. Device health remains UNVERIFIED (prior SMART permission denial; no privilege escalation).
+- Storage recovery: former D-state process 2282151 is now absent. The finalized 12,934,455,296-byte mode-0600 backup `mr-snapshots-20261215T1345Z.sqlite3` and its zero-byte WAL / 32 KiB SHM sidecars are present. Earlier checkpoint records matching source/destination SHA-256 and read-only `quick_check=ok`; this run did not reopen or mutate the 12.9 GB source/backup. No retry, cleanup, rename, move or deletion.
+- Material Readiness acceptance: existing PID 2298328 remains active; order 1031364 / snapshot `20261215T155342Z` EBAN page 215 / 107,500 rows, 500/page, cursor `(4016029200,00010)`, retry_count=0. No final report yet. Do not launch duplicate or start order 1031102 until terminal report and SQLite/ES/source reconciliation.
+- MR activation remains NO-GO: all 11 pre-activation gates are not yet independently evidenced (historical gate audit: gate 2 BLOCKED; gates 1/3/4/6/8 PARTIAL; 5/7/9/10 VERIFIED at source/test scope; 11 PASS). Foreground acceptance is not scheduled-worker activation. No timer/service operation.
+- No SAP/Oracle/MES writes, service restart, worker/timer activation, storage quota change, OracleSync cutover, RAG publication, credential/config mutation or Git history operation. Preserve all dirty worktrees.
+
+### 2026-12-15 23:47 +07 — Worker gate/runtime contract review
+
+- The existing service unit uses LITELLM_MASTER_KEY_FILE=/home/jason_nguyen/.config/litellm/litellm.env; that file exists, is owned by jason_nguyen:jason_nguyen, mode 0600. No credential contents were read. This matches the Project Owner shared-key-file direction; a duplicate dedicated key is not required.
+- Unit is Type=oneshot, TimeoutStartSec=3600, TimeoutStopSec=90, with no RuntimeMaxSec. The current isolated foreground run has exceeded 53 minutes and is still mining EBAN at more than 115k rows. This is a potential scheduled-worker timeout mismatch, not proof that a normal hourly cycle will exceed one hour. Unit edits are outside current authorization; leave unchanged and keep activation NO-GO until the runtime budget is reconciled.
+- Automatic order selection is bounded: _order_candidate_date_bounds() defaults MR_MINING_ORDER_LOOKBACK_DAYS to 365 and validates 1..3650 days; current acceptance run uses explicit verified order 1031364 / client 500 / plant 6730.
+- lslocks confirms PID 2298328 holds the exclusive write flock on runner.lock; only this active MR runner process was observed. Service and timer remain disabled/inactive.
+- Log review through 23:47:05: zero ERROR, Traceback, non-zero retry, HTTP 500/502/503 markers; latest EBAN page 230 / 115,000 rows, retry_count=0. Report directory still contains only run.log.
+
+### 2026-12-15 23:50 +07 — I/O pressure follow-up
+
+- The order 1031364 acceptance runner briefly entered D state with wchan jbd2_log_wait_commit while committing the isolated SQLite WAL on /mnt/data_storage (/dev/sda1). System I/O PSI was elevated: some avg10/avg60/avg300 58.59/54.76/42.30; full 57.96/53.87/41.57. A prior short iostat sample showed /dev/sda around 90% utilization and ~165 ms write await. This indicates sustained host I/O contention; do not start other heavy disk tasks.
+- The runner continued advancing during the observation: EBAN page 255 / 127,500 rows, retry_count=0; zero ERROR/Traceback/nonzero-retry markers. Isolated cache has ~489 GB filesystem headroom. No report yet.
+- No signal, process termination, SQLite checkpoint/maintenance, storage tuning, cleanup, backup retry or service change was performed. Continue monitoring the existing process only; preserve its lock and durable checkpoints.
+
+### 2026-12-15 23:53 +07 — EBAN completion / next-scope acceptance
+
+- EBAN scope completed successfully: 266 pages, 132,693 rows (265 full 500-row pages plus final 193-row page), cursor BANFN=4028924527 / BNFPO=00010, complete=true, retry_count=0. Immutable EBAN bulk writes returned HTTP 200.
+- EKPO scope completed: 1 page / 65 rows, cursor EBELN=V327296 / EBELP=00001, complete=true, retry_count=0. Immutable scope-status writes returned HTTP 201. MARA scope for material 000000000020002513 has started; no terminal report yet.
+- Runner PID 2298328 remains active at about 59 minutes; it intermittently enters D state at jbd2_log_wait_commit while committing the isolated SQLite WAL. I/O PSI remains elevated around 60 percent; /mnt/data_storage has about 489 GB free. The runner continues advancing and log error/retry counts remain zero.
+- The existing systemd oneshot has TimeoutStartSec=3600. This acceptance workload has exceeded the unit one-hour start timeout while work remains. The foreground process is not under systemd and remains untouched. Do not activate the timer or change the unit without separate authorization.
+- No terminal report or acceptance verdict is available. Continue only the existing process; no order 1031102, extra tests, backup/integrity scan, storage tuning, process signal, or service operation while I/O pressure is high.
+
+### 2026-12-15 23:54 +07 — Follow-up material scopes / sustained I/O watch
+
+- After EBAN and EKPO completed, the runner completed MARC 1 row, MARM 2 rows, MARD 10 rows, MCHB 114 rows and QALS 46 rows for material 000000000001821105. The next EBAN scope for that material started at 23:53:59; it is not complete yet.
+- Runner PID 2298328 is still active at about 60.5 minutes and intermittently D-state at folio_wait_bit_common. I/O PSI increased to some avg10/60/300 82.35/67.15/55.21 and full 81.12/66.15/54.36. The SATA SSD /dev/sda1 has about 487 GB free. Log error, traceback and nonzero-retry counts remain zero.
+- The 1-hour systemd oneshot timeout is now demonstrably shorter than this workload; service/timer remain disabled. No unit edit, service operation, process signal, storage tuning or heavy maintenance. Continue monitoring only the existing foreground run.
+
+### 2026-12-15 23:57 +07 — SSD health read-only limitation
+
+- Unprivileged smartctl read of /dev/sda returned Permission denied. Kernel journal storage messages were not readable in this session. Sysfs reports device state=running and ro=0; this does not certify SSD health. No sudo or privileged diagnostic was attempted.
+- The foreground runner recovered from D-state to S+ during the next observation and continued: EBAN for material 000000000001821105 page 8 / 4,000 rows, retry_count=0, no ERROR/Traceback. Keep host I/O pressure under observation; do not add heavy workloads.
+
+### 2026-12-15 23:55 +07 — T419S/T419T policy clarification
+
+- Re-reviewed current enforcement in sap_oracle.py and tools/sap.py: T419S requires bound MANDT+AENST; T419T requires bound MANDT+SPRAS+AENST. tests/test_sap_mcp.py verifies these exact key filters. The runner builders match them and use oracle_mes_read_only_query. The earlier AENNR-equality note is stale for the current allowlist contract; no allowlist widening or bypass occurred.
+- The current acceptance log shows two T419S and two T419T scopes complete with one row each. These status rows remain metadata only; production BOM selection is established by AFKO + effective STPO + RESB lineage.
+- Actual live DD03L field/key evidence for every projected T419S/T419T field is still not captured in the durable evidence file. Keep the schema gate UNVERIFIED until that metadata is captured through the approved metadata path.
+
+### 2026-12-16 00:05 +07 — MR and P1 monitor checkpoint
+
+- Existing order 1031364 runner PID 2298328 remains active at 71 minutes, state S+ / ep_poll. Second material 000000000001821105 EBAN reached page 56 / 28,000 rows, 500 rows/page, cursor BANFN=4002893954 / BNFPO=00010, retry_count=0. No ERROR/Traceback/nonzero retries. The isolated SQLite cache and immutable index writes continue.
+- I/O pressure recovered substantially from the prior D-state interval: PSI some avg10/60/300 5.23/3.81/24.89; full 5.14/3.72/24.56. SSD free space 487 GB. Continue existing process only.
+- P1 hourly collector ran successfully at 00:03:47 +07; evidence count is 101 samples, next scheduled 01:02:29 +07. Seven-day window remains incomplete. Do not manually duplicate the collector.
+- Worker service/timer remain disabled. The 1-hour oneshot timeout mismatch remains unresolved and blocks activation. RAG workspace is confirmed empty; exact candidate recovery remains deferred until MR run completes and I/O is stable. No production, service, storage or RAG mutations.
+
+### 2026-12-16 00:09 +07 — MR progress / host I/O recovery
+
+- Order 1031364 runner PID 2298328 remains active at 75 minutes, state S+ / ep_poll. Second material 000000000001821105 EBAN reached page 96 / 48,000 rows, cursor BANFN=4008758710 / BNFPO=00010, retry_count=0; no ERROR/Traceback/nonzero retries.
+- Host I/O pressure has recovered: PSI some avg10/60/300 2.63/2.95/12.17; full 2.63/2.90/11.99. No new D-state in this observation. Continue existing run only.
+- P1 collector remains at 101 samples; last sample 00:03:47 +07 and next scheduled 01:02:29 +07. Seven-day window not met.
+- MR service/timer remain disabled because the 1-hour oneshot timeout is too short for this observed run. RAG recovery remains deferred until this acceptance run completes.
+
+### 2026-12-16 00:12 +07 — MR acceptance continuation
+
+- Order 1031364 runner PID 2298328 active at 77 minutes, state S+ / ep_poll. Second material 000000000001821105 EBAN reached page 121 / 60,500 rows, cursor BANFN=4013258585 / BNFPO=00010, retry_count=0. No ERROR/Traceback/nonzero retries; no terminal report.
+- I/O PSI remains controlled: some avg10/60/300 3.35/3.32/9.38; full 3.23/3.28/9.25. Continue the existing run; no competing heavy workload.
+- P1 remains 101 samples; next collector 01:02:29 +07. Seven-day forecast minimum not met.
+- Cross-repository regression evidence now also includes the new RAG recovery utility: 6 tests passed, Ruff/py_compile/live read-only dry-run passed; no upload mutation. MR worker activation remains NO-GO due DDIC evidence gap and 1-hour oneshot timeout mismatch.
+
+### 2026-12-16 00:16 +07 — EBAN all-material milestone
+
+- All 7 EBAN material scopes for order 1031364 / plant 6730 / client 500 completed: 538 pages, 266,818 total rows, all complete=true, retry_count=0. Per-material rows: 5,649; 6,400; 35,314; 132,693; 0; 73,138; 13,624. The zero-row material scope is complete, not a source error.
+- Runner PID 2298328 remains active at 81 minutes, state S+ / ep_poll. EKET completed 1 row; EKES has started for PO 4500009108 item 00050. No terminal report; log ERROR/Traceback/nonzero-retry count remains zero.
+- I/O PSI some avg10/60/300 5.88/4.28/6.31 and full 5.87/4.21/6.21; SSD free 487 GB. No competing heavy workload.
+- P1 collector remains 101 samples; next scheduled 01:02:29 +07. Seven-day window incomplete. Worker service/timer remain disabled due 1-hour timeout mismatch.
+
+### 2026-12-16 00:20 +07 — Purchase-order scope continuation
+
+- Runner PID 2298328 active at about 85 minutes. All 24 observed EKKO header scopes have completed; associated EKPO/EKET/EKES/EKBE item scopes continue. Latest completed scope is EKBE, all current scopes complete=true with retry_count=0.
+- Process intermittently waits at jbd2_log_wait_commit, but I/O PSI remains controlled around 6.2 percent and the process resumes. No ERROR/Traceback/nonzero-retry markers. No final report yet.
+
+### 2026-12-16 00:21 +07 — PO selection scope count refresh
+
+- Foreground run PID 2298328 active at 86 minutes. All 31 observed EKKO header scopes completed; item scopes EKPO/EKET/EKES/EKBE continue for the selected POs. Latest completion EKET for PO 4500000693; EKES started next. No ERROR/Traceback/nonzero retry markers.
+- I/O PSI remains around 6.5 percent; process currently S+ / ep_poll. Final report and terminal validation still pending.
+
+### 2026-12-16 00:25 +07 — Local Cline source synchronization complete
+
+- Local Cline MCP changes committed and pushed: `0f1de13e246a62d48aa6b1106267dfd6f484f926` (`feat(local-cline): add keyset task pagination and role guardrails`).
+- Pre-push focused suite 223 passed; Ruff, compileall and diff checks passed. Post-push verification: HEAD equals origin/master, worktree clean, push exit code 0.
+- The synchronized worker-policy topic file hash is identical across mes-anything, mes-mcp and local-cline-mcp. No service restart/reload or runtime activation was performed in this commit step.
+
+### 2026-12-16 00:24 +07 — PO item-scope progress
+
+- Runner PID 2298328 active at 89 minutes, state S+ / ep_poll. All 49 observed EKKO header scopes completed; per-PO EKPO/EKET/EKES/EKBE scopes continue. Latest completion EKBE for PO 4500000693; current scope EKPO for PO 4500027033. No ERROR/Traceback/nonzero-retry markers.
+- I/O PSI remains controlled (some avg10/60/300 6.67/6.84/6.75; full 6.30/6.70/6.65). No competing heavy workload.
+- Local Cline MCP pagination/role-guardrail changes are committed and pushed as 0f1de13e246a62d48aa6b1106267dfd6f484f926; worktree clean and remote aligned. MR runner still active; no final report yet.
+
+### 2026-12-16 00:25 +07 — Purchase-order detail progress
+
+- Runner PID 2298328 active at 90 minutes, state R+ during the latest sample. All 53 observed EKKO header scopes complete. PO detail scope counts: EKPO 61, EKET 54, EKES 54, EKBE 53 completed. These counts include scopes already completed while other object scopes continue; final per-object reconciliation is pending.
+- Latest completed scope EKES; no ERROR/Traceback/nonzero-retry markers. I/O PSI some avg10/60/300 7.09/6.75/6.74; full 6.99/6.63/6.63. No additional workload.
+
+### 2026-12-16 00:30 +07 — MES Anything commit/push verified
+
+- MES Anything roadmap/RAG/OracleSync/knowledge-sync work committed and pushed: `6eb797c23312c01c5c0f2d6b60b6501dee681472` (`chore(mes-anything): checkpoint RAG and OracleSync roadmap work`). Commit contains 42 files, 14,015 insertions and 608 deletions.
+- Post-push HEAD equals origin/master. No modified tracked files remain; only the superseded 14:05 and 14:15 RAG staging generations remain untracked and preserved locally. They were intentionally excluded from the commit; no files were deleted.
+- Staged diff check passed except the three exact hash-pinned 15:30 candidate Markdown files, whose intentional trailing spaces were preserved as part of the reviewed SHA-256. All other staged paths passed diff check.
+
+### 2026-12-16 00:31 +07 — MES-MCP lint cleanup (START)
+
+- Focused Ruff exposed pre-existing issues in the staged MES-MCP source/tests. Corrected duplicate EBAN/EKET index-key entries and the shadowed legacy EKBE default mapping (the later comprehensive EKBE mapping remains the effective mapping); removed unused route/cursor variables; renamed the ambiguous pagination limit; corrected membership expressions and test imports; annotated the intentional E402 test import.
+- No change to the active runner process or live SAP scope. Re-run focused Ruff/compile/tests before committing. Current foreground acceptance continues independently.
+
+### 2026-12-16 00:32 +07 — MES-MCP lint cleanup (END)
+
+- Targeted Ruff across all staged MES-MCP source/test files: PASS. Python compileall: PASS. Focused regression command covering guardrails, Local Cline dispatch, MR runner, ES mining, Oracle MES, SAP MCP and ZP01 queue runner: **293 passed, 1 skipped in 13.91s** (ES integration intentionally skipped because MES_MCP_ES_URL was unset).
+- `git diff --check`: PASS. No live SAP/Oracle/Elasticsearch mutation was performed by the tests.
+- Duplicate-key cleanup preserves the effective later comprehensive EKBE mapping; the active foreground acceptance process remains untouched and continues with the already loaded code.

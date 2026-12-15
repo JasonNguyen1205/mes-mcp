@@ -158,3 +158,77 @@ Every acceptance record must identify the repository and revision, exact test or
 - This document supersedes the incomplete draft generated earlier on 2026-12-08.
 
 **Decision:** Continue controlled engineering and independent acceptance. Do not declare system-wide acceptance or enable Material Readiness until the corresponding exit criteria and separate approvals are satisfied.
+
+## 2026-12-15 progress addendum — Material Readiness production BOM semantics
+
+- Engineering progress: the Material Readiness runner now verifies the exact AFKO production-order BOM assignment and reconciles effective STPO material items to RESB component reservations using BOM/alternative/item/change-number/material lineage. It no longer treats AENST labels or T419S AEFLG/DTFLG as production-selection filters.
+- Live read-only SAP evidence: for client 500 / plant 6730, AENST 10 and AENST 02 both occur on components selected into production orders 1031364 and 1031102. The 7 effective material-bearing STPO items for order 1031364 / BOM 00004141 match 7/7 active RESB rows, and the 20 effective material-bearing STPO items for order 1031102 / BOM 00002233 match 20/20 historical RESB rows. Evidence is recorded in `.cline/topics/material-readiness-live-mining/production-order-selection-evidence-20261215.md`.
+- Regression: 291 passed, 1 skipped; Python compile, Ruff lint and `git diff --check` passed.
+- This resolves the prior status-label heuristic in code, not the operational activation gates. Existing immutable reports remain `PARTIAL` and unchanged until a new acceptance snapshot is generated. All 11 pre-activation gates remain required; the worker/timer stays disabled and no activation was attempted.
+
+
+### 2026-12-15 23:39 +07 — Material Readiness acceptance execution update
+
+- Runner CLI safety guard is implemented and regression-tested: `--help` exits before mining; unknown arguments fail before side effects. Full regression with `PYTHONPATH=.`: 1,650 passed, 2 skipped, 1 warning; focused runner suite: 96 passed; Ruff, py_compile and `git diff --check` passed.
+- Order 1031364 foreground acceptance capture (`20261215T155342Z`) is active on FVN-ML-001 using an isolated SSD cache and immutable ES prefix. Latest observed EBAN progress: page 146 / 73,000 rows, retry_count=0. No final report yet; order 1031102 has not been rerun. This does not establish readiness or authorize scheduled worker activation.
+- The 12.9 GB legacy cache and previous reports remain untouched. Worker/timer remain disabled. Next acceptance gate is terminal report plus SQLite/ES/source reconciliation before starting order 1031102 in its own isolated snapshot.
+
+
+## 2026-12-15 23:46 +07 — Roadmap execution refresh
+
+- **Regression evidence:** MES MCP Material Readiness runner 96 passed; MES Anything knowledge generation/shared knowledge/policy 50 passed + 6 subtests; Local Cline bridge/task/profile/config/hook 223 passed. In-scope Ruff, Python compile and `git diff --check` passed. This is focused offline evidence, not runtime acceptance.
+- **P1 monitoring:** collector timer active/enabled; 100 valid chronological samples cover 95.44 hours (2026-12-11 23:38:28 to 2026-12-15 23:05:00 +07), with no gap above 75 minutes. Index count changed 42→119; aggregate primary documents 3,402,986→4,442,123 and primary store 866,454,013→1,137,089,276 bytes. Seven-day minimum is not met; no forecast accepted.
+- **P2 storage:** `/mnt/data_storage` is ext4 rw with ~491 GB free, but no enforceable project hard quota or equivalent cap is evidenced. Non-production persistent Elasticsearch provisioning remains NO-GO.
+- **OracleSync:** expected NVMe is mounted at `/mnt/OracleSync`, but its UUID is absent from `/etc/fstab`; Ollama is active. Device health remains UNVERIFIED. Production cutover remains blocked.
+- **Material Readiness:** the isolated foreground acceptance for order 1031364 remains active; EBAN reached page 215 / 107,500 rows, no terminal report yet. Do not duplicate or start order 1031102 until complete report/checkpoint/ES reconciliation. Worker/timer remain disabled; all 11 pre-activation gates are not yet evidenced.
+- **Storage recovery:** the previously D-state backup process has exited; the finalized 12.9 GB backup artifact is present. Prior checkpoint evidence records matching SHA-256 and SQLite quick_check=ok. No large source/backup database was reopened or mutated in this refresh.
+- Overall roadmap remains **PARTIAL / BLOCKED / NO-GO**. No production writes, service restarts, worker/timer activation, persistent storage provisioning, OracleSync cutover, RAG publication, credential/config changes or Git history operations.
+
+
+## 2026-12-16 00:09 +07 — Continued roadmap execution
+
+- **Material Readiness:** foreground acceptance order 1031364 remains active; EBAN for second material 000000000001821105 reached page 96 / 48,000 rows, retry_count=0, no source errors. I/O PSI has recovered to low levels after transient D-state waits. No final report yet. Systemd worker/timer remain disabled because the oneshot TimeoutStartSec=3600 is shorter than the observed workload.
+- **P1:** collector timer ran successfully at 00:03:47 +07; evidence count 101 samples, 96.42-hour coverage, next scheduled 01:02:29 +07. Seven-day forecast window remains incomplete.
+- **RAG preservation:** authenticated read-only API now shows workspace mes-anything ID 2 has zero attachments, while the global store has 1,580 docs and the prior three candidate IDs are absent. Reviewed candidate files still match exact hashes. A fail-closed upload-only recovery utility was added and dry-run verified; no upload, delete, detach, vector or publisher mutation has occurred. Recovery waits until MR mining ends and I/O is stable. The historical 137-document attachment set is not reconstructable from current evidence; do not bulk reattach unknown docs.
+- **P2 / OracleSync:** storage hard cap remains unproven on ext4; OracleSync is mounted but lacks fstab UUID persistence and device health remains unverified. No system-level changes.
+- Overall status remains PARTIAL / BLOCKED / NO-GO; no production writes, service restarts, worker/timer activation, storage quota change, OracleSync cutover or RAG mutation.
+
+
+## 2026-12-16 00:16 +07 — Material Readiness data milestone
+
+- All seven EBAN material scopes for client 500 / plant 6730 / order 1031364 completed: 538 pages and 266,818 rows, retry_count=0. A valid zero-row material scope is explicitly recorded as complete. Runner continues with EKET/EKES and other remaining scopes; no terminal acceptance report yet.
+- Host I/O PSI has returned to controlled levels; SSD has ~487 GB free. No additional heavy workload started.
+- RAG recovery utility and six offline tests are ready; combined MES Anything regression is 63 passed + 6 subtests. RAG workspace remains empty; exact three-file restore is deferred until MR run completes.
+- P1 has 101 samples and remains below the seven-day minimum. Worker activation remains NO-GO due DDIC evidence, final store reconciliation and one-hour systemd timeout mismatch.
+
+
+## 2026-12-16 00:18 +07 — RAG and regression verification update
+
+- **RAG recovery:** upload-only restore utility now checks both absolute and relative candidate source paths. Default dry-run confirms workspace mes-anything ID 2 has zero attachments, global store has 1,580 documents, and all three reviewed candidate files match exact hashes/byte counts. No upload mutation. Seven recovery-tool tests pass.
+- **MES Anything regression:** latest combined run is 64 passed, 6 subtests passed; Ruff, compileall and git diff check pass. The recovery script remains dry-run only until the active MR acceptance completes.
+- **Material Readiness:** all seven EBAN material scopes complete (538 pages / 266,818 rows / zero retries); runner continues across purchase-order item scopes, currently no source errors or retries. Final report and Elasticsearch reconciliation are pending.
+- **P1:** 101 hourly samples, still below seven-day window. **P2/OracleSync:** unchanged; quota cap and OracleSync persistence/device health remain unverified.
+
+### 2026-12-16 00:20 +07 — Purchase-order scope progress
+
+The Material Readiness foreground run has completed all seven EBAN material scopes (266,818 rows) and 24 EKKO header scopes. Related EKPO/EKET/EKES/EKBE scopes are still processing; no source errors or retries observed. Runner remains active, so final report and ES reconciliation are pending.
+
+### 2026-12-16 00:21 +07 — PO scope count refresh
+
+Material Readiness order 1031364 has completed all seven EBAN material scopes (266,818 rows) and all 31 observed EKKO header scopes. Per-PO EKPO/EKET/EKES/EKBE scopes continue; no source errors or retries. Final snapshot/report and ES reconciliation remain pending.
+
+### 2026-12-16 00:25 +07 — Local Cline commit/push milestone
+
+Local Cline MCP pagination/role-guardrail implementation committed and pushed to origin/master: 0f1de13e246a62d48aa6b1106267dfd6f484f926. Focused suite 223 passed; Ruff/compileall/diff checks passed; post-push HEAD equals origin/master and worktree is clean. No service restart or runtime activation in this step.
+
+### 2026-12-16 00:24 +07 — PO item-scope progress
+
+Material Readiness order 1031364 has completed all seven EBAN material scopes and all 49 observed EKKO header scopes; per-PO EKPO/EKET/EKES/EKBE mining continues with zero logged errors/retries. Local Cline MCP code is committed/pushed at 0f1de13e246a62d48aa6b1106267dfd6f484f926 with clean worktree and origin alignment. Final MR report and reconciliation remain pending.
+
+### 2026-12-16 00:25 +07 — PO detail mining progress
+
+Order 1031364 foreground acceptance has 53 EKKO header scopes complete and continues PO detail scopes (EKPO 61, EKET 54, EKES 54, EKBE 53 complete at the latest sample). No source errors or retries. Final report/reconciliation remain pending.
+
+### 2026-12-16 00:30 +07 — MES Anything commit/push milestone
+
+MES Anything work committed and pushed to origin/master at 6eb797c23312c01c5c0f2d6b60b6501dee681472 (42 files; 14,015 insertions / 608 deletions). Post-push HEAD equals origin/master. Only superseded 14:05 and 14:15 RAG staging generations remain untracked and preserved locally; they were not deleted or included.

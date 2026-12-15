@@ -22,6 +22,9 @@ SAP_OBJECTS = frozenset({
     "EKBE", "LIKP", "LIPS", "QALS", "QAVE", "MATDOC", "MKPF", "MSEG", "T156T", "T006", "T006A", "TQ07", "T460A", "T460T",
     "MARA", "MAKT", "MARC", "MARD", "MARM", "MCHB", "MBEW", "MSKU", "MSLB", "MSKA", "MSPR", "MKOL",
     "MAST", "MKAL", "STKO", "STAS", "STPO",
+    # BOM validation sources: engineering-change master/object assignment and BOM status customizing.
+    # Live SAP DDIC verified 2026-12-15; query-time guards require exact client/key filters.
+    "AENR", "AEOI", "T415S", "T415T", "T419S", "T419T", "TCC01",
     "VBAK", "VBAP", "VBEP", "VBFA", "PRCD_ELEMENTS", "PLAF", "ACDOCA",
     "QPCT", "QPAC", "QPAM", "QAMB",
     # Additional QM/status discovery candidates requested for the expanded list.
@@ -298,7 +301,7 @@ def query_sap_link(
     if not source_refs:
         raise ValueError("SAP query must reference an approved remote object through @S4")
     metadata_sources = {"ALL_TAB_COLUMNS", "ALL_TABLES", "ALL_VIEWS", "ALL_COL_COMMENTS", "ALL_OBJECTS"}
-    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T"}
+    sap_ddic_metadata_sources = {"DD03L", "DD02L", "DD02T", "DD03T", "DD04L", "DD04T", "DD07L", "DD07T"}
     for source_ref, link_name in source_refs:
         source_ref = source_ref.replace('"', "")
         source_name = source_ref.split(".")[-1]
@@ -307,10 +310,34 @@ def query_sap_link(
         if source_name in sap_ddic_metadata_sources:
             if source_ref != f"SAPSR3.{source_name}":
                 raise ValueError("SAP DDIC metadata sources must be schema-qualified as SAPSR3.<dictionary_table>")
-            if not re.search(r"\b(?:[A-Z][A-Z0-9_$#]*\.)?TABNAME\s*=\s*:[A-Z][A-Z0-9_]*\b", inspected, re.IGNORECASE):
-                raise ValueError("SAP DDIC metadata queries require a bound TABNAME filter")
+            ddic_filter = {
+                "DD03L": "TABNAME", "DD02L": "TABNAME", "DD02T": "TABNAME", "DD03T": "TABNAME",
+                "DD04L": "ROLLNAME", "DD04T": "ROLLNAME", "DD07L": "DOMNAME", "DD07T": "DOMNAME",
+            }[source_name]
+            supplied_binds = {str(key).upper() for key in (binds or {})}
+            filter_match = re.search(rf"\b{ddic_filter}\s*=\s*:([A-Z][A-Z0-9_]*)\b", inspected, re.IGNORECASE)
+            if not filter_match or filter_match.group(1).upper() not in supplied_binds:
+                raise ValueError(f"SAP DDIC metadata queries require a bound {ddic_filter} filter")
+            if source_name in {"DD04T", "DD07T"}:
+                language_match = re.search(r"\bDDLANGUAGE\s*=\s*:([A-Z][A-Z0-9_]*)\b", inspected, re.IGNORECASE)
+                if not language_match or language_match.group(1).upper() not in supplied_binds:
+                    raise ValueError(f"{source_name} requires a bound DDLANGUAGE filter")
         if source_name in metadata_sources or source_name in sap_ddic_metadata_sources:
             continue
+        required_scope = {
+            "AENR": ("MANDT", "AENNR"),
+            "AEOI": ("MANDT", "AENNR", "AETYP", "OBJKT"),
+            "T415S": ("MANDT", "STLST"),
+            "T415T": ("MANDT", "SPRAS", "STLST"),
+            "T419S": ("MANDT", "AENST"),
+            "T419T": ("MANDT", "SPRAS", "AENST"),
+            "TCC01": ("AETYP",),
+        }.get(source_name, ())
+        supplied_binds = {str(key).upper() for key in (binds or {})}
+        for column in required_scope:
+            match = re.search(rf"\b{column}\s*=\s*:([A-Z][A-Z0-9_]*)\b", inspected)
+            if not match or match.group(1).upper() not in supplied_binds:
+                raise ValueError(f"SAPSR3.{source_name}@S4 requires a bound {column} filter")
         if source_ref != f"SAPSR3.{name}":
             raise ValueError(
                 f"Query source '{source_ref}' does not match allowlisted object; "

@@ -79,3 +79,41 @@ The hourly timer has now been disabled/stopped to prevent another cycle. The alr
 ### Credential isolation follow-up — 2026-12-08
 
 The future miner unit now points to the dedicated owner-only key file /home/jason_nguyen/.config/litellm/material-readiness-miner.env rather than the shared LiteLLM master-key file. The dedicated key file is not yet provisioned, so future starts fail closed until a scoped key with only required read-only MES MCP permissions is created. The already-running process retains its original environment; no restart was issued.
+
+## Owner-directed shared credential source — 2026-12-15
+
+The Project Owner directed the Material Readiness miner to use the existing shared /home/jason_nguyen/.config/litellm/litellm.env instead of requiring a dedicated duplicate key file. The service sets only LITELLM_MASTER_KEY_FILE to this path; it does not import the entire shared file as systemd environment variables. The runner and authenticated Local Cline dispatch loaders extract only LITELLM_MASTER_KEY, enforce owner ownership and mode 0600, and do not log the value. The historical dedicated-file decision above is superseded for the future worker unit. This source change does not authorize worker/timer activation; the unit and timer remain disabled/inactive pending the other pre-activation gates.
+
+## 2026-12-15 15:39 +07 — Queue monitoring
+- Two existing acceptance E2E queues remain active and progressing; no new queue launched. Queue A order 1031364; Queue B order 1031102.
+- Queue A has one post-patch-era MCP error wrapping RuntimeError: no running event loop; it continued to later scopes. Preserve as a final-report risk.
+- Queue B continues checkpointed keyset pagination; EBAN had reached at least 48,500 rows at page 97 in its earlier progress.
+- Current MR outcome remains UNVERIFIED pending both final reports and validation.
+
+## 2026-12-15 16:03 +07 — Local Cline transport retry refinement
+- Added bounded retry recognition for the exact Local Cline mes_read_only_query MCPClientError TaskGroup wrapper observed after SSE disconnects. Invalid SQL, wrong-tool and other MCPClientError cases remain non-transient.
+- Regression tests: local connection-closed wrapper and Local Cline TaskGroup wrapper positive cases; invalid params, invalid SQL and wrong-tool negative cases.
+- Ruff, py_compile, git diff --check pass; tests/test_local_cline_dispatch.py 27 passed.
+- Existing running workers retain their imported old module until normal checkpoint-resume; no worker was restarted or interrupted.
+
+
+## 2026-12-15 23:38 +07 — Foreground acceptance run status (not activation)
+
+- The Project Owner's existing activation authorization remains subject to all 11 pre-activation gates. No claim is made that all 11 gates have passed. The scheduled Material Readiness worker and timer remain disabled/inactive; no enable/start/restart operation was performed in this continuation.
+- A bounded foreground acceptance capture for order 1031364 is active under snapshot `20261215T155342Z`, using a separate SQLite cache on `/mnt/data_storage` and isolated report directory. At last verification, EBAN was at page 140 / 70,000 rows with retry_count=0 and successful per-page immutable-prefix ES bulk writes. No final report exists yet. This is not evidence of readiness or worker activation.
+- CLI safety correction: runner now validates CLI args before invoking `main()`. `--help` exits without mining; invalid options exit 2. Two regression tests cover this. Focused runner suite 96 passed; full suite (PYTHONPATH=.) 1,650 passed, 2 skipped, 1 warning; Ruff, compile and diff-check passed.
+- Keep the run foreground and bounded. Do not launch a duplicate or enable the timer. Validate report/checkpoint/ES count reconciliation and all remaining business gates after terminal completion. Then execute order 1031102 as a separate isolated acceptance snapshot. Readiness remains UNVERIFIED until demand, supply/GR/reversals, stock, QM release, UOM, allocation and need-date evidence gates all pass.
+
+
+### 2026-12-15 23:39 +07 — Progress correction
+- Latest log read confirms the foreground 1031364 acceptance capture advanced to EBAN page **146 / 73,000 rows** (cursor `('4006521283','00010')`, retry_count=0). It remains a foreground run, not activation. No final report exists yet; the scheduled worker/timer remain disabled/inactive.
+
+
+## 2026-12-16 00:21 +07 — Current acceptance and policy reconciliation
+
+- Current scheduled worker and hourly timer remain disabled/inactive. Existing owner authorization is for activation only after all gates pass; it is not a waiver of the gates.
+- The future unit uses the shared `/home/jason_nguyen/.config/litellm/litellm.env` path by owner direction. The file is owner-only mode 0600. Do not create a duplicate dedicated key or expose credential contents. This supersedes the 2026-12-08 dedicated-key requirement.
+- Current query guard allows T419S only with bound MANDT+AENST and T419T only with bound MANDT+SPRAS+AENST. The earlier AENNR-equality statement is stale for the current allowlist. Exact live DD03L field/key evidence is still missing; Gate 2 remains PARTIAL.
+- Foreground acceptance order 1031364 / client 500 / plant 6730 is active under snapshot `20261215T155342Z`; all seven EBAN material scopes completed (538 pages / 266,818 rows, retry_count=0), and all 31 observed EKKO header scopes completed. EKPO/EKET/EKES/EKBE item scopes are still processing; no final report yet and no source error/nonzero retry markers.
+- I/O PSI has recovered to controlled levels after transient journal-commit waits. Keep this as the only active acceptance run; do not start order 1031102 or a duplicate workload. Complete final SQLite integrity/resume and Elasticsearch reconciliation before considering any worker activation.
+- Scheduled activation remains NO-GO while DDIC evidence, durable-store finalization, ES final reconciliation and the 1-hour systemd oneshot timeout mismatch remain open. No service/unit/timer changes or production writes are authorized by this status note.

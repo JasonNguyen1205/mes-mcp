@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from ..bundles import ToolBundle
-from ..connectors.oracle_mes import read_only_query
+from ..connectors.oracle_mes import oracle_pool_metrics, read_only_query
 from ..connectors.sap_oracle import (
     SAP_COMPATIBILITY_OBJECTS,
     SAP_METADATA_OBJECTS,
@@ -173,19 +173,25 @@ def _validate_sap_source(
     if not sources:
         raise ValueError("No SAPSR3@S4 sources found in query")
 
-    allowed_ddic = {"DD03L", "DD02L", "DD02T", "DD03T"}
+    allowed_ddic = {"DD03L", "DD02L", "DD02T", "DD03T", "DD04L", "DD04T", "DD07L", "DD07T"}
     allowed_metadata = {
         "ALL_TAB_COLUMNS", "ALL_OBJECTS", "ALL_TABLES", "ALL_VIEWS",
         "ALL_COL_COMMENTS", "ALL_TAB_COMMENTS",
     }
-    tabname_bind_match = re.search(
-        r"\bTABNAME\s*=\s*:([A-Z][A-Z0-9_]*)\b", inspected, re.IGNORECASE
-    )
-    has_tabname_bind = bool(
-        binds
-        and tabname_bind_match
-        and tabname_bind_match.group(1).upper() in {str(key).upper() for key in binds}
-    )
+    ddic_filter_by_source = {
+        "DD03L": "TABNAME", "DD02L": "TABNAME", "DD02T": "TABNAME", "DD03T": "TABNAME",
+        "DD04L": "ROLLNAME", "DD04T": "ROLLNAME", "DD07L": "DOMNAME", "DD07T": "DOMNAME",
+    }
+    def has_bound_filter(column: str) -> bool:
+        match = re.search(rf"\b{column}\s*=\s*:([A-Z][A-Z0-9_]*)\b", inspected, re.IGNORECASE)
+        bind_names = {str(key).upper() for key in (binds or {})}
+        return bool(match and match.group(1).upper() in bind_names)
+    def validate_ddic_metadata_source(source_name: str) -> None:
+        filter_column = ddic_filter_by_source[source_name]
+        if not has_bound_filter(filter_column):
+            raise ValueError(f"{source_name} requires a bound {filter_column} filter")
+        if source_name in {"DD04T", "DD07T"} and not has_bound_filter("DDLANGUAGE"):
+            raise ValueError(f"{source_name} requires a bound DDLANGUAGE filter")
 
     for raw_source, raw_link in sources:
         source_name = raw_source.replace('"', "").replace(" ", "").upper()
@@ -268,7 +274,7 @@ def _validate_sap_source(
             continue
 
         # 2c. Bounded SAP dictionary/catalog metadata through the approved link.
-        if not "." in source_name and link_name == "S4" and source_name in allowed_metadata:
+        if "." not in source_name and link_name == "S4" and source_name in allowed_metadata:
             if not binds or not any(str(key).upper() in {"OWNER", "TABNAME", "TABLE_NAME", "VIEW_NAME", "OBJECT_NAME"} for key in binds):
                 raise ValueError(f"{source_name}@S4 requires an explicit owner/object bind")
             if source_name == "ALL_VIEWS":
@@ -287,11 +293,8 @@ def _validate_sap_source(
             continue
 
         # 2d. Supported-schema tables (DDIC metadata) — no dot-prefixed schema
-        if not "." in source_name and link_name == "S4" and source_name in allowed_ddic:
-            if not has_tabname_bind:
-                raise ValueError(
-                    f"{source_name} requires TABNAME bind parameter"
-                )
+        if "." not in source_name and link_name == "S4" and source_name in allowed_ddic:
+            validate_ddic_metadata_source(source_name)
             continue
 
         # 2d. Qualified SAPSR3.<object> — verify object against allowlist
@@ -305,10 +308,21 @@ def _validate_sap_source(
             # Qualified SAP DDIC dictionary tables are metadata-only. Require
             # a real TABNAME predicate whose bind is supplied by the caller.
             if obj in allowed_ddic:
-                if not has_tabname_bind:
-                    raise ValueError(f"SAPSR3.{obj}@S4 requires a bound TABNAME filter")
+                validate_ddic_metadata_source(obj)
                 continue
             _query_identifier(obj)
+            required_scope = {
+                "AENR": ("MANDT", "AENNR"),
+                "AEOI": ("MANDT", "AENNR", "AETYP", "OBJKT"),
+                "T415S": ("MANDT", "STLST"),
+                "T415T": ("MANDT", "SPRAS", "STLST"),
+                "T419S": ("MANDT", "AENST"),
+                "T419T": ("MANDT", "SPRAS", "AENST"),
+                "TCC01": ("AETYP",),
+            }.get(obj, ())
+            for column in required_scope:
+                if not has_bound_filter(column):
+                    raise ValueError(f"SAPSR3.{obj}@S4 requires a bound {column} filter")
             if obj in {"CDHDR", "CDPOS"}:
                 bind_names = {str(key).upper() for key in (binds or {})}
                 for column in ("MANDANT", "OBJECTCLAS", "OBJECTID"):
@@ -767,6 +781,7 @@ def build_sap_bundle() -> ToolBundle:
                 limit=effective_limit,
                 timeout_ms=timeout_ms,
             )
+            result["oracle_pool_metrics"] = oracle_pool_metrics()
 
             # Merge per-source policy and pagination metadata into the result.
             result["source_policy"] = (

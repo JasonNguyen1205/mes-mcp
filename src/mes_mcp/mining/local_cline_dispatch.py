@@ -76,6 +76,17 @@ def _is_transient_bridge_exception(exc: BaseException, seen: set[int] | None = N
     if getattr(response, "status_code", None) in _RETRYABLE_HTTP_STATUSES:
         return True
     name = type(exc).__name__.lower()
+    if name == "mcperror" and str(exc).strip().lower() in {
+        "connection closed", "connection reset", "transport closed",
+    }:
+        return True
+    message = str(exc).strip().lower()
+    if (
+        name == "mcpclienterror"
+        and message.startswith("error executing tool mes_read_only_query:")
+        and "unhandled errors in a taskgroup" in message
+    ):
+        return True
     if any(token in name for token in (
         "connecttimeout", "readtimeout", "writetimeout", "connecterror",
         "readerror", "writeerror", "networkerror", "remoteprotocolerror",
