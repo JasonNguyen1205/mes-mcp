@@ -120,7 +120,8 @@ def test_all_production_tool_call_sites_use_unified_query_or_migration_approved(
     This is an offline static regression: it parses the source file and asserts that no
     unapproved specialized tool names slip through the RUNNER_UNIFIED_QUERY_ONLY policy.
     """
-    import ast, re
+    import ast
+    import re
 
     def _extract_string_literal(node):
         return node.value if isinstance(node, ast.Constant) and isinstance(node.value, str) else None
@@ -190,7 +191,7 @@ def test_all_production_tool_call_sites_use_unified_query_or_migration_approved(
 
     if unapproved:
         assert runner.RUNNER_UNIFIED_QUERY_ONLY is False, (
-            f"Specialized source calls remain but RUNNER_UNIFIED_QUERY_ONLY is enabled:\n"
+            "Specialized source calls remain but RUNNER_UNIFIED_QUERY_ONLY is enabled:\n"
             + "\n".join(sorted(set(unapproved)))
         )
     else:
@@ -321,6 +322,31 @@ def test_run_indexed_scope_preserves_history_without_pruning_when_enabled():
     assert indexer.prune_calls == []
     assert result["scope_status_index_status"] == "OK"
     assert rows == [{"MATNR": "M1"}]
+
+
+def test_material_builder_uses_client_only_scope_for_marm_and_plant_scope_for_mard():
+    material = "000000000001234567"
+    marm_builder = runner._build_material_builder(
+        "SAPSR3.MARM@S4", "MANDT, MATNR, MEINH, UMREZ, UMREN",
+        "MANDT", "MANDT", "MATNR", "MEINH", material,
+    )
+    marm_sql, marm_binds = marm_builder(None, 500)
+    assert "WHERE MANDT = :client AND MATNR = :material" in marm_sql
+    assert "MANDT = :plant" not in marm_sql
+    assert marm_sql.endswith("ORDER BY MEINH ASC")
+    assert marm_binds == {"client": "500", "material": material}
+
+    marm_next_sql, marm_next_binds = marm_builder(("CS",), 500)
+    assert "MEINH > :after_cursor" in marm_next_sql
+    assert marm_next_binds == {"client": "500", "material": material, "after_cursor": "CS"}
+
+    mard_builder = runner._build_material_builder(
+        "SAPSR3.MARD@S4", "MANDT, MATNR, WERKS, LGORT, LABST",
+        "MANDT", "WERKS", "MATNR", "LGORT", material,
+    )
+    mard_sql, mard_binds = mard_builder(None, 500)
+    assert "WHERE MANDT = :client AND WERKS = :plant AND MATNR = :material" in mard_sql
+    assert mard_binds == {"client": "500", "plant": "6730", "material": material}
 
 
 def test_qm_lot_builders_use_exact_lot_filters_and_stable_keysets():
@@ -603,7 +629,6 @@ def test_collect_matdoc_windows_exhausts_more_than_five_keyset_pages(tmp_path, m
             self.statuses.append(kwargs)
             return "scope-status-id"
     calls = {"count": 0}
-    columns = ("KEY1", "KEY2", "KEY3", "KEY4", "KEY5", "KEY6")
     monkeypatch.setattr(runner, "PAGE_SIZE", 1)
     async def fake_call_tool(_client, tool_name, arguments):
         assert tool_name == "oracle_mes_read_only_query"
@@ -1006,7 +1031,7 @@ def test_filter_eban_short_final_page_with_mixed_deletion():
         {"BANFN": "6", "BNFPO": "20", "LOEKZ": ""},     # active
         {"BANFN": "7", "BNFPO": "20", "LOEKZ": None},   # active (NULL)
     ]
-    filtered_rows, exhausted = runner._filter_eban_rows(raw_rows), True
+    filtered_rows = runner._filter_eban_rows(raw_rows)
 
     assert len(filtered_rows) == 2
     assert all(r["LOEKZ"] != "X" for r in filtered_rows)
@@ -1458,3 +1483,32 @@ def test_latest_effective_rows_rejects_duplicate_version_when_same_key_datuv_cou
     assert invalid_dates == 0
     assert len(ambiguities) >= 1
     assert ambiguities[0].startswith("duplicate-version:")
+
+
+def test_main_rejects_missing_authenticated_dispatch_before_filesystem_or_runtime_side_effects(
+    monkeypatch, tmp_path,
+):
+    cache_dir = tmp_path / "cache"
+    report_dir = tmp_path / "reports"
+    runner_lock = tmp_path / "runner.lock"
+    store_path = cache_dir / "snapshots.sqlite"
+
+    monkeypatch.setattr(runner, "CACHE_DIR", cache_dir)
+    monkeypatch.setattr(runner, "REPORT_DIR", report_dir)
+    monkeypatch.setattr(runner, "LOCK_PATH", runner_lock)
+    monkeypatch.setattr(runner, "STORE_PATH", store_path)
+    monkeypatch.setattr(runner, "_check_auth_enabled", lambda: False)
+
+    def unexpected(*args, **kwargs):
+        raise AssertionError("runtime side effect reached before authenticated-dispatch preflight")
+
+    monkeypatch.setattr(runner, "_queue_is_active", unexpected)
+    monkeypatch.setattr(runner, "select_order_no", unexpected)
+    monkeypatch.setattr(runner, "DurablePaginationStore", unexpected)
+    monkeypatch.setattr(runner, "SyncESIndexer", unexpected)
+
+    assert runner.main() == 2
+    assert not cache_dir.exists()
+    assert not report_dir.exists()
+    assert not runner_lock.exists()
+    assert not store_path.exists()

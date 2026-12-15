@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import sqlite3
 import stat
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,7 +31,7 @@ class _FakeStore:
     rows: dict = {}
 
     def __init__(self, path):
-        Path(path).write_bytes(b"sqlite-stub")
+        sqlite3.connect(path).close()
 
     def read_rows(self, scope_id):
         return list(self.rows.get(scope_id, []))

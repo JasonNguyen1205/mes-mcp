@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_research_candidate_register
+event_date: "2026-10-23"
+---
+
 # SAP Material Readiness — MRP, Procurement and Flexible Workflow Object Map
 
 **Created:** 2026-10-23

@@ -125,6 +125,135 @@ class MesRagSearchTests(unittest.TestCase):
             for item in result["results"]
         ))
 
+    def test_new_sap_live_query_first_policy_is_current_and_date_attributed(self):
+        result = _mes_rag_search(
+            "SAP live read-only source selection schema-first DDIC unavailable do not fallback indexed ES",
+            limit=20,
+        )
+        hit = next(
+            item for item in result["results"]
+            if item["source"] == "sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md"
+        )
+        self.assertEqual(hit["freshness_status"], "CURRENT")
+        self.assertTrue(hit["is_current"])
+        self.assertEqual(hit["event_date"], "2026-12-05")
+
+    def test_mes_mom_learning_keeps_reusable_rules_current_and_case_facts_historical(self):
+        current = _mes_rag_search(
+            "CURRENT_LOCATION stale upstream not updated current station WIP disposition",
+            limit=20,
+        )
+        current_hits = [
+            item for item in current["results"]
+            if item["source"] == "MES_MOM_VALIDATED_LEARNING_2026-12-02.md"
+        ]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+
+        historical = _mes_rag_search(
+            "historical SO 1030247 353 UIDs packed units 256 finished goods",
+            limit=20,
+        )
+        historical_hits = [
+            item for item in historical["results"]
+            if item["source"] == "MES_MOM_VALIDATED_LEARNING_2026-12-02.md"
+        ]
+        self.assertTrue(historical_hits)
+        self.assertTrue(all(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+        self.assertEqual(historical_hits[0]["event_date"], "2026-12-02")
+
+    def test_playbook_current_ppds_guidance_is_separate_from_dated_capture(self):
+        current = _mes_rag_search(
+            "current PPDS supplement planning source preserve CATEGORY unmapped codes readiness verdict",
+            limit=20,
+        )
+        current_hits = [
+            item for item in current["results"]
+            if item["source"] == "sap/MATERIAL_READINESS_ANSWER_PLAYBOOK.md"
+        ]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+
+        historical = _mes_rag_search(
+            "historical 2026-12-08 capture 119684 rows 148 order scopes PPDS snapshot",
+            limit=20,
+        )
+        historical_hits = [
+            item for item in historical["results"]
+            if item["source"] == "sap/MATERIAL_READINESS_ANSWER_PLAYBOOK.md"
+        ]
+        self.assertTrue(historical_hits)
+        self.assertTrue(all(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+
+    def test_ppds_metadata_snapshot_is_historical_but_query_guardrails_are_current(self):
+        current = _mes_rag_search(
+            "current PPDS ORDNO CHAR12 ORDERID absent query modeling guardrails",
+            limit=20,
+        )
+        current_hits = [
+            item for item in current["results"]
+            if item["source"] == "sap/ZTB_PPDS_HISTORY_METADATA_2026-11-30.md"
+        ]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+
+        historical = _mes_rag_search(
+            "historical workbook metadata 123 field definitions live metadata 135 columns",
+            limit=20,
+        )
+        historical_hits = [
+            item for item in historical["results"]
+            if item["source"] == "sap/ZTB_PPDS_HISTORY_METADATA_2026-11-30.md"
+        ]
+        self.assertTrue(historical_hits)
+        self.assertTrue(all(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+
+    def test_ppds_query_contract_separates_current_contract_from_historical_captures(self):
+        current = _mes_rag_search(
+            "current PPDS keyset pagination MANDT ORDNO CREATE_DATE CREATE_TIME ITEM cursor contract",
+            limit=20,
+        )
+        current_hits = [
+            item for item in current["results"]
+            if item["source"] == "sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md"
+        ]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+
+        historical = _mes_rag_search(
+            "historical 1956 rows 79 pages order 1030247 PPDS capture",
+            limit=20,
+        )
+        historical_hits = [
+            item for item in historical["results"]
+            if item["source"] == "sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md"
+        ]
+        self.assertTrue(historical_hits)
+        self.assertTrue(all(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+
+    def test_sap_s4_reference_keeps_architecture_guidance_current_and_probes_historical(self):
+        current = _mes_rag_search(
+            "current Oracle DB Link HANA SDA architecture clarification safe query patterns",
+            limit=20,
+        )
+        current_hits = [
+            item for item in current["results"]
+            if item["source"] == "sap/SAP_S4.md"
+        ]
+        self.assertTrue(current_hits)
+        self.assertTrue(all(item["freshness_status"] == "CURRENT" for item in current_hits))
+
+        historical = _mes_rag_search(
+            "historical 2026-10-08 DUMMY S4 probe timed out reachability snapshot",
+            limit=20,
+        )
+        historical_hits = [
+            item for item in historical["results"]
+            if item["source"] == "sap/SAP_S4.md"
+        ]
+        self.assertTrue(historical_hits)
+        self.assertTrue(all(item["freshness_status"] == "HISTORICAL" for item in historical_hits))
+
     def test_public_knowledge_masks_restricted_token_inside_identifier(self):
         token = ''.join(chr(code) for code in (73, 70, 83))
         result = _sanitize_public_knowledge("Source TRACE." + token + "_SHOP_MATERIAL_ALLOC")

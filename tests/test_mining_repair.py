@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -19,7 +19,6 @@ from mes_mcp.tools.mining import (  # noqa: E402
     _sap_mine_object,
     _sap_query_mined_data,
     _sap_mining_inventory,
-    _MAX_ROWS,
 )
 
 
@@ -152,6 +151,47 @@ class TestMiningElasticsearchInventory:
         assert "RESB" in missing and "MATDOC" in missing and "QAVE" in missing
         assert "AFPO" not in missing
         assert "missing index is not evidence" in result["evidence_note"].lower()
+
+    def test_inventory_discovers_strict_ppds_index_provenance_fields(self, monkeypatch):
+        import asyncio
+        from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient
+
+        class FakeCat:
+            async def indices(self, **kwargs):
+                assert kwargs["index"] == "mining_*,mes-sap-mining-*"
+                return [{
+                    "index": "mining_ztb_ppds_history", "health": "green",
+                    "status": "open", "docs.count": "185900",
+                    "store.size": "85.7mb", "creation.date.string": "2026-12-14T19:32:30Z",
+                }]
+
+        class FakeES:
+            cat = FakeCat()
+
+            async def search(self, *, index, body):
+                assert index == "mining_ztb_ppds_history"
+                aggs = body["aggs"]
+                assert "latest_indexed_at_utc" in aggs
+                assert "underscore_source_objects" in aggs
+                assert "underscore_source_clients" in aggs
+                return {"aggregations": {
+                    "latest_indexed_at_utc": {"value_as_string": "2026-12-14T19:32:30Z"},
+                    "underscore_source_objects": {"buckets": [{"key": "ZTB_PPDS_HISTORY"}]},
+                    "underscore_source_clients": {"buckets": [{"key": "500"}]},
+                }}
+
+        monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+        result = asyncio.run(MiningElasticsearchClient(es_client=FakeES()).inventory())
+
+        assert "ZTB_PPDS_HISTORY" in result["discovered_source_objects"]
+        ppds = next(item for item in result["indices"] if item["index"] == "mining_ztb_ppds_history")
+        assert ppds["metadata_status"] == "VERIFIED"
+        assert ppds["source_objects"] == ["ZTB_PPDS_HISTORY"]
+        assert ppds["source_clients"] == ["500"]
+        assert ppds["latest_indexed_at"] == "2026-12-14T19:32:30Z"
+        assert "ZTB_PPDS_HISTORY" not in {
+            item["object_type"] for item in result["priority_streams_missing_from_index"]
+        }
 
 
 # ── Read-only mining inventory contract ────────────────────────────────

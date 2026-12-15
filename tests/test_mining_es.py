@@ -698,3 +698,104 @@ def test_material_readiness_es_ids_use_complete_ddic_business_keys():
         assert _INDEX_ROW_KEY_FIELDS[object_name] == key_fields
         mapped = {field.name for field in mapping_config_for_object(object_name).fields}
         assert set(key_fields) <= mapped
+
+
+
+@pytest.mark.parametrize(
+    ("field_mapping", "expected_path"),
+    [
+        ({"type": "keyword"}, "_index_scope_id"),
+        ({"type": "text", "fields": {"keyword": {"type": "keyword"}}}, "_index_scope_id.keyword"),
+    ],
+)
+def test_stale_prune_uses_mapping_aware_exact_keyword_paths(monkeypatch, field_mapping, expected_path):
+    from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient
+
+    class FakeIndices:
+        async def exists(self, *, index):
+            return True
+
+        async def get_mapping(self, *, index):
+            return {index: {"mappings": {"properties": {
+                "_index_scope_id": field_mapping,
+                "_snapshot_id": field_mapping,
+            }}}}
+
+    class FakeES:
+        def __init__(self):
+            self.indices = FakeIndices()
+            self.delete_kwargs = None
+
+        async def delete_by_query(self, **kwargs):
+            self.delete_kwargs = kwargs
+            return {"deleted": 3}
+
+    monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+    fake = FakeES()
+    client = MiningElasticsearchClient(es_client=fake)
+
+    assert asyncio.run(client.prune_stale_scope_docs("MCHB", "scope-a", "snapshot-b")) == 3
+    query = fake.delete_kwargs["body"]["query"]["bool"]
+    assert query["filter"] == [{"term": {expected_path: "scope-a"}}]
+    assert query["must_not"] == [{"term": {expected_path.replace("_index_scope_id", "_snapshot_id"): "snapshot-b"}}]
+
+
+def test_stale_prune_fails_closed_when_populated_index_has_no_exact_metadata_mapping(monkeypatch):
+    from mes_mcp.mining.es import ES_ERROR, ESSettings, MiningElasticsearchClient
+
+    class FakeIndices:
+        async def exists(self, *, index):
+            return True
+
+        async def get_mapping(self, *, index):
+            return {index: {"mappings": {"properties": {"_index_scope_id": {"type": "text"}}}}}
+
+    class FakeES:
+        def __init__(self):
+            self.indices = FakeIndices()
+            self.delete_called = False
+
+        async def count(self, *, index):
+            return {"count": 7}
+
+        async def delete_by_query(self, **kwargs):
+            self.delete_called = True
+            return {"deleted": 7}
+
+    monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+    fake = FakeES()
+    client = MiningElasticsearchClient(es_client=fake)
+
+    with pytest.raises(ES_ERROR, match="Cannot safely prune"):
+        asyncio.run(client.prune_stale_scope_docs("MCHB", "scope-a", "snapshot-b"))
+    assert fake.delete_called is False
+
+
+def test_stale_prune_treats_unmapped_empty_index_as_noop(monkeypatch):
+    from mes_mcp.mining.es import ESSettings, MiningElasticsearchClient
+
+    class FakeIndices:
+        async def exists(self, *, index):
+            return True
+
+        async def get_mapping(self, *, index):
+            return {index: {"mappings": {"properties": {}}}}
+
+    class FakeES:
+        def __init__(self):
+            self.indices = FakeIndices()
+            self.delete_called = False
+
+        async def count(self, *, index):
+            return {"count": 0}
+
+        async def delete_by_query(self, **kwargs):
+            self.delete_called = True
+            return {"deleted": 0}
+
+    monkeypatch.setattr(ESSettings, "is_enabled", staticmethod(lambda: True))
+    fake = FakeES()
+    client = MiningElasticsearchClient(es_client=fake)
+
+    assert asyncio.run(client.prune_stale_scope_docs("EKKN", "scope-a", "snapshot-b")) == 0
+    assert fake.delete_called is False

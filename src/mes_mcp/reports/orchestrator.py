@@ -32,7 +32,10 @@ def _map_step_to_profile(tool_ref: str) -> SourceProfile:
     """
     if tool_ref.startswith("oracle_mes_") or "__oracle_mes_" in tool_ref:
         return SourceProfile.LIVE_MES
-    if tool_ref in {"sap_query_mined_data", "mes-mcp__sap_query_mined_data"}:
+    if tool_ref in {
+        "sap_query_mined_data", "mes-mcp__sap_query_mined_data",
+        "ppds_history_analytics", "mes-mcp__ppds_history_analytics",
+    }:
         return SourceProfile.INDEXED_SAP_ES
     if tool_ref == "sap_order_component_requirements":
         return SourceProfile.LIVE_S4
@@ -68,6 +71,11 @@ def _classify_evidence(step: ChainStep) -> EvidenceStatus:
         return EvidenceStatus.UNVERIFIED
     if step.result is None:
         return EvidenceStatus.UNVERIFIED
+    result_status = str(result.get("status") or "").strip().upper()
+    if result_status in {"ERROR", "ES_ERROR", "ES_DISABLED"} or result.get("error"):
+        return EvidenceStatus.PARTIAL if row_count else EvidenceStatus.ERROR
+    if result_status in {"PARTIAL", "CONTINUATION_ERROR", "CONTINUATION_REQUIRED"}:
+        return EvidenceStatus.PARTIAL
     unit_traceability = result.get("unit_traceability")
     if isinstance(unit_traceability, dict):
         unit_status = str(unit_traceability.get("status") or "").upper()
@@ -420,6 +428,47 @@ def plan_report_chain(request: ReportRequest) -> ChainPlan:
         report_metadata["trend_acceptance"] = "At least three independent orders and a counterexample are required before reusable rule promotion"
         report_metadata["rule_promotion_status"] = "PENDING_COUNTEREXAMPLE_REVIEW"
         report_metadata["report_status_semantics"] = "COMPLETE means the bounded report evidence is complete; it does not mean a process rule has been approved or promoted"
+
+    elif request.report_kind == ReportKind.PPDS_HISTORY:
+        raw_filters = {
+            item.name.strip().lower(): item.value
+            for item in request.filters
+        }
+        snapshot_id = raw_filters.get("snapshot_id")
+        ppds_order = order_no or raw_filters.get("order_no")
+        ppds_material = (
+            raw_filters.get("material_no")
+            or raw_filters.get("material")
+            or raw_filters.get("matnr")
+            or part_no
+        )
+        ppds_category = raw_filters.get("category")
+        if not snapshot_id:
+            raise ValueError("PPDS History report requires exact snapshot_id")
+        if not any((ppds_order, ppds_material, ppds_category)):
+            raise ValueError("PPDS History report requires exact order_no, material_no, or raw category")
+        steps.append(ChainStep(
+            step_id="ppds_history_snapshot",
+            title="Read bounded indexed PPDS history snapshot evidence",
+            tool_reference="ppds_history_analytics",
+            input_spec={
+                "snapshot_id": snapshot_id,
+                "order_no": ppds_order,
+                "material_no": ppds_material,
+                "category": ppds_category,
+                "size": 1000,
+                "max_pages": 20,
+            },
+            optional=False,
+        ))
+        report_metadata["source_semantics"] = [
+            "Indexed immutable PPDS history snapshot only; not a live SAP query.",
+            "Snapshot identifier is distinct from row CREATE_DATE and CREATE_TIME.",
+            "CATEGORY is retained as a raw source code without inferred mapping.",
+            "History rows are planning snapshots; do not sum quantities across history rows or snapshots.",
+            "PPDS history flags and quantities do not prove physical issue, MES execution, stock availability, QM release, shortage or material readiness.",
+        ]
+        report_metadata["pagination_policy"] = "Up to 20 pages of 1,000 rows per report; incomplete/failed continuation remains PARTIAL or ERROR and never implies an empty complete scope."
 
     elif request.report_kind is None:
         if request.entity_type == ReportEntityType.SO_ORDER:

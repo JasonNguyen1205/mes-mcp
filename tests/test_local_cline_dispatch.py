@@ -172,6 +172,30 @@ def test_invalid_or_truncated_tool_output_is_rejected():
         _caller(client)(TOOL_NAME, ARGS)
 
 
+def test_external_cancellation_requests_remote_task_cancellation():
+    class BlockingLocalClineClient(FakeLocalClineClient):
+        def __init__(self):
+            super().__init__(status="running", events=[])
+            self.waiting_for_events = asyncio.Event()
+
+        async def task_events_since(self, task_id, after_event_id=0, limit=100, wait_seconds=5):
+            self.waiting_for_events.set()
+            await asyncio.Event().wait()
+
+    client = BlockingLocalClineClient()
+    caller = _caller(client)
+
+    async def cancel_inflight_dispatch():
+        task = asyncio.create_task(caller._dispatch(ARGS))
+        await client.waiting_for_events.wait()
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+
+    asyncio.run(cancel_inflight_dispatch())
+    assert client.cancelled == ["task-offline-1"]
+
+
 def test_timeout_requests_task_cancellation():
     class FastTimeoutCaller(AuthenticatedLocalClineToolCaller):
         def _task_timeout_seconds(self, timeout_ms: int) -> float:
@@ -200,7 +224,7 @@ def test_authenticated_bridge_caller_uses_fixed_local_cline_tool_without_task_di
             return {
                 "schema_version": "1.0",
                 "result_type": "mes_read_only_query",
-                "source_tool": TOOL_NAME,
+                "source_tool": "mes_mcp-oracle_mes_read_only_query",
                 "result": RESULT,
             }
 
@@ -236,7 +260,7 @@ def test_authenticated_bridge_retries_transient_transport_failures(monkeypatch):
                 raise TimeoutError("simulated transport timeout")
             return {
                 "result_type": "mes_read_only_query",
-                "source_tool": TOOL_NAME,
+                "source_tool": "mes_mcp-oracle_mes_read_only_query",
                 "result": RESULT,
             }
 
@@ -261,12 +285,12 @@ def test_authenticated_bridge_retries_transient_db_link_result(monkeypatch):
     responses = [
         {
             "result_type": "mes_read_only_query",
-            "source_tool": TOOL_NAME,
+            "source_tool": "mes_mcp-oracle_mes_read_only_query",
             "result": {"result_status": "ERROR", "error": "ORA-03135: connection lost contact"},
         },
         {
             "result_type": "mes_read_only_query",
-            "source_tool": TOOL_NAME,
+            "source_tool": "mes_mcp-oracle_mes_read_only_query",
             "result": RESULT,
         },
     ]
@@ -342,6 +366,27 @@ def test_authenticated_bridge_caller_rejects_unexpected_bridge_result():
             return {
                 "result_type": "mes_read_only_query",
                 "source_tool": "sap_query",
+                "result": RESULT,
+            }
+
+    caller = AuthenticatedLocalClineBridgeCaller(
+        endpoint="http://10.100.10.156:8765/mcp",
+        token="offline-test-token",
+        workspace="/tmp/mes-mcp-offline-tests",
+        client_factory=lambda *_args, **_kwargs: FakeBridgeClient(),
+    )
+
+    with pytest.raises(PaginationContractError, match="did not identify"):
+        caller(TOOL_NAME, ARGS)
+
+
+
+def test_authenticated_bridge_caller_rejects_unqualified_source_tool_alias():
+    class FakeBridgeClient:
+        async def call(self, name, arguments=None):
+            return {
+                "result_type": "mes_read_only_query",
+                "source_tool": TOOL_NAME,
                 "result": RESULT,
             }
 

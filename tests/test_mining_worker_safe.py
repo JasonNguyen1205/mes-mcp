@@ -1,8 +1,6 @@
 """Offline regression tests for the fail-closed, unified-MCP mining worker."""
 from __future__ import annotations
 
-import json
-
 import pytest
 
 from mes_mcp.mining.worker import MinerWorker, MiningActivationBlocked
@@ -265,6 +263,12 @@ def test_scoped_stale_prune_filters_only_the_target_scope_and_keeps_current_snap
         async def exists(self, *, index):
             assert index == "mining_resb"
             return True
+
+        async def get_mapping(self, *, index):
+            return {index: {"mappings": {"properties": {
+                "_index_scope_id": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+                "_snapshot_id": {"type": "text", "fields": {"keyword": {"type": "keyword"}}},
+            }}}}
 
     class FakeES:
         def __init__(self):

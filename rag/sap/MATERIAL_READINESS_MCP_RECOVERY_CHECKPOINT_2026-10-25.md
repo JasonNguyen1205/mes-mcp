@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_mcp_recovery_checkpoint
+event_date: "2026-10-25"
+---
+
 # MES MCP recovery and MATDOC checkpoint — 2026-10-25
 
 ## MCP recovery

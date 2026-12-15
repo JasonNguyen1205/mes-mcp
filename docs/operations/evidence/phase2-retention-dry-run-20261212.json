@@ -1,0 +1,65 @@
+{
+  "status": "PASS",
+  "test_mode": "synthetic_dry_run_only",
+  "logical_window_days": 180,
+  "cutoff": "2026-06-15T00:00:00+00:00",
+  "head_snapshot_id": "s-delta-2",
+  "anchor_baseline_id": "b-1",
+  "retain_snapshot_ids": [
+    "s-base-1",
+    "s-delta-1",
+    "s-base-2",
+    "s-delta-2"
+  ],
+  "candidate_snapshot_ids": [
+    "s-base-0",
+    "s-delta-0"
+  ],
+  "candidate_manifest_ids": [
+    "m-base-0",
+    "m-delta-0"
+  ],
+  "protected_orphan_or_incomplete_manifest_ids": [
+    "m-incomplete",
+    "m-orphan"
+  ],
+  "dry_run_only": true,
+  "deletion_performed": false,
+  "production_data_used": false,
+  "manifest_level_legal_hold": {
+    "candidate_snapshot_ids": [],
+    "retained_snapshot_ids": [
+      "s-base-0",
+      "s-delta-0",
+      "s-base-1",
+      "s-delta-1",
+      "s-base-2",
+      "s-delta-2"
+    ],
+    "protected_manifest_ids": [
+      "m-base-0",
+      "m-base-1",
+      "m-base-2",
+      "m-delta-0",
+      "m-delta-1",
+      "m-delta-2"
+    ],
+    "result": "PASS_NO_CANDIDATES"
+  },
+  "fail_closed_cases": [
+    "missing head",
+    "missing predecessor",
+    "duplicate snapshot ID",
+    "duplicate manifest ID",
+    "schema change across delta",
+    "backwards observation timestamp",
+    "head older than cutoff",
+    "no baseline at/before cutoff",
+    "cycle",
+    "candidate batch over limit",
+    "naive cutoff"
+  ],
+  "legal_hold_and_scope_exclusion": "PASS_NO_DELETE_CANDIDATES",
+  "focused_tests": "77 passed",
+  "full_mes_mcp_suite": "1566 passed, 2 skipped, 1 existing Authlib deprecation warning"
+}

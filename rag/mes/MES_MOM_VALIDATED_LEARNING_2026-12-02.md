@@ -1,8 +1,16 @@
+---
+is_current: false
+category: historical_case_learning
+event_date: "2026-12-02"
+---
+
 # MES/MOM Validated Learning and Unresolved Questions — 2026-12-02
 
 **Status:** `KNOWLEDGE_CAPTURED` (canonical source prepared; downstream ingestion must be verified separately)  
 **Evidence cut-off:** 2026-12-02  
 **Scope:** MES SO 1030247 / Part 20003377 and the ZP01 ten-order Material Readiness cohort. This is a dated, scope-specific evidence record; it does not replace administrator-confirmed process rules.
+
+<!-- rag-status: current -->
 
 ## 1. Evidence and authority model
 
@@ -17,12 +25,14 @@
 
 Production data remains read-only. No live SAP S/4HANA / `@S4` query was performed for this learning cycle. SAP statements below use only the already-indexed SAP Elasticsearch snapshot dated `2026-11-12T08:59:20Z`.
 
+<!-- rag-status: current -->
+
 ## 2. Order identity and MES Part mapping
 
 ### 2.1 Order identity — `USER_CONFIRMED_RULE`
 
 - MES `ORDER_NO` and SAP `AUFNR` identify the same production order after safe leading-zero normalization. For SAP `AUFNR`, left-pad to 12 characters for comparison; preserve raw and normalized values in evidence.
-- `SHOP_ORDER_HISTORY` is **not** required to prove order identity. It supplies MES Part / Release / Sequence / IFS mapping.
+- `SHOP_ORDER_HISTORY` is **not** required to prove order identity. It supplies MES Part / Release / Sequence / previous ERP mapping.
 - Preserve internal identity `CONTRACT + ORDER_NO + RELEASE_NO + SEQUENCE_NO` in filters, joins, grouping and provenance. Do not display `RELEASE_NO` or `SEQUENCE_NO` unless requested.
 
 ### 2.2 Part mapping — `USER_CONFIRMED_RULE`
@@ -30,6 +40,8 @@ Production data remains read-only. No live SAP S/4HANA / `@S4` query was perform
 - Never infer MES `PART_NO` from SAP `AFPO.MATNR`. `AFPO.MATNR` is a SAP order-item material candidate only.
 - Use `SHOP_ORDER_HISTORY` or a verified `MES_INTERNAL_UID.PART_NO_FA` relationship to establish MES Part identity.
 - A route found by searching an `AFPO.MATNR`-derived Part candidate is `CANDIDATE`, not route coverage.
+
+<!-- rag-status: current -->
 
 ## 3. Keep planning, routing and execution layers separate
 
@@ -42,13 +54,15 @@ Production data remains read-only. No live SAP S/4HANA / `@S4` query was perform
 
 No layer substitutes for another. Do not borrow a route across Parts or assume a route revision is effective without order / release / sequence / date-effectivity evidence. A planning row does not prove station execution; a route row does not prove a unit passed a station.
 
+<!-- rag-status: historical -->
+
 ## 4. Case study: SO 1030247 / Part 20003377
 
 All facts in this section are `LIVE_ROWS_VERIFIED_FOR_SCOPE` or `CASE_SPECIFIC` for the exact scope stated; they are not global process rules.
 
 ### 4.1 Order and route layers
 
-- `MV_PP_ORDER` and `V_PRODUCTION_PLAN` identify SO / AUFNR `1030247`, plant `6730`, IFS `V14`, planned quantity `494`, need date `2026-12-30`.
+- `MV_PP_ORDER` and `V_PRODUCTION_PLAN` identify SO / AUFNR `1030247`, plant `6730`, previous ERP `V14`, planned quantity `494`, need date `2026-12-30`.
 - `V_PRODUCTION_PLAN` contains four SO-level planning rows: Testing WC `90007`, ATE WC `90013`, Assembly WC `90006`, Packing WC `90008`.
 - Part-level `TRACE.ROUTING` contains seven stations: ICT, Pre-Potting, Link, High Voltage, ATE, Final Test, Box Build.
 - The four Work Center planning rows and seven MES route stations are distinct layers. Their crosswalk and route effectivity for this order remain unresolved (`UQ-007`).
@@ -71,9 +85,13 @@ For FA SO `1030247` / Part `20003377`:
 - Of those 97, 14 have Final Test records. Their latest-attempt raw status distribution is 13 `STATUS=1` and 1 `STATUS=0`; 83 have no Final Test record. `DATA_REWORK` returned no rows in this order scope. Disposition of the 83 and the one latest-`STATUS=0` unit is unresolved.
 - Planned quantity 494 versus 353 observed UIDs leaves 141 units outside the current UID / FG population. This is a quantity-reconciliation gap, not proof of missing production.
 
+<!-- rag-status: current -->
+
 ### 4.4 `CURRENT_LOCATION` is stale because upstream has not updated it — `USER_CONFIRMED_RULE`
 
 All 353 `MES_INTERNAL_UID` rows had `CURRENT_LOCATION='PRINT-LABEL'` and the same `CREATED_DATE` (`2026-10-19 14:53:25`) in this case. The user clarified on 2026-12-02 that the upstream process has not updated this field. Therefore, its value is stale/non-maintained metadata and must not be interpreted as current station, WIP location, or unit disposition. This clarification resolves UQ-005 as a knowledge question. If the user later requests remediation, separately trace the upstream write/update mechanism; do not infer a current location from this field.
+
+<!-- rag-status: historical -->
 
 ### 4.5 Status mapping authority and scope conflict
 
@@ -99,6 +117,8 @@ All findings below are limited to the ten specified orders and the mined snapsho
 
 Material Readiness must remain `UNVERIFIED` / `AT_RISK` until demand, UOM, reservation / order allocation, PR / PO / schedule / confirmation, GR / reversal, eligible stock, QM, need-date and MES staging / fulfillment gates are reconciled. Keep SAP / plant readiness separate from MES line staging.
 
+<!-- rag-status: current -->
+
 ## 6. Semantic guardrails
 
 - `MATERIAL_STATE='NOT IN SAP'` is a legacy literal; it is not a material, stock or readiness status.
@@ -107,6 +127,8 @@ Material Readiness must remain `UNVERIFIED` / `AT_RISK` until demand, UOM, reser
 - `MES_TEST_DATA_SEMANTICS.md` records `STATUS=0` as FAIL and `STATUS=1` as PASS for reviewed station datasets, but is marked partial. The unified agent brief prohibits global mapping without approved scope. Preserve raw values; apply only table-specific, source-supported mappings and resolve the authority conflict. Do not extrapolate to Final Test / Rework or calculate FPY without validated attempt and denominator semantics.
 - Current `FINISHED_GOOD_PS` is current-state evidence, not a complete historical disposition ledger. Absence means `NOT_FOUND_IN_THIS_SCOPE` only.
 - `DATA_ATE_PRE_POTTING`, `DATA_HIGH_VOLTAGE`, `DATA_ATE`, Final Test and `DATA_REWORK` evidence must not be conflated; each has its own source, grain and status semantics.
+
+<!-- rag-status: historical -->
 
 ## 7. Unresolved-question register
 

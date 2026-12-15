@@ -1,0 +1,313 @@
+{
+  "captured_at": "2026-12-11T23:30:33.480282+07:00",
+  "device": "FVN-ML-001",
+  "cluster_container": "mes-elasticsearch-2",
+  "elasticsearch_image": "docker.elastic.co/elasticsearch/elasticsearch:8.17.0",
+  "http_method": "GET",
+  "endpoint": "/_stats/docs,store?level=indices",
+  "read_only": true,
+  "aggregate_primary_docs": 3402986,
+  "aggregate_primary_store_bytes": 866454013,
+  "index_count": 42,
+  "indices": [
+    {
+      "index": "mes-sap-mining-afko",
+      "primary_docs": 700,
+      "primary_store_bytes": 1343109,
+      "total_docs": 700,
+      "total_store_bytes": 1343109
+    },
+    {
+      "index": "mes-sap-mining-afpo",
+      "primary_docs": 1500,
+      "primary_store_bytes": 972435,
+      "total_docs": 1500,
+      "total_store_bytes": 972435
+    },
+    {
+      "index": "mes-sap-mining-aufk",
+      "primary_docs": 2781,
+      "primary_store_bytes": 1313580,
+      "total_docs": 2781,
+      "total_store_bytes": 1313580
+    },
+    {
+      "index": "mining_afko",
+      "primary_docs": 60,
+      "primary_store_bytes": 88486,
+      "total_docs": 60,
+      "total_store_bytes": 88486
+    },
+    {
+      "index": "mining_afpo",
+      "primary_docs": 56,
+      "primary_store_bytes": 81720,
+      "total_docs": 56,
+      "total_store_bytes": 81720
+    },
+    {
+      "index": "mining_aufk",
+      "primary_docs": 26,
+      "primary_store_bytes": 122004,
+      "total_docs": 26,
+      "total_store_bytes": 122004
+    },
+    {
+      "index": "mining_eban",
+      "primary_docs": 3143457,
+      "primary_store_bytes": 777091840,
+      "total_docs": 3143457,
+      "total_store_bytes": 777091840
+    },
+    {
+      "index": "mining_ekbe",
+      "primary_docs": 7398,
+      "primary_store_bytes": 4027329,
+      "total_docs": 7398,
+      "total_store_bytes": 4027329
+    },
+    {
+      "index": "mining_ekes",
+      "primary_docs": 4248,
+      "primary_store_bytes": 1968454,
+      "total_docs": 4248,
+      "total_store_bytes": 1968454
+    },
+    {
+      "index": "mining_eket",
+      "primary_docs": 2576,
+      "primary_store_bytes": 1693277,
+      "total_docs": 2576,
+      "total_store_bytes": 1693277
+    },
+    {
+      "index": "mining_ekkn",
+      "primary_docs": 0,
+      "primary_store_bytes": 249,
+      "total_docs": 0,
+      "total_store_bytes": 249
+    },
+    {
+      "index": "mining_ekko",
+      "primary_docs": 2142,
+      "primary_store_bytes": 1301976,
+      "total_docs": 2142,
+      "total_store_bytes": 1301976
+    },
+    {
+      "index": "mining_ekpo",
+      "primary_docs": 10224,
+      "primary_store_bytes": 3389512,
+      "total_docs": 10224,
+      "total_store_bytes": 3389512
+    },
+    {
+      "index": "mining_mara",
+      "primary_docs": 356,
+      "primary_store_bytes": 252152,
+      "total_docs": 356,
+      "total_store_bytes": 252152
+    },
+    {
+      "index": "mining_marc",
+      "primary_docs": 417,
+      "primary_store_bytes": 306973,
+      "total_docs": 417,
+      "total_store_bytes": 306973
+    },
+    {
+      "index": "mining_mard",
+      "primary_docs": 3961,
+      "primary_store_bytes": 982031,
+      "total_docs": 3961,
+      "total_store_bytes": 982031
+    },
+    {
+      "index": "mining_marm",
+      "primary_docs": 36,
+      "primary_store_bytes": 19598,
+      "total_docs": 36,
+      "total_store_bytes": 19598
+    },
+    {
+      "index": "mining_mast",
+      "primary_docs": 18,
+      "primary_store_bytes": 125299,
+      "total_docs": 18,
+      "total_store_bytes": 125299
+    },
+    {
+      "index": "mining_matdoc",
+      "primary_docs": 40747,
+      "primary_store_bytes": 12362617,
+      "total_docs": 40747,
+      "total_store_bytes": 12362617
+    },
+    {
+      "index": "mining_mchb",
+      "primary_docs": 19123,
+      "primary_store_bytes": 3721900,
+      "total_docs": 19123,
+      "total_store_bytes": 3721900
+    },
+    {
+      "index": "mining_mkal",
+      "primary_docs": 20,
+      "primary_store_bytes": 96054,
+      "total_docs": 20,
+      "total_store_bytes": 96054
+    },
+    {
+      "index": "mining_msku",
+      "primary_docs": 59,
+      "primary_store_bytes": 38492,
+      "total_docs": 59,
+      "total_store_bytes": 38492
+    },
+    {
+      "index": "mining_mslb",
+      "primary_docs": 9,
+      "primary_store_bytes": 16694,
+      "total_docs": 9,
+      "total_store_bytes": 16694
+    },
+    {
+      "index": "mining_mv_pp_order",
+      "primary_docs": 26,
+      "primary_store_bytes": 133385,
+      "total_docs": 26,
+      "total_store_bytes": 133385
+    },
+    {
+      "index": "mining_plaf",
+      "primary_docs": 21,
+      "primary_store_bytes": 137938,
+      "total_docs": 21,
+      "total_store_bytes": 137938
+    },
+    {
+      "index": "mining_qals",
+      "primary_docs": 7553,
+      "primary_store_bytes": 2036563,
+      "total_docs": 7553,
+      "total_store_bytes": 2036563
+    },
+    {
+      "index": "mining_qamb",
+      "primary_docs": 1771,
+      "primary_store_bytes": 1040060,
+      "total_docs": 1771,
+      "total_store_bytes": 1040060
+    },
+    {
+      "index": "mining_qave",
+      "primary_docs": 1451,
+      "primary_store_bytes": 786509,
+      "total_docs": 1451,
+      "total_store_bytes": 786509
+    },
+    {
+      "index": "mining_qpac",
+      "primary_docs": 5,
+      "primary_store_bytes": 22551,
+      "total_docs": 5,
+      "total_store_bytes": 22551
+    },
+    {
+      "index": "mining_qpam",
+      "primary_docs": 2,
+      "primary_store_bytes": 15537,
+      "total_docs": 2,
+      "total_store_bytes": 15537
+    },
+    {
+      "index": "mining_qpct",
+      "primary_docs": 6,
+      "primary_store_bytes": 14997,
+      "total_docs": 6,
+      "total_store_bytes": 14997
+    },
+    {
+      "index": "mining_qpgt",
+      "primary_docs": 2,
+      "primary_store_bytes": 11486,
+      "total_docs": 2,
+      "total_store_bytes": 11486
+    },
+    {
+      "index": "mining_resb",
+      "primary_docs": 870,
+      "primary_store_bytes": 311032,
+      "total_docs": 870,
+      "total_store_bytes": 311032
+    },
+    {
+      "index": "mining_scope_status",
+      "primary_docs": 149308,
+      "primary_store_bytes": 49600661,
+      "total_docs": 149308,
+      "total_store_bytes": 49600661
+    },
+    {
+      "index": "mining_stas",
+      "primary_docs": 620,
+      "primary_store_bytes": 260440,
+      "total_docs": 620,
+      "total_store_bytes": 260440
+    },
+    {
+      "index": "mining_stko",
+      "primary_docs": 18,
+      "primary_store_bytes": 141455,
+      "total_docs": 18,
+      "total_store_bytes": 141455
+    },
+    {
+      "index": "mining_stpo",
+      "primary_docs": 558,
+      "primary_store_bytes": 315571,
+      "total_docs": 558,
+      "total_store_bytes": 315571
+    },
+    {
+      "index": "mining_t006",
+      "primary_docs": 764,
+      "primary_store_bytes": 165476,
+      "total_docs": 764,
+      "total_store_bytes": 165476
+    },
+    {
+      "index": "mining_t438t",
+      "primary_docs": 55,
+      "primary_store_bytes": 52375,
+      "total_docs": 55,
+      "total_store_bytes": 52375
+    },
+    {
+      "index": "mining_t460a",
+      "primary_docs": 20,
+      "primary_store_bytes": 40970,
+      "total_docs": 20,
+      "total_store_bytes": 40970
+    },
+    {
+      "index": "mining_t460t",
+      "primary_docs": 20,
+      "primary_store_bytes": 40003,
+      "total_docs": 20,
+      "total_store_bytes": 40003
+    },
+    {
+      "index": "mining_tq07",
+      "primary_docs": 2,
+      "primary_store_bytes": 11223,
+      "total_docs": 2,
+      "total_store_bytes": 11223
+    }
+  ],
+  "limitations": [
+    "Single point-in-time baseline; not a growth rate.",
+    "Store bytes are Elasticsearch primary-store stats, not filesystem snapshot repository bytes.",
+    "No snapshot history, deletion, configuration or runtime state was changed."
+  ]
+}

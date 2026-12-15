@@ -138,6 +138,19 @@ class ESSettings(BaseSettings):
 # Client wrapper around the async ES client.
 # ---------------------------------------------------------------------------
 
+def _exact_keyword_field_path(mapping_properties: Dict[str, Any], field_name: str) -> str:
+    """Resolve a field path that has exact, non-analyzed keyword semantics."""
+    definition = mapping_properties.get(field_name)
+    if not isinstance(definition, dict):
+        raise ValueError(f"Elasticsearch mapping does not define required field {field_name}")
+    if definition.get("type") in {"keyword", "constant_keyword", "wildcard"}:
+        return field_name
+    keyword = (definition.get("fields") or {}).get("keyword")
+    if isinstance(keyword, dict) and keyword.get("type") in {"keyword", "constant_keyword", "wildcard"}:
+        return f"{field_name}.keyword"
+    raise ValueError(f"Elasticsearch field {field_name} has no exact keyword mapping")
+
+
 class MiningElasticsearchClient:
     """Thin wrapper around the async ES client with bounded, explicit search results."""
 
@@ -453,11 +466,25 @@ class MiningElasticsearchClient:
         try:
             if not await self._client.indices.exists(index=idx):
                 return 0
+            mappings = await self._client.indices.get_mapping(index=idx)
+            index_mapping = next(iter(mappings.values()), {}) if isinstance(mappings, dict) else {}
+            mapping_properties = (index_mapping.get("mappings") or {}).get("properties") or {}
+            try:
+                scope_field = _exact_keyword_field_path(mapping_properties, "_index_scope_id")
+                snapshot_field = _exact_keyword_field_path(mapping_properties, "_snapshot_id")
+            except ValueError as mapping_exc:
+                count_result = await self._client.count(index=idx)
+                document_count = int(count_result.get("count", 0) or 0)
+                if document_count == 0:
+                    return 0
+                raise ES_ERROR(
+                    f"Cannot safely prune {object_type}: {mapping_exc}; index contains {document_count} documents"
+                ) from mapping_exc
             result = await self._client.delete_by_query(
                 index=idx,
                 body={"query": {"bool": {
-                    "filter": [{"term": {"_index_scope_id.keyword": scope_id}}],
-                    "must_not": [{"term": {"_snapshot_id.keyword": snapshot_id}}],
+                    "filter": [{"term": {scope_field: scope_id}}],
+                    "must_not": [{"term": {snapshot_field: snapshot_id}}],
                 }}},
                 conflicts="proceed",
                 refresh=True,
@@ -466,7 +493,7 @@ class MiningElasticsearchClient:
             )
         except Exception as exc:
             logger.error("Scoped stale snapshot cleanup failed for %s: %s", object_type, exc)
-            raise ES_ERROR(exc, object_type) from exc
+            raise ES_ERROR(f"Scoped stale snapshot cleanup failed for {object_type}: {exc}") from exc
         return int(result.get("deleted", 0))
 
     @staticmethod
@@ -583,7 +610,18 @@ class MiningElasticsearchClient:
                     await self._client.close_point_in_time(id=pit_id)
                 except Exception:
                     logger.debug("Best-effort PIT close failed", exc_info=True)
-            max_indexed_at = max((str(hit.get("indexed_at") or hit.get("_indexed_at") or "") for hit in hits), default="") or None
+            max_indexed_at = max(
+                (
+                    str(
+                        hit.get("indexed_at")
+                        or hit.get("_indexed_at")
+                        or hit.get("_indexed_at_utc")
+                        or ""
+                    )
+                    for hit in hits
+                ),
+                default="",
+            ) or None
             return {
                 "status": "OK", "query_text": query_text, "filters": filters,
                 "object_type": object_type, "index_name": index_name,
@@ -697,22 +735,44 @@ class MiningElasticsearchClient:
                         "aggs": {
                             "latest_indexed_at": {"max": {"field": "indexed_at"}},
                             "latest_underscore_indexed_at": {"max": {"field": "_indexed_at"}},
+                            "latest_indexed_at_utc": {"max": {"field": "_indexed_at_utc"}},
                             "source_objects": {"terms": {"field": "source_object.keyword", "size": 30}},
                             "source_clients": {"terms": {"field": "source_client.keyword", "size": 10}},
+                            "underscore_source_objects": {"terms": {"field": "_source_object", "size": 30}},
+                            "underscore_source_clients": {"terms": {"field": "_source_client", "size": 10}},
                         },
                     },
                 )
                 aggs = response.get("aggregations", {})
                 latest_values = [
                     aggs.get(key, {}).get("value_as_string")
-                    for key in ("latest_indexed_at", "latest_underscore_indexed_at")
+                    for key in (
+                        "latest_indexed_at",
+                        "latest_underscore_indexed_at",
+                        "latest_indexed_at_utc",
+                    )
                     if aggs.get(key, {}).get("value_as_string")
                 ]
-                objects = [str(bucket.get("key")) for bucket in aggs.get("source_objects", {}).get("buckets", [])]
-                clients = [str(bucket.get("key")) for bucket in aggs.get("source_clients", {}).get("buckets", [])]
+                objects = sorted({
+                    str(bucket.get("key"))
+                    for agg_name in ("source_objects", "underscore_source_objects")
+                    for bucket in aggs.get(agg_name, {}).get("buckets", [])
+                    if bucket.get("key")
+                })
+                clients = sorted({
+                    str(bucket.get("key"))
+                    for agg_name in ("source_clients", "underscore_source_clients")
+                    for bucket in aggs.get(agg_name, {}).get("buckets", [])
+                    if bucket.get("key")
+                })
                 discovered_objects.update(obj.upper() for obj in objects)
-                # Index naming is also a useful fallback for legacy snapshots.
-                suffix = index_name.rsplit("-", 1)[-1] if index_name.startswith("mes-sap-mining-") else index_name.rsplit("_", 1)[-1]
+                # Preserve the full SAP object suffix (e.g. ZTB_PPDS_HISTORY).
+                if index_name.startswith("mes-sap-mining-"):
+                    suffix = index_name.removeprefix("mes-sap-mining-")
+                elif index_name.startswith("mining_"):
+                    suffix = index_name.removeprefix("mining_")
+                else:
+                    suffix = ""
                 if suffix and suffix.upper() not in ("MINING", "SAP"):
                     discovered_objects.add(suffix.upper())
                 entry.update({

@@ -122,15 +122,20 @@ def _pool():
         import oracledb
     except ImportError as exc:
         raise RuntimeError("Install the declared dependency: oracledb") from exc
-    required = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_SERVICE")
-    missing = [key for key in required if not os.getenv(key)]
-    if missing:
-        raise RuntimeError(f"Oracle configuration missing: {', '.join(missing)}")
-    dsn = f"{os.environ['DB_HOST']}:{int(os.getenv('DB_PORT', '1521'))}/{os.environ['DB_SERVICE']}"
+    config = OraclePoolConfig.from_environment()
+    if config.min_connections < 0 or config.max_connections < 1:
+        raise RuntimeError("Oracle pool bounds must satisfy min >= 0 and max >= 1")
+    if config.wait_timeout_ms < 1:
+        raise RuntimeError("ORACLE_POOL_WAIT_TIMEOUT_MS must be positive")
     return oracledb.create_pool(
-        user=os.environ["DB_USER"], password=os.environ["DB_PASSWORD"],
-        dsn=dsn, min=1, max=int(os.getenv("ORACLE_POOL_MAX", "4")),
-        increment=1, timeout=30, wait_timeout=5000,
+        user=config.db_user,
+        password=config._password,
+        dsn=config.dsn,
+        min=config.min_connections,
+        max=config.max_connections,
+        increment=1,
+        timeout=30,
+        wait_timeout=config.wait_timeout_ms,
     )
 
 

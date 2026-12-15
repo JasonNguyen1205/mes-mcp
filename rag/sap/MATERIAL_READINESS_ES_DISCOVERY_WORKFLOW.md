@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_es_discovery_workflow
+event_date: "2026-11-13"
+---
+
 # Material Readiness Discovery Workflow — SAP Catalogue + Elasticsearch
 
 **Version:** 2.0.0

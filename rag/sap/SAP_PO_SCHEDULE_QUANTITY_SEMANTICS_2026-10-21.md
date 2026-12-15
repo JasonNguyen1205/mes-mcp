@@ -1,3 +1,9 @@
+---
+is_current: true
+category: scoped_validated_query_semantics
+event_date: "2026-10-21"
+---
+
 # PO Schedule-Line Quantity Semantics — 2026-10-21
 
 ## Reusable query knowledge (project-validated, not a universal SAP guarantee)
@@ -8,6 +14,8 @@
 - Apply EKPO item status before interpreting schedule rows as active supply: LOEKZ X/L is treated as deleted by project rules; ELIKZ=X is delivery-complete. Preserve INSMK; X indicates quality-inspection stock and is not proof of unrestricted/useable stock.
 - Use exact material/client/plant/date predicates and stable ordering by EBELN, EBELP, ETENR. A page filled to its limit is partial; record page size, count, last key, errors, and exhaustion state. Empty, timed-out, or joined results do not prove global absence.
 - Schedule date EKET.EINDT, supplier confirmation EKES.EINDT, PR requested date EBAN.LFDAT, physical receipt/history, QM release, stock category, UOM, and order allocation are separate evidence gates. Material-number match alone does not prove order pegging.
+
+<!-- rag-status: historical -->
 
 ## Case evidence — order 000001028258
 

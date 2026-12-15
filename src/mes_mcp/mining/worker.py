@@ -16,7 +16,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping, Sequence
 
-from ..pagination import KeysetCheckpoint, PaginationContractError, run_keyset_research
+from ..pagination import KeysetCheckpoint, run_keyset_research
 
 logger = logging.getLogger(__name__)
 

@@ -6,7 +6,7 @@ Unified MES MCP oracle_mes_read_only_query. A fresh approved preflight file
 must prove live DDIC, the complete GSTRP cohort, and cursor uniqueness per order.
 """
 from __future__ import annotations
-import argparse, csv, hashlib, json, logging, os, stat, sys, tempfile
+import argparse, csv, hashlib, json, logging, os, sqlite3, stat, sys, tempfile
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -18,7 +18,7 @@ from mes_mcp.ppds_pagination import SOURCE, run_ppds_history_scope
 
 LOG = logging.getLogger("ppds_history_mining")
 MANDT = "500"
-PAGE_SIZE = 200
+PAGE_SIZE = 1000
 TIMEOUT_MS = 120_000
 MAX_ORDERS = 1000
 PREFLIGHT = ROOT / "config/ppds-history/preflight.json"
@@ -166,6 +166,26 @@ def sha256(path: Path) -> str:
             h.update(chunk)
     return h.hexdigest()
 
+def finalize_sqlite_database(path: Path) -> None:
+    """Checkpoint the completed WAL database before recording its immutable file hash."""
+    if not path.is_file():
+        raise MiningGateError(f"SQLite capture database is missing: {path}")
+    conn = sqlite3.connect(path, timeout=30.0)
+    try:
+        checkpoint = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if (not checkpoint or len(checkpoint) < 3 or int(checkpoint[0]) != 0
+                or int(checkpoint[1]) != int(checkpoint[2])):
+            raise MiningGateError("SQLite WAL checkpoint did not complete cleanly")
+        journal_mode = conn.execute("PRAGMA journal_mode=DELETE").fetchone()
+        if not journal_mode or str(journal_mode[0]).lower() != "delete":
+            raise MiningGateError("SQLite capture database did not leave WAL journal mode")
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or str(integrity[0]).lower() != "ok":
+            raise MiningGateError("SQLite capture database integrity check failed")
+    finally:
+        conn.close()
+    os.chmod(path, 0o600)
+
 def execute(preflight_path: Path, validate_only: bool = False) -> int:
     now = datetime.now(timezone.utc).replace(microsecond=0)
     p = load_preflight(preflight_path, now=now)
@@ -249,6 +269,8 @@ def execute(preflight_path: Path, validate_only: bool = False) -> int:
         w.writeheader()
         w.writerows(rows)
     os.chmod(csv_path, 0o600)
+    # Close out the SQLite WAL before hashing the database into the final manifest.
+    finalize_sqlite_database(db)
     progress.update({"status": "COMPLETE" if complete else "INCOMPLETE",
                      "finished_at_utc": datetime.now(timezone.utc).isoformat(),
                      "rows_exported": len(rows)})

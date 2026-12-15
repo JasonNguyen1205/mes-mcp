@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_candidate_relationship_register
+event_date: "2026-10-30"
+---
+
 # SAP Relationship Catalogue — Candidate Register
 
 **Version:** 0.1.0

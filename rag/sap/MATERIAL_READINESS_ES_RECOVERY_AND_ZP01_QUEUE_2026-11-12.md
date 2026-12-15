@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_es_recovery_snapshot
+event_date: "2026-11-13"
+---
+
 # Material Readiness ES Recovery and ZP01 Queue — 2026-11-12
 
 Generated: 2026-11-12T15:48:15+07:00

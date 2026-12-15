@@ -1,0 +1,53 @@
+{
+  "status": "PASS",
+  "cluster": "mes-es-phase2-ephemeral",
+  "host_access": "internal_bridge_ip_with_verified_certificate_hostname",
+  "baseline_rows": 3,
+  "delta_events": 2,
+  "unchanged_rows_emitted": 0,
+  "manifest_count": 4,
+  "exact_retry": "PASS",
+  "scope_head_cas": "ONE_WINNER_ONE_REJECTED",
+  "replay_parity": "PASS",
+  "committed_head": "synthetic-snapshot-3a",
+  "host": "FVN-ML-001",
+  "elasticsearch_image": "docker.elastic.co/elasticsearch/elasticsearch:8.17.0",
+  "image_digest": "sha256:2f602552550869fb29b6fd5848c5118d3ef3a2e1d5d45802e3ab9088cb2de8e2",
+  "docker_engine": "29.10.1",
+  "container_id": "51263a1c002460f7ed4c0cc9371d6107b317d21a3a6fb86c0cc9063956c7a584",
+  "internal_network_id": "e6af1218e4ebafab1055ee2349a65f25c7f81a2e972551fba48471cb83b12e4b",
+  "container_ip": "172.22.0.2",
+  "network_internal": true,
+  "host_published_ports": [],
+  "transport_port_9300_published": false,
+  "container_limits": {
+    "cpus": 2,
+    "memory_bytes": 2147483648,
+    "jvm_heap_bytes": 1073741824,
+    "pids": 256,
+    "nofile": 65536,
+    "readonly_rootfs": true
+  },
+  "tmpfs_limits": {
+    "data_bytes": 1073741824,
+    "logs_bytes": 268435456,
+    "tmp_bytes": 536870912
+  },
+  "persistent_docker_volumes": 0,
+  "bootstrap_password_source": "mode-0600 temporary file imported with elasticsearch-keystore add-file",
+  "secret_in_container_environment": false,
+  "secret_in_process_environment": false,
+  "unauthenticated_https_status": 401,
+  "authenticated_https_status": 200,
+  "certificate_hostname_validation": "PASS",
+  "loopback_port_mapping": "NOT USED; Docker internal bridge host-port publication was not realized. Host test client connected to the container IP over the internal bridge with certificate hostname verification.",
+  "runtime_cleanup": {
+    "container_removed": true,
+    "network_removed": true,
+    "temporary_secret_and_certificates_removed": true,
+    "temporary_directory_removed": true,
+    "port_19200_free": true
+  },
+  "stop_exit_code": 137,
+  "stop_note": "The 30-second graceful stop timed out and Docker force-stopped the disposable container; the exited container was then explicitly removed. All tmpfs data was ephemeral and discarded."
+}

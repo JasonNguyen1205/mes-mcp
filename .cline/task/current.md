@@ -2063,3 +2063,777 @@ Read-only git status and git diff --check across all three repositories; all dif
 - Data-change mining remains read-only; zero comparable scopes until history mode is explicitly enabled after retention/backup/rollback approval.
 - Full suite: 1,466 passed, 2 skipped, 2 warnings. `compileall` PASS. Ruff on changed files reports legacy findings; no bulk auto-fix. Full diff-check retains pre-existing blank line at `src/mes_mcp/mining/pagination.py:27`.
 - Design: `docs/operations/ELASTICSEARCH_SNAPSHOT_HISTORY_DESIGN_2026-12-10.md`.
+
+
+## 2026-12-12 — Owner-selected hybrid baseline + delta design (documentation only)
+
+- User selected Option C: periodic full baseline plus change-only deltas, with a 180-day logical history target.
+- Loaded `.cline/skills/mes-mcp/SKILL.md`; applied the authenticated Unified MES MCP read-only boundary. No live SAP/MES query was needed for this source/design review.
+- Inspected `AGENTS.md`, `.clinerules/00-core.md`, this task file, the snapshot history/retention design, `mining/es.py`, `mining/worker.py`, `mining/snapshot_retention.py`, `scripts/data-change-mining/run.py`, relevant tests, project roadmap and team charter.
+- Verified current gaps: history mode is append-only/unbounded; `run_scope` writes pages directly before whole-scope completion; `index_scope_status` has no caller in inspected `src/`; data-change comparison loads full rows into memory; existing retention planner is not lineage-aware.
+- Created `docs/operations/ELASTICSEARCH_BASELINE_DELTA_RETENTION_DESIGN_2026-12-12.md`. It defines separate staging, immutable baseline/delta ledgers, scope run/head metadata, projection watermark/fallback, tombstone safeguards, lineage-aware retention, rollout phases and acceptance criteria.
+- Explicitly separates source-data mining snapshots from Elasticsearch Snapshot API repository backups.
+- No source code, tests, production data, Elasticsearch indices/snapshots, configuration, services, timers, credentials, deployment, commit or push changed. No tests run; documentation-only milestone.
+- Next: review baseline anchor/physical-retention semantics and 7-day baseline cadence; continue read-only growth observations. Prototype only offline/non-production after design review.
+
+## 2026-12-12 — Option C Phase 1 offline prototype STARTED
+
+- Owner directive: proceed with the selected periodic-baseline + change-only-delta design; target 180-day logical history.
+- Re-verified Primary `FVN-NB-151` (Ubuntu 24.04, `jason_nguyen`) and canonical workspace host `FVN-ML-001` (Ubuntu 24.04, `jason_nguyen`) through RDC. Both repositories fetched `origin`; `mes-mcp` is `main` at `3882d93a`, `mes-anything` is `master` at `4877f39c`, both 0/0 upstream. Existing dirty/untracked changes preserved.
+- Phase 1 scope is strictly offline/pure Python: canonical row/key hashing, deterministic sorted-stream merge/diff, full after-image events, and tests for inserts/updates/unchanged rows, duplicate/null keys, scope/schema mismatch, incomplete scopes and delete authorization.
+- No Elasticsearch client, SAP/MES query, external persistence, service/timer/config change, production write, activation, retention/deletion executor, commit or push is in scope. Phase 2 non-production persistence and Phase 3/4 require separate gates/approval.
+- START checkpoint recorded before implementation. End checkpoint and independent test/diff verification pending.
+
+
+## 2026-12-12 — Option C Phase 1 offline prototype COMPLETED
+
+- Implemented `src/mes_mcp/mining/baseline_delta.py` with pure canonicalization/type-preserving hashes, deterministic business keys, complete-scope/scope/schema validation, sorted-stream merge/diff, full after-image events, explicit DELETE authorization and immutable baseline row document generation. The iterator holds one look-ahead per input stream; no persistence or external client is present.
+- Added `tests/test_baseline_delta.py` (27 tests) and `scripts/benchmark_baseline_delta.py`; synthetic evidence: `docs/operations/evidence/baseline-delta-synthetic-50000-1pct-20261212.json`, `...-10pct-...json`, `...-100pct-...json`.
+- Synthetic 50k-row replay matched independently generated current snapshots at 1%, 10% and 100% churn. Hybrid/two-full-snapshot serialized JSON ratios: 0.504x, 0.559x, 1.109x. At 100% churn hybrid is larger; object-specific churn measurement is mandatory. Patch-only update payloads measured 0.896x after-image bytes for the synthetic one-field update case; this does not validate patch replay, so full after-images remain default.
+- Focused tests: 27 passed. Final full MES MCP suite: 1,516 passed, 2 skipped, 1 existing Authlib deprecation warning. Ruff check/format, py_compile, scoped diff checks and workspace readback passed.
+- `uv run pytest -q` invoked the console entry point without repository root on `sys.path` and produced unrelated `ModuleNotFoundError: src` failures in the pre-existing `test_mining_runner_event_architecture.py`; canonical `uv run python -m pytest -q` passed the full suite. Do not modify unrelated test imports.
+- No production SAP/MES query, Elasticsearch persistence/index mutation, runtime configuration, service/timer, deployment, credential, commit or push. Phase 2+ not started; approved non-production fixture benchmark remains pending.
+
+
+## 2026-12-12 — Option C Phase 1 final verification — 2026-12-12T00:34:47+07:00
+
+- Final focused baseline/delta tests: **27 passed**.
+- Final full MES MCP suite: **1,516 passed, 2 skipped, 1 existing Authlib deprecation warning** in 75.71s using `/home/jason_nguyen/.local/bin/uv run python -m pytest -q`.
+- Ruff check: PASS; Ruff format check: PASS; py_compile: PASS; synthetic benchmark replay parity: PASS for 50k rows at 1%, 10%, and 100% churn.
+- Full suite invocation note: `uv run pytest -q` uses the console entry point and fails in pre-existing tests importing the namespace `src` because the repo root is not on `sys.path`; canonical `uv run python -m pytest -q` passes. No unrelated import/test changes were made.
+- Final workspace status/diff, evidence JSON, design readback and cross-workspace checkpoint/state validation were checked. No commit or push.
+- Phase 1 offline prototype: COMPLETED. Approved non-production fixture benchmarking and Phase 2 persistence: PENDING target identification/approval. Production history remains unactivated.
+
+
+## Option C Phase 2 preflight — read-only gate inspection — 2026-12-12T11:43:10+07:00
+
+### Execution start and identity
+- Started a read-only readiness inspection from the Phase 1 COMPLETED / Phase 2 pending checkpoint. Primary RDC host: FVN-NB-151, Ubuntu 24.04.5 LTS, user jason_nguyen (WSL2 kernel 6.6.87.2). Canonical workspace/runtime host: FVN-ML-001, Ubuntu 24.04.5 LTS, user jason_nguyen (Linux kernel 7.0.0-44-generic).
+- mes-mcp: /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558; fetched origin, HEAD equals origin/main.
+- mes-anything: /home/jason_nguyen/mes-anything, branch master, HEAD 4877f39cb8a0aab548a40a9d95334d1e73bcaea5; fetched origin, HEAD equals origin/master. Both worktrees remain dirty with the previously listed modifications/untracked files; no staged changes. All pre-existing work preserved.
+
+### Read-only evidence
+- Hourly growth JSONL contains 14 unique samples from 2026-12-11T23:38:28+07:00 through 2026-12-12T11:02:52+07:00 (11h24m24s). Every sample reports 42 indices, 3,402,986 aggregate primary docs and 866,454,013 aggregate primary-store bytes; all per-index primary-store values are unchanged across this series. This is not a 7-day series and does not support a growth rate or 180-day capacity forecast.
+- mes-mcp-es-index-growth-collector.timer is active/enabled; latest observed next trigger was 12:01:52 +07. No manual collector run was triggered in this inspection.
+- Root filesystem: 169,098,342,400 bytes available, 83% used. Secondary /dev/nvme1n1p1 at /media/jason_nguyen/OracleSync: 725,923,053,568 bytes available, 25% used. It remains same-host storage with existing recovery/archive content; no matching UUID entry exists in /etc/fstab. SMART/NVMe health remains UNVERIFIED; no privilege escalation was attempted.
+- Docker inventory contains one Elasticsearch container, mes-elasticsearch-2 (8.17.0), and no separate isolated non-production Elasticsearch instance. No container was created, started, stopped or modified.
+- Repository document inventory did not identify an approved legal-hold/exclusion matrix or an off-host Elasticsearch repository/witnessed restore acceptance record. These remain PENDING/UNVERIFIED; absence from this inventory is not evidence that no external policy exists.
+
+### Disposition and execution end
+- Phase 1 offline prototype: COMPLETED (unchanged).
+- Phase 2 isolated persistence and approved fixture benchmark: BLOCKED until an isolated non-production Elasticsearch target and approved synthetic/fixture data source are identified and explicitly approved. The sole observed Elasticsearch instance is not treated as a test target.
+- 180-day capacity forecast: BLOCKED pending at least 7 consecutive days of per-index samples (30 preferred). Legal/anchor/scope semantics, SMART health, persistent/dedicated storage reservation, off-host backup and independent restore remain open.
+- Production SAP/MES access was not used in this run. No Elasticsearch API request, index/document write, snapshot operation, production write, service/timer/configuration change, container change, retention/deletion, deployment, credential access, commit or push occurred. Existing collector was left unchanged.
+- Next action: obtain scoped approval for a separate non-production Elasticsearch target and approved fixtures; continue the existing read-only hourly collector. Production history writes and retention/deletion remain NOT AUTHORIZED.
+
+
+## 2026-12-12 — Option C Phase 2 non-production planning STARTED — 2026-12-12T11:46:59+07:00
+
+- Owner explicitly authorized detailed planning and resource/risk assessment for an isolated Elasticsearch non-production target on FVN-ML-001, synthetic fixtures only. Provisioning, containers, images, networks, volumes, runtime/configuration changes and production access are explicitly excluded.
+- Re-verified Primary FVN-NB-151 and canonical workspace FVN-ML-001; fetched both repository origins. mes-mcp main HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558 and mes-anything master HEAD 4877f39cb8a0aab548a40a9d95334d1e73bcaea5 remain equal to their origin refs. Existing dirty/untracked changes preserved.
+- Loaded and applied: mes-mcp/.cline/skills/mes-mcp/SKILL.md; mes-mcp/.clinerules/00-core.md; mes-mcp/.clinerules/01-rdc-first-execution.md; mes-mcp/.clinerules/50-security.md; mes-anything/AGENTS.md; mes-anything/.clinerules/00-core.md; mes-anything/PROJECT_LANGUAGE_STANDARD.md; mes-anything/docs/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md; mes-anything/docs/PROJECT_RULE_INVENTORY.md; mes-anything/knowledge/MES_ANYTHING_DYNAMIC_MEMORY.md; mes-anything/agents/team_manifest.json; existing non-production runtime acceptance plan; Docker restore baseline; storage-boundary policy; existing ES Compose files; baseline/delta design and snapshot-retention plan.
+- The prior handoff's mes-mcp/docs/PROGRESS.md path is absent; no replacement file was created. Current task/roadmap/project-state artifacts remain the checkpoint authority.
+
+## 2026-12-12 — Option C Phase 2 non-production planning COMPLETED — 2026-12-12T11:47:54+07:00
+
+- Created mes-anything/docs/operations/ELASTICSEARCH_NONPRODUCTION_PHASE2_PLAN_2026-12-12.md. It documents the authorized boundary, proposed isolated Compose/network/loopback-only topology, protected authentication/HTTPS requirement, dedicated SATA data path, resource limits, synthetic-only test matrix, risk register, provisioning gates and future acceptance criteria.
+- Read-only host evidence: 20 CPUs; 125 GiB RAM with 106 GiB available; root NVMe 158 GiB free (83% used); persistent SATA /mnt/data_storage 524 GiB free (ext4, matching /etc/fstab UUID); OracleSync 677 GiB free but excluded; Docker 29.10.1 / Compose 5.8.1 / cgroup v2; local ES 8.17.0 image digest sha256:2f602552550869fb29b6fd5848c5118d3ef3a2e1d5d45802e3ab9088cb2de8e2 already present; current ES container uses host networking and has no container CPU/memory limit. Existing 9200 listener remains untouched; candidate 19200 was free at inspection.
+- Proposed initial test envelope: 2 CPU, 2 GiB container memory, 1 GiB JVM heap, 256 PIDs, 65,536 open files, 20 GiB hard data cap, warning at 14 GiB and stop at 16 GiB; 50,000 synthetic rows at 1%, 10% and 100% churn, one run at a time. These are recommendations only, not applied settings or approved reservations.
+- Critical provisioning blocker: an enforceable hard 20 GiB quota on the SATA path is not verified. Authentication/HTTPS bootstrap secret injection for ES 8.17.0 and exact Compose network/loopback behavior also require validation before provisioning. If these gates cannot be proven, do not create the test instance.
+- No container/image/network/volume/directory/quota was created; no Compose/runtime/host configuration, service, timer, secret or credential was changed; no production Elasticsearch/SAP/MES/Oracle/AnythingLLM/Qdrant endpoint or data was accessed; no production writes, snapshots, deletion, deployment, commit or push occurred.
+- Planning artifact is COMPLETED. Non-production provisioning and synthetic ES persistence acceptance remain NOT AUTHORIZED / NOT STARTED. The 180-day production capacity/legal/anchor/off-host-restore gates remain separate and BLOCKED.
+
+
+## Option C Phase 2 plan review — STARTED — 2026-12-12T11:51:07+07:00
+
+- Continued with read-only technical review of the approved Phase 2 planning artifact and Gate B prerequisites on FVN-ML-001. Scope excludes provisioning, container/network/volume/path creation, quota activation, runtime changes and production access.
+- Re-verified Primary FVN-NB-151 and canonical workspace FVN-ML-001; fetched origin for mes-mcp and mes-anything. Both branches/HEADs remain aligned with origin and pre-existing dirty/untracked changes are preserved.
+
+
+## Option C Phase 2 plan review — COMPLETED — 2026-12-12T11:51:33+07:00
+
+- Reviewed and refined `docs/operations/ELASTICSEARCH_NONPRODUCTION_PHASE2_PLAN_2026-12-12.md`: corrected the image reference to the fully qualified Elasticsearch 8.17.0 repository digest and labelled the proposed loopback API mapping as HTTPS. Added independent Gate B findings.
+- Read-only storage evidence: `/mnt/data_storage` is ext4 mounted `rw,relatime`; no `prjquota`/`pquota` mount option is present, and `quotaon`/`repquota` are unavailable. Kernel quota support is present but does not prove active project-quota enforcement. A hard 20 GiB cap remains UNVERIFIED; Gate B is NO-GO. No quota or mount change was attempted.
+- Image evidence: the existing container uses `docker.elastic.co/elasticsearch/elasticsearch:8.17.0`, repository digest `sha256:2f602552550869fb29b6fd5848c5118d3ef3a2e1d5d45802e3ab9088cb2de8e2`. Existing production container and port 9200 remain untouched; candidate port 19200 had no listener. No candidate test container/network/volume was found.
+- Protected HTTPS/auth bootstrap and exact internal-bridge + loopback publication behavior remain UNVERIFIED. Gate A owner confirmation and separate explicit provisioning approval remain pending.
+- Validation: plan 214 lines with zero trailing-whitespace lines; project_state.json parses at revision 72; scoped `git diff --check` passes. No tests were run (documentation/read-only review only).
+- No container/image/network/volume/path/quota/secret/runtime change, production endpoint/data access, commit or push occurred. Existing dirty/untracked worktrees were preserved.
+- Workspace diff at review end: mes-mcp tracked 4 files (+216/-42), 12 untracked paths; mes-anything tracked 4 files (+599/-35), 5 untracked paths. HEADs remain unchanged and equal origin.
+- Disposition: plan review COMPLETED; provisioning BLOCKED / NOT AUTHORIZED / NOT STARTED; synthetic ES persistence tests NOT STARTED; production history/retention/deletion NOT AUTHORIZED.
+
+
+## Option C Phase 2 owner-authorized Gate B continuation — STARTED — 2026-12-12T12:23:25+07:00
+
+- Owner explicitly confirmed authority and approved continuing Phase 2 beyond planning. Scope remains isolated Elasticsearch non-production with synthetic fixtures only; production Elasticsearch, SAP/MES/Oracle data, production history writes, retention/deletion and service/configuration changes remain excluded.
+- Re-verified the live RDC registry: FVN-NB-151 is registered online as primary control host; FVN-ML-001 is online as canonical workspace/runtime host. Direct RDC execution on FVN-ML-001 is working; the user service `desktop-commander-remote.service` is active.
+- Re-fetched origin for both canonical repositories. mes-mcp main HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558 and mes-anything master HEAD 4877f39cb8a0aab548a40a9d95334d1e73bcaea5 remain aligned with origin. Existing dirty/untracked changes are preserved; no staged changes.
+- Loaded the MES MCP skill, RDC-first/security rules, project language standard and shared execution workflow. Read-only Gate B verification is in progress; no container, network, volume, data path, quota, secret or runtime resource is to be created until technical prerequisites pass.
+
+
+## Option C Phase 2 owner-authorized Gate B continuation — COMPLETED — 2026-12-12T12:24:50+07:00
+
+- Owner authorization to continue isolated non-production Elasticsearch Phase 2 with synthetic fixtures is recorded; Gate A is PASS. Production access, history writes, retention/deletion and unrelated service/configuration changes remain out of scope.
+- RDC recovery verified: FVN-ML-001 reports `desktop-commander-remote.service` active/running and accepted a remote read-only process. Host identity: FVN-ML-001, Linux 7.0.0-44-generic, user `jason_nguyen`. FVN-NB-151 and FVN-ML-001 are both online in the live RDC registry.
+- Both origins fetched. mes-mcp remains `main` at 3882d93a4dc0ddd14130c61c43b43111121d4558; mes-anything remains `master` at 4877f39cb8a0aab548a40a9d95334d1e73bcaea5. Both are 0 ahead / 0 behind their origin refs. Pre-existing dirty and untracked changes were preserved; no staged changes.
+- Storage Gate B remains **NO-GO**: SATA ext4 is mounted `rw,relatime` without `prjquota`/`pquota`; quota utilities are absent; kernel quota support does not prove enforcement. Docker uses overlayfs with the containerd snapshotter. No effective hard 20 GiB cap or equivalent persistent-storage boundary is proven.
+- Security finding: Elasticsearch 8.17.0 supports `ELASTIC_PASSWORD_FILE` and `KEYSTORE_PASSWORD_FILE`, but its loader exports secret values into the startup process environment. This does not meet the no-environment-dump requirement. The keystore CLI exposes `add-file`; direct file-to-keystore bootstrap is a candidate for disposable validation, not yet verified. HTTPS/auth end-to-end remains UNVERIFIED.
+- Static Compose validation passed for the pinned image digest, `127.0.0.1:19200:9200`, `internal: true`, `restart: no`, 2 CPU, 2 GiB memory, 256 PIDs and 65,536 nofile. This was a temporary `/tmp` config-only test; it does not prove runtime isolation or listener behavior. The temporary directory was removed.
+- Rechecked resources: 20 CPUs, approximately 113.9 GB RAM available, approximately 562.3 GB SATA free. Existing production ES remains healthy on host networking at port 9200. Port 19200, candidate data path and candidate container/network/volume remain absent.
+- Plan updated with owner approval and current Gate B evidence. Validation: `git diff --check` passed both repositories; Phase 2 plan has no trailing whitespace; project_state JSON parsed at revision 73 before completion update. No tests were run because this was read-only infrastructure/design verification.
+- No container, network, volume, persistent path, quota, mount, secret, production endpoint/data, service, timer, runtime configuration, commit or push was created/changed. Phase 2 persistence tests remain NOT STARTED.
+- Next action: obtain authorized administrator establishment and proof of a hard 20 GiB persistent-storage cap or equivalent dedicated filesystem; then validate file-to-keystore bootstrap, HTTPS/auth and actual bridge/loopback behavior in an isolated disposable runtime before provisioning the persistent synthetic target. Continue the existing read-only hourly collector; production history/retention/deletion remain unauthorized.
+
+
+## Option C Phase 2 persistence adapter — STARTED — 2026-12-12T12:30:15+07:00
+
+- Owner instruction: continue Phase 2 implementation and verification without waiting for the owner to inspect the host. Scope for this milestone is offline/unit-tested Elasticsearch persistence code only; no test cluster/container/network/volume/data path, filesystem/quota, secret, service, production endpoint or production data is touched.
+- Revalidated FVN-ML-001 hostname, Ubuntu 24.04, user jason_nguyen; FVN-NB-151 and FVN-ML-001 are online in the RDC registry. Both repositories fetched origin and remain at their prior HEADs, equal to upstream. Existing dirty/untracked work is preserved.
+- Reviewed the baseline/delta design, MES MCP skill, current task ledger, baseline_delta.py and current MiningElasticsearchClient APIs. Implementation target: a separately invoked immutable baseline/delta persistence adapter with idempotent create semantics, exact conflict verification, durable manifest receipts and optimistic scope-head compare-and-swap. It will not be wired into the production miner/worker or existing indices.
+- START checkpoint recorded before code edits. Tests and final workspace diff verification are pending.
+
+
+## Option C Phase 2 persistence adapter — COMPLETED — 2026-12-12T12:38:43+07:00
+
+- Implemented `src/mes_mcp/mining/baseline_delta_persistence.py` as an injected-client, non-wired persistence adapter. Baseline and delta rows use deterministic Elasticsearch create IDs, exact-source verification for duplicate retries, bounded streaming bulk writes, and deterministic HISTORY_DURABLE manifests. Scope-head advancement is separate and uses if_seq_no/if_primary_term CAS. No indices are created and no endpoint is selected by the adapter.
+- Validation enforces complete baseline scopes, exact row counts, deterministic document IDs, row hashes, scope/schema/snapshot/time identity, delta event IDs and after-image hashes. DELETE events require explicit deletes_authorized=True. Stale heads, missing baseline anchors, schema changes and conflicting IDs fail closed.
+- Added `tests/test_baseline_delta_persistence.py` with 20 fake-client tests. Focused baseline/delta + persistence suite: **47 passed**. Full MES MCP suite after final code changes: **1,536 passed, 2 skipped, 1 existing Authlib deprecation warning** in 74.20s. Ruff check/format, py_compile and focused diff checks passed.
+- Updated the Phase 2 plan and baseline/delta design with implementation boundaries and proof limitations. Fake-client tests do not prove live ES mappings/API/TLS/auth, network isolation, actual crash recovery, translog/refresh behavior or Lucene storage consumption. The adapter is not wired to MiningWorker or existing production clients.
+- Both repositories re-fetched; mes-mcp main HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558 equals origin/main; mes-anything master HEAD 4877f39cb8a0aab548a40a9d95334d1e73bcaea5 equals origin/master. No staged changes. mes-mcp tracked diff: 4 files, +275/-42; 15 untracked paths. mes-anything tracked diff: 4 files, +692/-36; 5 untracked paths. git diff --check passed both repositories. Existing dirty/untracked changes preserved.
+- Project state updated/read back at revision 81. No container, network, volume, persistent path, quota, mount, secret, service, timer, production Elasticsearch/SAP/MES/Oracle endpoint/data, index/document, snapshot, retention/deletion, deployment, commit or push was created/changed.
+- Offline persistence adapter milestone: **COMPLETED**. Isolated Elasticsearch runtime persistence, HTTPS/auth bootstrap, actual network isolation and hard storage cap: **PENDING / UNVERIFIED / NO-GO**. Production history activation and retention/deletion remain unauthorized.
+
+
+## Option C Phase 2 ephemeral Elasticsearch runtime validation — STARTED — 2026-12-12T12:40:13+07:00
+
+- Owner instruction: continue with a disposable non-production Elasticsearch validation, using RAM-backed tmpfs for data and temporary configuration/secret files. This is separate from persistent-storage provisioning and does not waive the 20 GiB hard-cap requirement for any persistent target.
+- Preflight on FVN-ML-001: Ubuntu 24.04, user jason_nguyen (UID 1000); Docker Engine 29.10.1; Compose 5.8.1; local ES 8.17.0 digest sha256:2f602552550869fb29b6fd5848c5118d3ef3a2e1d5d45802e3ab9088cb2de8e2; vm.max_map_count=1048576; port 19200 free; no existing container/network collision for mes-es-phase2-ephemeral.
+- Planned runtime is ephemeral only: dedicated internal bridge, loopback-only 127.0.0.1:19200 publication, no 9300, read-only container root, 1 GiB RAM-backed data tmpfs, 512 MiB tmpfs /tmp, 2 CPU/2 GiB memory/256 PIDs/65,536 nofile, bounded Docker logs, no persistent Docker volume or host data bind. Bootstrap secret will be file-imported into a temporary Elasticsearch keystore without putting its value in environment or process arguments.
+- START checkpoint recorded before temporary certificate/secret/network/container creation. Exact resources and runtime acceptance remain pending. Production Elasticsearch and source systems are excluded.
+
+
+## Option C Phase 2 ephemeral Elasticsearch runtime validation — COMPLETED — 2026-12-12T12:51:49+07:00
+
+- Real Elasticsearch 8.17.0 runtime used pinned digest sha256:2f602552550869fb29b6fd5848c5118d3ef3a2e1d5d45802e3ab9088cb2de8e2. Bootstrap password was file-imported using elasticsearch-keystore add-file; no secret was present in container config or PID 1 environment. HTTPS certificate/hostname validation passed; unauthenticated HTTPS returned 401 and authenticated HTTPS returned 200.
+- Runtime used a Docker Internal=true bridge, no published host ports and no 9300 exposure. The intended loopback port mapping did not materialize on the internal bridge; the host connected via the internal container IP with verified certificate hostname. Loopback binding remains UNVERIFIED and is explicitly recorded as a deviation.
+- Real ES adapter acceptance passed: 3 baseline rows, 2 delta events (UPDATE + INSERT), 0 unchanged-row events, 4 manifests, exact retry idempotency, replay parity and concurrent scope-head CAS with one winner/one rejected writer.
+- Container resource limits: 2 CPU, 2 GiB memory, 1 GiB JVM heap, 256 PIDs, 65,536 nofile, read-only root; data/logs/tmp tmpfs limits 1 GiB/256 MiB/512 MiB. No persistent data volume or host data path.
+- Exact ephemeral container, internal network, temporary secret/certificates, temp directory and runner script were removed. Container graceful stop timed out at 30 seconds (exit 137) and Docker force-stopped it; exited container was explicitly removed. Port 19200 is free. All test data was discarded with tmpfs.
+- Evidence: `docs/operations/evidence/phase2-ephemeral-es-runtime-20261212.json`. Persistent storage hard cap remains NO-GO; persistence across restart, crash recovery, long-run growth and retention remain untested. Production systems untouched.
+
+
+## Option C Phase 2 mapping, recovery and retention-planner implementation — STARTED — 2026-12-12T17:52:37+07:00
+
+- Revalidated primary control host FVN-NB-151 via live RDC registry and direct hostname check; canonical execution host FVN-ML-001 verified as Ubuntu 24.04, user jason_nguyen, kernel 7.0.0-44-generic. Canonical roots verified: `/home/jason_nguyen/mes-mcp` and `/home/jason_nguyen/mes-anything`.
+- Fetched origin for both repositories. mes-mcp `main` HEAD `3882d93a4dc0ddd14130c61c43b43111121d4558` equals origin/main; mes-anything `master` HEAD `4877f39cb8a0aab548a40a9d95334d1e73bcaea5` equals origin/master. Existing dirty/untracked changes preserved; no staged changes.
+- Skill-use ledger: read `mes-mcp/.cline/skills/mes-mcp/SKILL.md`, `.clinerules/00-core.md`, `.clinerules/50-security.md`, `mes-anything/PROJECT_LANGUAGE_STANDARD.md`, and `docs/SHARED_AGENT_EXECUTION_AND_LEARNING_WORKFLOW.md`. Applied injected-client-only persistence, strict production-read-only boundaries, exact-source evidence, fail-closed incomplete scope handling, English-only project authoring and no commit/push/reset/clean. No additional mining-specific skill file was present in the skill-path search.
+- Inspected baseline/delta generation, persistence adapter, focused tests, design/retention rules and runtime evidence. Prior ephemeral ES test passed for real API persistence, TLS/auth, idempotency, replay parity and CAS. Loopback-only mapping remains unverified; persistent hard-cap remains NO-GO.
+- This milestone will add reusable strict Elasticsearch mapping definitions, a dry-run-only lineage-aware 180-day retention planner, and recovery/receipt verification tests. No delete executor, ILM/cleanup policy, production wiring, production query/write, container, volume, persistent path, quota or service change is in scope.
+- START checkpoint recorded before edits.
+
+
+## Option C Phase 2 replay engine — STARTED — 2026-12-12T18:00:18+07:00
+
+- Mapping definitions and retention dry-run planner are implemented; focused tests currently pass 71 cases, and the full suite completed 1,560 passed / 2 skipped / 1 existing Authlib deprecation warning. Real ES mapping runtime validation passed and all ephemeral resources were removed.
+- Starting a pure-Python deterministic replay engine to validate the retained anchor-baseline → subsequent baseline/delta lineage against full source after-images. It will validate manifests, row/event counts, key identity, before/after hashes, deterministic event IDs, schema transitions and explicit DELETE authorization. No Elasticsearch I/O or production wiring.
+- START checkpoint recorded before replay-engine edits.
+
+
+## Option C Phase 2 mappings, recovery, retention and replay — COMPLETED — 2026-12-12T18:04:23+07:00
+
+- Added `src/mes_mcp/mining/baseline_delta_mappings.py`: strict top-level mapping contracts for per-object baseline/delta plus shared scope-run/head indices. Source `row`, `business_key` and `after_image` objects remain dynamic. Four mappings passed real Elasticsearch 8.17.0 runtime validation; unknown top-level fields were rejected with HTTP 400.
+- Updated `BaselineDeltaElasticsearchStore.commit_scope_head` to recompute and read back the deterministic durable manifest, requiring exact receipt equality before scope-head CAS. Added partial-bulk failure/retry proof: one accepted row is verified and reused, missing rows are completed, then manifest/head commit without duplicates.
+- Added `src/mes_mcp/mining/baseline_delta_retention.py`: pure dry-run planner follows durable lineage, selects the latest baseline at or before the 180-day cutoff, retains all dependencies through head, bounds old-lineage candidates, and protects orphan/incomplete records, legal holds and exclusions. Broken lineage, cycles, duplicate IDs, schema mismatch, backwards time, stale head, missing anchor and oversized batches fail closed. No deletion API exists.
+- Added `src/mes_mcp/mining/baseline_delta_replay.py`: pure replay validates baseline/delta manifests, row/event counts, hashes, deterministic IDs, key/image consistency, changed fields, schema transitions and explicit DELETE authorization. Replay from the selected anchor through later baseline/delta snapshots matched the independent synthetic full source snapshot (3 rows; 3 events).
+- Focused tests: **77 passed**. Full MES MCP suite: **1,566 passed, 2 skipped, 1 existing Authlib deprecation warning** in 73.86s. Ruff check, format check and py_compile: PASS.
+- Real ES mapping runtime evidence: `docs/operations/evidence/phase2-mapping-runtime-20261212.json`. Synthetic retention evidence: `docs/operations/evidence/phase2-retention-dry-run-20261212.json`. Anchor replay parity: `docs/operations/evidence/phase2-retention-anchor-replay-20261212.json`.
+- All ephemeral ES container/network/tmpfs/secret/certificate/runner resources were removed; no persistent volume or host data path. Production ES, SAP/MES/Oracle data, workers and services untouched. No commit/push/reset/stash/clean.
+- Proof boundary: replay is currently an offline in-memory helper; production-scale history reading needs bounded PIT/search_after traversal and projection watermark/recovery logic. Persistent storage hard cap remains NO-GO; loopback-only host mapping remains UNVERIFIED; restart durability, host/node crash recovery, long-run growth and 180-day elapsed retention remain untested. Production ingestion and retention/deletion remain unauthorized.
+- Final workspace diff: mes-mcp: 4 tracked changed files (+305/-42), 24 untracked paths, 0 staged; mes-anything: 4 tracked changed files (+746/-36), 5 untracked paths, 0 staged. Both HEADs equal origin (0 ahead/behind); git diff --check PASS.
+
+## PPDS capture throughput adjustment — STARTED — 2026-12-15
+
+- Second one-shot completed 3/177 scopes (7,252 rows, 38 pages, zero failures); fourth order's verified scope is 10,240 rows.
+- The current runner uses 200 rows/page although the unified MCP tool and pagination layer permit 1,000. Plan: stop only the current one-shot, preserve its partial capture, change only runner `PAGE_SIZE` to 1,000, rerun focused tests and preflight validation, then launch a fresh one-shot. Keep Elasticsearch indexing, production writes, timers and RAG publication disabled.
+
+## PPDS capture throughput adjustment — VERIFIED / RESTART — 2026-12-15
+
+- Preserved the prior partial snapshot (3/177 orders, 7,252 rows, 38 pages, zero failures; ES indexing false); no partial output was deleted.
+- Backed up `scripts/ppds-history-mining/runner.py` to `/home/jason_nguyen/.local/state/mes-mcp/backups/ppds-runner-before-page-size-1000-20261215T0205+07.py` (mode 0600).
+- Changed only `PAGE_SIZE` from 200 to 1,000, within the existing `MAX_PAGE_SIZE=1000` contract. `py_compile` PASS; focused dispatch/PPDS tests 36 passed; `--validate-only` verified 177 orders; `git diff --check` PASS.
+- Start a fresh one-shot; keep unit disabled for automatic startup and keep timers, ES indexing, production writes and RAG publication disabled.
+
+## PPDS SQLite manifest hash finalization — STARTED — 2026-12-15
+
+- Full capture COMPLETE: 177/177 scopes, 185,900 rows, 288 pages, zero failures; CSV/JSONL each 185,900 rows; no invalid client/order, null cursor or duplicate scoped cursor; per-order counts match preflight.
+- Only the SQLite hash/size in final_manifest was stale after process-exit WAL checkpoint. DB integrity is `ok`; checkpoint table 177, page-row table 185,900; no WAL sidecar remains. Fix runner to checkpoint and switch to DELETE journal before hashing, add regression test, then repair the current manifest after backup and revalidate all artifacts.
+
+
+## PPDS live DDIC and full history capture — COMPLETED — 2026-12-15
+
+- Live DDIC verified: SAPSR3.ZTB_PPDS_HISTORY@S4, client 500, 135 columns, complete; evidence `37d8e0dd-4ce8-4931-883d-e9f45b0e48bb`.
+- Complete all-AUART cohort verified from TRACE.MV_PP_ORDER.GSTRP for 20261216..20261222: 177 unique orders; evidence `9f79a345-7e42-4ccf-aebc-820927198298`.
+- Six non-overlapping cursor chunks reconciled all 177 orders: 173 with history, 4 exact scopes empty, 185,900 expected rows; no cursor collisions/nulls. Empty scopes: 000001029723, 000006001277, 000006001318, 000006001319.
+- Full capture snapshot `20261214T190813Z`: **COMPLETE**, 177/177 scopes, 185,900 rows, 288 pages at page_size=1000, zero failures. CSV and JSONL each contain 185,900 rows.
+- Independent validation PASS: every order count matches preflight; MANDT=500; no unknown orders, null cursor values, duplicate scoped cursors, per-order mismatches or export mismatches. SQLite integrity_check=ok; 177 checkpoints and 185,900 page rows; all manifest file sizes and SHA-256 hashes verified.
+- Fixed runner SQLite manifest race: explicit WAL checkpoint/truncate, DELETE journal mode and integrity check before hashing. Added `tests/test_ppds_history_mining_runner.py`; focused dispatch/PPDS/finalizer tests **37 passed**; py_compile, runner --validate-only and git diff --check PASS.
+- Data: `outputs/mes-mom-reports/2026-12-15/ppds/next_7_days_gstrp_20261216_to_20261222/ppds_history_capture_20261214T190813Z/`; report `docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md`.
+- Service is inactive and disabled for automatic startup; no timer installed/enabled. Elasticsearch indexing and production writes remain false. RAG publisher remains disabled; no vector publication.
+- No SAP/Oracle writes, DDL, schema changes, production service mutation, timer activation, commit or push. Existing dirty/untracked artifacts in all workspaces were preserved.
+
+
+## PPDS Elasticsearch dedicated-index activation — STARTED — 2026-12-15
+
+- Project Owner instruction: index the complete verified PPDS capture (185,900 rows) into the existing MES Elasticsearch endpoint `http://127.0.0.1:9200`, using only `mining_ztb_ppds_history`; preserve all existing indices and aliases. No global indexing toggle, worker/timer activation, RAG publication or other source-system writes.
+- Revalidated Primary FVN-NB-151 and execution FVN-ML-001 through live RDC device configs. Execution identity: FVN-ML-001, Ubuntu 24.04.5, user jason_nguyen. Project state revision 179 validates.
+- Existing dirty/untracked workspace state was inspected and will be preserved. `mes-mcp` main and `mes-anything` master remain the active branches; no staged changes observed at start.
+- Live ES read-only preflight: cluster GREEN, 1 data node, 42 existing primary shards, 42 indices; target index absent. Node data filesystem has 170.98 GB available; ES high-watermark free threshold is 100.59 GB. Disk usage reported 83%; index operation must monitor capacity and stop if high-watermark margin is lost.
+- Capture source is COMPLETE manifest `20261214T190813Z`, 177/177 orders, 185,900 rows. JSONL SHA-256 `c890938e8e713875d86caa40e94c0cd37d97cea269cd51cbba2951fdfddedf03`; all 185,900 rows have non-null unique contract grain `(MANDT, ORDNO, CREATE_DATE, CREATE_TIME, ITEM)` and MANDT=500. DDIC primary key `(MANDT, CREATE_DATE, CREATE_TIME, ITEM)` was also empirically unique in this capture; the source contract's wider five-field grain will be used for stable IDs.
+- Implementation will be a dedicated one-shot indexer with explicit strict mapping, deterministic snapshot-scoped IDs, bounded bulk batches, durable local batch receipts, conflict verification, dry-run, and exact post-write count/health verification. It will not be wired into the production miner/worker or change any global configuration.
+- START checkpoint recorded before source edits and before any Elasticsearch mutation. Existing capture files and current 42 indices are immutable.
+
+## PPDS Elasticsearch dedicated-index activation — COMPLETED — 2026-12-15
+
+- Created and populated only `mining_ztb_ppds_history` on the owner-authorized existing MES Elasticsearch endpoint. No global ES toggle, worker, timer, RAG publisher, alias or existing index was changed.
+- Standalone indexer `scripts/operations/index_ppds_history_to_es.py` validates immutable capture hashes, exact 36-column projection/types, MANDT=500 and unique source-contract grain `(MANDT, ORDNO, CREATE_DATE, CREATE_TIME, ITEM)`; uses deterministic snapshot-scoped IDs, create-only bulk batches, exact row-hash conflict verification, per-batch 0600 receipt and disk/cluster gates.
+- **185,900 documents created in 372 batches; 0 conflicts and 0 failures.** Final index count and filtered snapshot/client/manifest count both equal 185,900. Index size 89,894,019 bytes (~85.7 MiB); strict mapping 42 properties; one primary shard, zero replicas, no alias.
+- Elasticsearch remains GREEN with 43/43 active primary shards and 43 total indices; all prior 42 indices remain present. Disk available after indexing 170,659,696,640 bytes; high-watermark headroom 70,072,793,088 bytes.
+- Evidence receipt: `/home/jason_nguyen/.local/state/mes-mcp/ppds-es-index/20261214T190813Z.json`; source JSONL SHA-256 `c890938e8e713875d86caa40e94c0cd37d97cea269cd51cbba2951fdfddedf03`; capture manifest SHA-256 `0335787ed31c120cb527e271eb86d857050b9e7f81c1d4123cbbaf5afdb5bc54`. Original capture manifest and exports unchanged.
+- Focused tests 6 passed; Ruff, format, py_compile and diff checks passed. New files: `scripts/operations/index_ppds_history_to_es.py` and `tests/test_ppds_history_es_indexer.py`. No commits/pushes; unrelated dirty/untracked work preserved.
+- Indexing milestone COMPLETED. RAG retrieval/publication remains disabled and is not implied by this index write. The target is logically isolated by index name but physically resides on the existing single-node MES cluster; no replica redundancy.
+
+
+## PPDS read-only search-path integration — VERIFIED — 2026-12-15
+
+- The existing `sap_query_mined_data` handler resolves `object_type=ZTB_PPDS_HISTORY` to the dedicated `mining_ztb_ppds_history` index without index creation or writes. Live read-only query filtered by MANDT=500, order `000001028255`, snapshot `20261214T190813Z`, and exact source-manifest hash returned **1,680 rows** over 2 PIT pages (1,000 + 680), with cursor exhaustion and COMPLETE status.
+- The read-only inventory initially missed provenance because this index stores `_source_object`, `_source_client`, and `_indexed_at_utc`. Updated `src/mes_mcp/mining/es.py` to aggregate those fields and preserve the full object suffix for multi-underscore SAP object names. Search freshness now recognizes `_indexed_at_utc`.
+- Live inventory now reports `mining_ztb_ppds_history`: 185,900 docs, GREEN, 85.7 MB, metadata VERIFIED, source object ZTB_PPDS_HISTORY, client 500, latest ingestion timestamp 2026-12-14T19:32:57Z. Search-page freshness reports 2026-12-14T19:32:30Z for the tested page.
+- Regression: `tests/test_mining_repair.py` + `tests/test_mining_es.py`: **64 passed, 1 skipped**. Ruff E4/E7/E9, py_compile and git diff --check passed.
+- Runtime boundary: no MCP service restart was performed. The direct Python public-tool handler was exercised against live ES; activation of the changed inventory code inside the already-running HTTP MCP process remains UNVERIFIED until its normal controlled reload. No worker/timer/RAG publisher activation.
+
+## Material Readiness offline engineering continuation — COMPLETED / ACTIVATION NO-GO — 2026-12-15
+
+- Revalidated host FVN-ML-001 / Ubuntu 24.04.5 / user jason_nguyen; project state start revision 181 and end revision 182 validate. Existing dirty/untracked work preserved.
+- Removed the shadowed first duplicate `make_fetcher` definition from `scripts/material-readiness-mining/runner.py`; retained the effective implementation (including its explicit 30,000 ms fetch timeout) and its documented post-page EBAN filtering contract. Removed one unused `material_tag` local.
+- Removed unused imports from `src/mes_mcp/mining/worker.py` and `src/mes_mcp/mr_pagination.py`; retained the intentional `LocalUnifiedMcpToolCaller` compatibility re-export with explicit lint suppression; expanded three semicolon statements into ordinary control-flow lines.
+- Tightened tests: SAP tool-domain boundary assertion now checks allowed `oracle_mes_read_only_query`; source-scope immutability test now verifies frozen dataclasses; removed unused test imports/locals.
+- Focused tests: PPDS/mining search **64 passed, 1 skipped**; MR runner **85 passed**; Local Cline dispatch + pagination integration + worker-safe **56 passed**; ZP01 queue + source-contract + policy suites **254 passed, 1 skipped**. Aggregate **459 passed, 2 skipped**.
+- Ruff full check PASS across the Material Readiness source/test files; ES client/test `E4,E7,E9` PASS; py_compile and git diff --check PASS. The ES client retains 8 pre-existing Ruff F findings (unused imports/duplicate mapping keys) from its clean baseline; no unrelated cleanup or auto-fix was applied.
+- Current gate recheck: gates 1/3/4/6/8 remain PARTIAL; gate 2 remains BLOCKED; gates 5/7/9/10 remain VERIFIED at source/test scope; gate 11 PASS. Dedicated scoped credential remains MISSING. Active `snapshots.sqlite` remains 12,934,455,296 bytes, mode 0600; no integrity scan, checkpoint, cleanup, copy, move or deletion. User service/timer remain disabled/inactive.
+- No live SAP/DDIC query, credential creation/read, active SQLite maintenance, SAP/Oracle/MES write, ES business-data write, service restart, timer/worker activation, RAG publication or Git history operation. Material Readiness activation remains **NO-GO** until the independent live-DDIC/authentication/storage/runtime gates are resolved.
+
+
+## Material Readiness persistence recovery continuation - BLOCKED / ACTIVATION NO-GO - 2026-12-14T20:03:32Z
+
+- START checkpoint: project state revision 182; host and canonical roots verified through direct RDC (FVN-NB-151 -> mes-rdc -> FVN-ML-001). Existing dirty/untracked work preserved.
+- Skill-use ledger: read AGENTS.md, .clinerules/00-core.md, .clinerules/50-security.md, .cline/skills/mes-mcp/SKILL.md, .cline/skills/material-readiness/SKILL.md, and the 2026-12-06 worker activation policy; additional MR schema-discovery, production-order, MES/MOM and shared semantic references were read.
+- Added SQLite online backup and read-only verification methods to src/mes_mcp/mr_pagination.py; added backup/restore, mode, no-overwrite and corruption tests. Re-enabled two null-cursor tests that had been placed after the unittest.main() guard.
+- Focused regression: **463 passed, 2 skipped**. Ruff check, py_compile, and git diff --check PASS. ruff format --check reports existing broad formatting differences in the two already-dirty pagination files; no whole-file reformat was applied.
+- Active store remains 12,934,455,296 bytes, mode 0600. Service and timer are inactive/disabled. Dedicated miner credential remains MISSING.
+- An online backup attempt to /mnt/data_storage/mes-mcp/material-readiness/backups/ produced a 12,934,455,296-byte temporary file and a 1 KiB SQLite journal, but integrity verification stalled while remote process 2282151 was in uninterruptible D-state for more than six minutes. SIGTERM was requested; the process remained D-state at last observation. No final backup was published and no restore result was returned. Do not delete/retry until the process exits and the temp artifact is reconciled. Source post-operation metadata remains UNVERIFIED.
+- 11 gates remain: 1/3/4/6/8 PARTIAL; 2 BLOCKED; 5/7/9/10 VERIFIED at source/test scope; 11 PASS. Runtime activation remains NO-GO.
+- No production writes, DDL, credentials, service/timer activation, service restart, RAG publication or Git history operation. Full report: docs/reports/MATERIAL_READINESS_ENGINEERING_CONTINUATION_2026-12-15.md.
+- END checkpoint: engineering progress recorded; remaining work is storage I/O/recovery, authenticated live DDIC, dedicated credential and live runtime acceptance.
+
+## PPDS regression fixture correction — STARTED — 2026-12-15
+
+- START checkpoint: canonical workspace reached through FVN-NB-151 RDC and mes-rdc; existing dirty/untracked changes preserved.
+- Regression run: 503 passed, 5 failed, 2 skipped. All five failures share one cause: test fake store writes non-SQLite bytes while runner finalizes the capture database with SQLite WAL/integrity checks.
+- Planned minimal test-only correction: create a valid empty SQLite fixture. No production data or runner behavior will be changed.
+
+## PPDS regression fixture correction — VERIFIED — 2026-12-15
+
+- Changed only `tests/test_ppds_history_runner_execute.py`: imported `sqlite3`; `_FakeStore` now creates a valid empty SQLite database instead of writing the invalid byte stub `sqlite-stub`. Runner behavior and production code were not changed for this fix.
+- The five previously failing tests now pass: **5 passed**.
+- Re-ran the complete MR/PPDS/mining regression group: **508 passed, 2 skipped** in 9.97 seconds.
+- Ruff check on the modified test, py_compile for the test and related runner/pagination source, and `git diff --check`: PASS.
+- Storage blocker remains unchanged: PID 2282151 is still `D` / `rq_qos_wait`; the 12,934,455,296-byte temporary backup and 1 KiB journal remain present, mode 0600. Active source metadata remains 12,934,455,296 bytes, mode 0600, mtime 2026-12-08 14:57:09.798371686 +0700, inode 1078261. No large I/O retry, deletion, or process-kill attempt was made.
+- Material Readiness activation remains NO-GO. Live DDIC/authentication and storage/recovery acceptance remain outstanding; service/worker/timer were not activated.
+- END checkpoint: regression fixture issue resolved and independently verified; storage I/O blocker remains the next safe recovery investigation.
+
+## Material Readiness storage I/O diagnosis — VERIFIED BLOCKER — 2026-12-15
+
+- Read-only diagnostics confirm the blocked backup process remains in `D` state at `rq_qos_wait`; `/proc/2282151/io` reports approximately 12.93 GB read and 12.93 GB written.
+- `/proc/pressure/io`: `some avg10=85.53`, `full avg10=84.54` at observation time. `iostat -dx 1 2` recorded `/dev/sda` at 100.10% utilization, 2,086.67 ms write await, 12,288 KiB/s write throughput, and average queue depth 6.26 in the sample. `/dev/sda1` is the `/mnt/data_storage` ext4 volume.
+- This is an active storage-I/O saturation/latency condition, not a free-space shortage (493 GB free was observed earlier). Kernel `dmesg` access is denied to this user; no kernel log conclusion is inferred.
+- No I/O limit file was present at `/sys/fs/cgroup/io.max`; no device scheduler or system setting was changed. No attempt to kill the uninterruptible process, remount, restart, or delete the temporary backup was made.
+- Recovery remains BLOCKED until the I/O wait clears and the temporary backup/source can be reconciled safely. Do not retry the 12.93 GB backup while `/dev/sda` remains saturated.
+
+## Live SAP S/4HANA DDIC verification — VERIFIED — 2026-12-15
+
+- Execution path: FVN-NB-151 RDC -> mes-rdc -> authenticated Local Cline MCP mes_read_only_query -> registered MES MCP oracle_mes_read_only_query -> SAPSR3 DDIC via @S4. No direct Oracle/SQL*Plus or direct MES MCP endpoint was used.
+- Read-only scope: SELECT-only metadata queries against active DD03L/DD02L/DD02T/DD03T with bound TABNAME, AS4LOCAL=A, English text, bounded result limits and 60-second query timeout. No business rows, DDL, writes or SAP transactions were executed.
+- 27 objects returned live metadata: RESB, MARA, MARC, MARD, MCHB, MATDOC, EBAN, EKKO, EKPO, EKET, EKES, EKBE, EKKN, QALS, QAVE, AFPO, AFKO, AUFK, MKAL, MAST, STKO, STAS, STPO, T006, T001W, ZFWVN_PO_SCHED and ZFWVN_PO_CONF.
+- DD03L metadata row counts observed: RESB 250; MARA 367; MARC 334; MARD 72; MCHB 57; MATDOC 355; EBAN 260; EKKO 228; EKPO 485; EKET 96; EKES 52; EKBE 101; EKKN 86; QALS 288; QAVE 28; AFPO 104; AFKO 178; AUFK 135; MKAL 57; MAST 14; STKO 39; STAS 22; STPO 159; T006 23; T001W 73; ZFWVN_PO_SCHED 30; ZFWVN_PO_CONF 29.
+- MARA, MARC, MATDOC and EKPO initially hit the 300-row page cap; DD03L-only keyset pagination by POSITION was completed and exhausted for each. No duplicate/non-advancing positions were observed.
+- Required-field checks: RESB 19/19; MARA 5/5; MARC 11/11; MARD 9/9; MCHB 11/11; EBAN 15/15; EKKO 8/8; EKPO 16/16; EKET 8/8; EKBE 12/12; EKKN 10/10; QAVE 12/12; AFPO 7/7; AFKO 6/6; AUFK 6/6; MKAL 13/13; MAST 6/6; STKO 8/8; STAS 9/9; STPO 11/11; T006 6/6; T001W 4/4. EKES comparison had a casing mismatch in the expected token KZDIS and is not interpreted as a missing live field.
+- MATDOC full DDIC page: 355 rows, 39/39 code-required fields verified including KEY1..KEY6, LINE_ID, PARENT_ID, RECORD_TYPE, STOCK_QTY, SJAHR, SMBLN, SMBLP, XSTOR, CANCELLED, CANCELLATION_TYPE and REVERSAL_MOVEMENT. Active primary-key flags: MANDT plus KEY1..KEY6.
+- QALS: 288 fields, 13/13 required fields verified. Client key is MANDANT, not MANDT. QAVE: 28 fields, 12/12 required fields verified; client key is MANDANT.
+- Custom PO DDIC objects ZFWVN_PO_SCHED and ZFWVN_PO_CONF returned 30 and 29 fields respectively; both descriptions are Generated Table for View. This verifies DDIC visibility and columns only, not business-row lineage or projection semantics.
+- No source code, test or configuration changes were made in this DDIC pass. Existing dirty/untracked workspace changes were preserved. No commit/push or worker/timer activation.
+- Scope note: ZTB_PPDS_HISTORY was not included in this Material Readiness DDIC pass; PPDS history metadata requires a separate scope check. Storage backup/I/O blocker was not touched or rechecked in this pass.
+- END checkpoint: 27 Material Readiness / procurement / production / QM DDIC objects checked live; core MATDOC and QALS/QAVE schema contracts verified. Next step is reconcile remaining field semantics and proceed to bounded live business-evidence queries, while retaining runtime NO-GO until the other activation gates pass.
+
+## Material Readiness live order evidence continuation — VERIFIED / ORDER STATUS PARTIAL — 2026-12-15T08:50+07:00
+
+- START: Revalidated Primary FVN-NB-151 and target FVN-ML-001 through `mes-rdc`; canonical workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `3882d93a`. Existing dirty/untracked state preserved. No source, config, credentials, services, timers, SAP data, or Git history changed.
+- Storage recheck (metadata/stat only): prior backup PID 2282151 is no longer present. The temporary backup artifact remains at 12,934,455,296 bytes with a 1 KiB journal, mode 0600. Active `snapshots.sqlite` remains 12,934,455,296 bytes, mode 0600, inode 1078261, mtime 2026-12-08 14:57:09.798371686 +0700. `/mnt/data_storage` is ext4 `/dev/sda1`, 493 GB available. No SQLite integrity scan, backup retry, temp deletion, journal removal, or source modification was attempted. Artifact validity and restoreability remain UNVERIFIED.
+- Read-only service-name probes `mes-mcp-material-readiness.service/.timer` returned `not-found`; this does not establish state of differently named units. No service/timer action was performed.
+- Live query route: FVN-NB-151 RDC -> `mes-rdc exec local-cline-mcp` -> authenticated Local Cline MCP `mes_read_only_query` -> registered `mes_mcp-oracle_mes_read_only_query` -> SAPSR3 via `@S4`. Tool schema inspected; SELECT-only, bound client/order predicates, 30-second timeout, limit <= 200. No direct Oracle/SQL*Plus, DML/DDL, or alternate source path.
+- Exact live RESB query for `MANDT=500`, `AUFNR=000001030275`, ordered by `(RSNUM,RSPOS)`: 81 rows, one reservation `0008417429`, 44 distinct materials, page_may_be_incomplete=false, page_exhausted=true. Separate aggregate query returned 81 lines, 44 materials, total `BDMNG=544,382 ST`, total `ENMNG=544,382 ST`, `BDMNG-ENMNG=0 ST`. This is the exact current RESB scope only; it is not a general stock/supply verdict.
+- Live AFKO: `AUFPL=0000033020`, `GSTRP=20261106`, `GLTRP=20261109`, `GSTRS=20261109`, `GLTRS=20261109`. These live dates differ from the historical October 2026 report and supersede that report for current AFKO dates.
+- Live AFPO: one item `0001`, product `000000000001859739`, plant `6730`, planned `PSMNG=11,052 ST`, delivered `WEMNG=11,052 ST`.
+- Live AUFK: order type `ZP01`, category `10`, created `20260723`, deletion flag `LOEKZ=NULL`, object number `OR000001030275`.
+- Follow-up DDIC for JEST and TJ02T was verified separately (JEST: MANDT/OBJNR/STAT keys plus INACT/CHGNR; TJ02T: ISTAT/SPRAS keys plus TXT04/TXT30). Exact JEST business-row query for `MANDT=500`, `OBJNR=OR000001030275` was rejected by the approved business-query allowlist. No allowlist change or bypass attempted. Therefore SAP system status (REL/TECO/DLV/CLSD etc.) remains UNVERIFIED.
+- Interpretation: current SAP quantities show all captured reservation quantity withdrawn and AFPO delivered quantity equal to planned quantity. This supports a completed-quantity observation for this order, but without approved system-status evidence it is not a formal order-closure/release state and must not be labeled READY or used to infer current shop-floor state.
+- Tests: not run; this was a read-only live evidence pass. `git diff --check` is required below. No code changes, no worker/timer activation, no service restart, no ES writes, no credentials read or created, no commit/push.
+- END: live order evidence reconciled for RESB/AFKO/AFPO/AUFK; system-status gate blocked by JEST allowlist; storage artifact remains unresolved. Continue with authorized procurement/stock/QM evidence only where exact scopes and approved objects permit; keep MR verdict UNVERIFIED and runtime activation NO-GO.
+
+## Material Readiness storage recovery recheck — PARTIAL IMPROVEMENT — 2026-12-15T08:52+07:00
+
+- The prior backup process PID 2282151 is absent; no process matching the backup/integrity operation was observed. The 12,934,455,296-byte temporary SQLite artifact and 1 KiB journal remain untouched.
+- Current `/proc/pressure/io`: `some avg10=1.11`, `full avg10=1.10` (substantially lower than the earlier ~85% saturation sample). A short 2-second `/dev/sda` counter delta showed low activity; the one-second iostat sample reported ~50% utilization and ~9 ms write await. This is a short observation only, not a sustained storage-health acceptance.
+- Decision: do not yet run a full 12.93 GB SQLite integrity/restore scan or retry backup on the basis of this short sample. First establish sustained low latency/pressure and reconcile the orphan temp+journal safely. No cleanup, rename, move, unlink, checkpoint, or database open was performed.
+- `git diff --check` PASS after appending the live-order evidence checkpoint. No code/tests/config/credentials/service changes. Existing dirty/untracked work preserved.
+- END: storage I/O has improved at this observation but backup artifact validity remains UNVERIFIED; recovery gate remains PARTIAL/BLOCKED.
+
+## Material Readiness live stock continuation — VERIFIED / SUPPLY GATES OPEN — 2026-12-15T08:52:41+07:00
+
+- START: Revalidated Primary FVN-NB-151 (device ID `3ca49caa-d523-4174-b05a-243557482ab0`) and execution host FVN-ML-001 through `mes-rdc`; canonical workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `3882d93a4dc0ddd14130c61c43b43111121d4558`. Existing 33 tracked modifications and 21 untracked entries were preserved. No source/config/credential/service or Git history changes.
+- Live query route: FVN-NB-151 -> `mes-rdc exec local-cline-mcp` -> authenticated Local Cline MCP `mes_read_only_query` -> registered `mes_mcp-oracle_mes_read_only_query` -> SAPSR3 via `@S4`. All queries SELECT-only, client 500, plant 6730, exact order-derived material set, bound parameters, 30-second timeout, page limit 200. No direct Oracle/SQL*Plus or alternate endpoint.
+- Re-read exact RESB order `000001030275`: 81 rows, 44 distinct component materials. Cursor set was derived from this live result.
+- MARD query over the exact 44 materials and plant 6730 used keyset `(MATNR, LGORT)`: 411 rows across 3 pages (200 + 200 + 11), cursor exhausted. Across all returned storage-location rows, `LABST`, `INSME`, `SPEME`, `RETME`, `EINME`, and `UMLME` were zero; 0 nonzero rows.
+- MCHB query over the same exact material/plant scope used keyset `(MATNR, LGORT, CHARG)`: 3,972 rows across 20 pages (19 x 200 + 172), cursor exhausted. Across all returned batch rows, `CLABS`, `CINSM`, `CSPEM`, `CEINM`, and `CUMLM` were zero; 0 nonzero rows.
+- The initial one-page probes for MARD/MCHB were explicitly incomplete (200 rows each); the subsequent keyset runs exhausted both result sets. The results cover only the queried MARD/MCHB stock buckets and exact 44 materials at plant 6730. They do not cover special stock, EWM quant/warehouse stock, in-transit supply, other plants/clients, QM release, PO/GR lifecycle, allocation or order status. Do not interpret as global stock absence or formal SHORTAGE.
+- Combined with prior live RESB: 81 lines, all captured `BDMNG` withdrawn (`ENMNG` equal to `BDMNG`), open reservation quantity 0 ST. AFPO planned and delivered quantities both 11,052 ST. These are quantity observations, not proof of formal SAP order closure or material readiness.
+- No SAP/MES/Oracle writes, DDL, credentials, ES writes, worker/timer activation, service restart, file cleanup, SQLite integrity scan, backup retry, commit/push/stage/reset/stash/clean. Tests not run (read-only evidence + checkpoint only).
+- END: MARD/MCHB ordinary and batch stock evidence is VERIFIED for the exact scope; all queried buckets zero. Procurement/GR/QM/EWM/allocation and SAP system status remain OPEN/UNVERIFIED. Overall Material Readiness remains UNVERIFIED; runtime activation remains NO-GO.
+
+
+## Material Readiness continuation with refreshed RDC configuration — START — 2026-12-15T09:44+07:00
+
+- START checkpoint: live RDC registry resolves FVN-ML-001 as Online. Fresh target inspection verified hostname FVN-ML-001, Ubuntu 24.04, user jason_nguyen, canonical root `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `3882d93a4dc0ddd14130c61c43b43111121d4558`. The new RDC routing ID is used ephemerally and is not persisted, per hostname-only project identity policy.
+- Existing worktree preserved: 33 tracked modified files and 21 untracked entries at start; no stage/reset/clean/stash/checkout/commit/push. `docs/PROGRESS.md` is absent; `.cline/task/current.md` is the active checkpoint.
+- Skill-use ledger: read `.cline/skills/mes-mcp/SKILL.md`, `.cline/skills/material-readiness/SKILL.md`, `.clinerules/00-core.md`, `.clinerules/50-security.md`, `rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md`, and `rag/mes-anything/MATERIAL_READINESS_SAP_SEMANTICS_AND_CROSS_AGENT_LEARNING_2026-11-13.md`. Applied live-SAP-only-through-authenticated-Local-Cline-MCP policy, allowlist/schema/bind/pagination requirements, and strict UNVERIFIED treatment for incomplete or unavailable sources. Additional SAP/Oracle/schema-discovery topic skills remain to be checked before any domain query.
+- Previous procurement process PID 742652 has no RDC session and is absent from the live process table; its EKPO result is unrecoverable. No duplicate query was started. `mes-rdc` and `mes-workspace-exec` are not installed on the directly connected FVN-ML-001 shell; direct Oracle/SQL*Plus/SAP/ES access is prohibited. Therefore live EKPO continuation requires restoration of the canonical authenticated Local Cline route, not an alternate transport.
+- SQLite source and orphan temp+journal metadata were rechecked without opening or modifying either DB. Source and temp are both 12,934,455,296 bytes, mode 0600; journal 1,024 bytes. Current I/O pressure sample is `some/full avg10=0.63`; this single sample is not sustained storage-health acceptance. No integrity scan, retry, cleanup, rename, move or deletion.
+- Scope for this run: revalidate the available local regression suite and repository diff; retain live procurement/QM/EWM/status and SQLite recovery as open gates unless approved execution routes and complete evidence become available.
+
+
+## Material Readiness continuation with refreshed RDC configuration — END — 2026-12-15T09:47+07:00
+
+- RDC identity refresh: FVN-ML-001 was resolved Online in the current device registry and directly verified as Ubuntu 24.04 / `jason_nguyen`; the new routing ID was used ephemerally only. The canonical FVN-NB-151 control host was not present in the returned online-device list. Direct target shell does not contain `mes-rdc` or `mes-workspace-exec`, so the authenticated Local Cline → unified MES MCP production-read path could not be reached. No alternate SAP/Oracle/Elasticsearch transport was attempted.
+- Prior EKPO process PID 742652: no retained RDC session; `ps` confirms process absent. Its output/result is unrecoverable. No duplicate procurement query was launched. EKPO/EKKO/EKET/EKBE/MATDOC, receipt-specific QM, EWM, allocation and SAP order-status gates remain OPEN/UNVERIFIED.
+- Full repository regression: plain `uv run --frozen pytest -q --tb=short` yielded 97 failures / 1,487 passed / 2 skipped because legacy tests import `src.mes_mcp` while the pytest console entry point did not include repository root on `sys.path`. Confirmed `PYTHONPATH=.` fixes the import (`src.mes_mcp` import probe PASS); reran the complete suite with `PYTHONPATH=. uv run --frozen pytest -q --tb=short`: **1,584 passed, 2 skipped, 1 warning, exit 0** in 78.42 seconds. No application code or pytest configuration changed.
+- Focused static checks: Ruff `--select E4,E7,E9` on MR/PPDS-related files PASS; `py_compile` for MR pagination, mining worker/ES/tools and both mining runners PASS; `git diff --check` PASS. A broader Ruff check surfaced 11 existing findings in already-dirty `scripts/ppds-history-mining/runner.py` and `src/mes_mcp/mining/es.py` (E401/E402 and F-series findings); no automatic fixes or unrelated edits were applied.
+- Workspace diff: only `.cline/task/current.md` was changed by this run. Accumulated worktree remains 33 tracked modified files and 29 untracked files (21 untracked status entries at the top-level status view). `git diff --stat`: 33 tracked files, 1,022 insertions, 123 deletions; all existing source/docs/tests/artifacts preserved. No stage/reset/clean/stash/checkout/commit/push.
+- Storage: source DB, temp backup and journal remain untouched; current pressure sample was low but not a sustained acceptance window. No integrity scan, backup retry, restore test, cleanup or file mutation.
+- Overall Material Readiness remains **UNVERIFIED**; runtime worker/timer remains **NO-GO**. This run verified the refreshed RDC routing and full local regression only; it did not complete live procurement/QM/allocation/order-status evidence or SQLite recovery.
+
+
+## Material Readiness direct-RDC recovery and procurement continuation — START — 2026-12-15T10:00+07:00
+
+- DIRECT_RDC mode. Live registry verified FVN-NB-151 Online and FVN-ML-001 Online. Primary FVN-NB-151 is Windows 11 Pro; its current WSL Ubuntu home lacks the previously documented `~/.local/bin/mes-rdc`, SSH config, and `mes-workspace-exec`. The Windows SSH key under the Jason user profile is rejected by OpenSSH because its ACL is too broad; no key copy, ACL change, credential read, or key regeneration was performed.
+- Target FVN-ML-001 verified live: Ubuntu 24.04, user `jason_nguyen`, canonical workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `3882d93a4dc0ddd14130c61c43b43111121d4558`. Existing 33 tracked modifications and 29 untracked files preserved. `docs/PROGRESS.md` absent; active checkpoint `.cline/task/current.md`.
+- Direct RDC inspection found existing `local-cline-mcp.service` active (PID 2561), `mes-mcp-http.service` active (PID 2566), and authenticated `cline-mcp-client status` returns `status=ok`, `readiness=true`, Streamable HTTP, auth enabled. The approved Local Cline bridge tool catalog exposes `mes_read_only_query` (read-only, one bounded SELECT/WITH) and its server-side bridge is fixed to the registered unified MES MCP `oracle_mes_read_only_query`. This is the governed production-read route; no direct Oracle/SQL*Plus/SAP/ES or raw MES MCP endpoint will be used.
+- Loopback bridge socket is installed and listening; service is socket-activated. No service restart or config change was performed. `mes-rdc` CLI restoration on Primary remains a separate workspace-routing repair; for this run all host operations are performed by direct RDC and production reads, if any, only by the authenticated Local Cline MCP tool.
+- Prior EKPO process PID 742652 is absent; no recoverable result. Do not treat its unknown output as a completed query.
+- SAP policy/skills loaded: `.cline/skills/mes-mcp/SKILL.md`, `.cline/skills/material-readiness/SKILL.md`, `.cline/skills/oracle/SKILL.md`, `.cline/skills/sap/SKILL.md`, `.cline/skills/mr-schema-discovery/SKILL.md`, `.cline/skills/mr-production-orders/SKILL.md`, `.clinerules/00-core.md`, `.clinerules/50-security.md`, `.clinerules/01-rdc-first-execution.md`, and `rag/sap/SAP_LIVE_QUERY_FIRST_POLICY_2026-12-02.md`.
+- Objective: recover authenticated fixed-purpose live query invocation and continue exact-order procurement evidence for SAP client 500, plant 6730, production order 000001030275, using only live-DDIC-verified fields, approved objects, binds and deterministic bounded pagination. Material Readiness remains UNVERIFIED; no worker/timer activation.
+
+
+## Material Readiness direct-RDC recovery and procurement continuation — END — 2026-12-15T10:20+07:00
+
+- Execution route: FVN-NB-151 is currently Windows 11 Pro with WSL Ubuntu; its WSL home does not contain `mes-rdc`, `mes-workspace-exec`, the old SSH config, or the prior Linux workspace environment. Windows `ssh-agent` is running but has no identities. No SSH key ACL, key content, credential, or authorized_keys changes were made. FVN-ML-001's existing `local-cline-mcp.service` and `mes-mcp-http.service` remain active; `cline-mcp-client status` returned `ok/readiness=true`, auth enabled. All production reads in this run were made through the authenticated Local Cline MCP `mes_read_only_query` tool, whose fixed server-side bridge calls the registered `oracle_mes_read_only_query`; no direct Oracle/SQL*Plus/SAP/ES connection was used. The old Primary `mes-rdc` wrapper is still absent, but the approved live-query route is operational through direct RDC + authenticated Local Cline MCP.
+- Live SAP scope: client 500, plant 6730, order 000001030275, RESB need date 20261109, reservation 0008417429, 81 RESB rows, 44 distinct materials. RESB direct EBELN/EBELP and BANFN/BNFPO references: 0.
+- EKPO exact 44-material/plant scan: 2,068 rows, 11 keyset pages, 1,690 unique PO numbers across the full candidate history. Active-by-flags scope (LOEKZ blank, ELIKZ blank, RETPO not X): 158 PO items / 150 PO headers. All 158 have INSMK=X, MEINS=ST, KNTTP blank; 153 PO-item rows reference 148 unique PR items, 5 PO items have no PR reference.
+- EKKO: 150/150 headers found; LOEKZ blank and FRGKE blank across this scope (raw flags only; no release-state inference). EBAN: 148/148 PR items found; 2 LOEKZ=X, 146 non-deleted; FRGKZ/FRGZU blank and STATU=B raw. EBKN account assignment: 0 rows for the 148 PR items. EKKN account assignment: 0 rows for the 158 PO items. No direct order allocation/pegging was found in RESB, EBKN, or EKKN.
+- EKET: 158 schedule rows. By PO MEINS, all quantities are ST: MENGE 18,809,044; WEMNG 0; DABMG 10,058,044; calculated MRP-open 8,751,000 ST. One schedule line is due on/before RESB need date 20261109; 157 are after. These are aggregate candidate PO schedules, not order-allocated supply.
+- EKBE: 92 history rows across active PO items (47 VGABE=1/BWART=107 rows; 45 VGABE=2 invoice-history rows). For the 47 107 rows, EKBE MENGE sums to 0 while LSMNG sums to 4,363,020 ST; MATDOC MENGE independently sums to 4,363,020 ST. Six original material-document numbers are involved. Live T156T text confirms movement 107 is `GR to Val. Bl. Stock` and 109 is `GR fr. Val. Bl. St.` for the normal-stock movement configuration.
+- MATDOC exact 47 PO-item scope: 47 rows, all BWART=107, 4,363,020 ST, dates 20261202–20261214, batches present, no reversal reference on those rows. Follow-on MATDOC search by SMBLN/SJAHR for all six original documents, exact plant and the derived material set returned 0 rows; no 109/reversal follow-on was evidenced in that bounded scope.
+- EKES: 147 confirmation rows (100 EBTYP=AB, 47 EBTYP=LA), dates 20261202–20270723, all after the RESB need date. The 47 LA confirmation items link to 47 LIPS delivery items and 6 LIKP headers. After NUMC item-width normalization, 47/47 link to their exact PO items; material, batch, quantity, UOM and confirmation/posting dates matched 47/47 between EKES/LIPS/MATDOC. LIPS.WBSTA=A on all 47; LIKP.WBSTK=A and GBSTK=A on all six; LIKP.WADAT_IST=00000000. LIPS LGORT=673D while MATDOC 107 rows have LGORT blank. These are raw status values; delivery status vs 107 movement remains a cross-source lifecycle discrepancy, not a basis to infer goods-issue completion.
+- QM: QALS returned NOT_FOUND (0 rows) when checked by active PO items, the six original GR documents, and the exact derived batches/material/plant. QAVE was not queried because no QALS lots were found in those scopes. This does not prove absence of QM lots outside those keys/scope.
+- Current stock recheck: MCHB exact 47 derived batches returned 47 rows; CLABS/CINSM/CSPEM/CEINM/CUMLM all zero. MARD exact 44 materials at storage location 673D returned 44 rows; LABST/INSME/SPEME/RETME/EINME/UMLME all zero. Special stock, EWM and other stock domains remain outside this check.
+- Interpretation: the 47 receipt records are the first valuated-GR-blocked-stock step (movement 107); no follow-on 109 was found, no linked QALS lot was found, the associated delivery statuses remain raw A with no actual goods-movement date, and checked MARD/MCHB buckets are zero. Candidate supply cannot be counted as unrestricted or order-pegged supply. Overall Material Readiness remains **UNVERIFIED**; SAP JEST order status remains UNVERIFIED (previous approved allowlist rejection). Worker/timer activation remains **NO-GO**.
+- Storage: source DB 12,934,455,296 bytes, mode 0600; temp backup same size, mode 0600; paired journal 1,024 bytes, mode 0600; `/mnt/data_storage` 493 GB available. At 10:19 local, I/O PSI some/full avg10=2.93, avg60=1.59, avg300 about 1.39; short iostat sample showed intermittent sda write wait up to 43 ms / utilization 17.2% in one interval. No active SQLite backup process. Conditions are not accepted for a 12.9 GB integrity scan/restore test. Source/temp/journal were not opened, modified, renamed, moved, retried, or deleted.
+- Tests: no application source changed in this run; full suite evidence from the preceding run remains `PYTHONPATH=. uv run --frozen pytest -q --tb=short`: 1,584 passed, 2 skipped, 1 warning.
+- Workspace: only `.cline/task/current.md` changed in this run. Existing 33 tracked modified files and 29 untracked files preserved; no source/test/config/report artifacts added by the live query scripts. No stage/reset/clean/stash/checkout/commit/push. `git diff --check` run at close.
+
+
+## WSL Ubuntu RDC recovery and Material Readiness gate recheck - START - 2026-12-15T10:46+07:00
+
+- Primary control environment is now directly verified through RDC as `FVN-NB-151`, Ubuntu 24.04/WSL2, user `jason_nguyen`, home `/home/jason_nguyen`; Node.js 24.23.0, npm 11.21.3, Python 3.12.3. The earlier Windows PowerShell RDC registration is offline; the current Linux registration is the same OS hostname and is the active WSL execution context.
+- `~/.local/bin/mes-rdc` is present and executable. `mes-rdc host` verifies the canonical target as `FVN-ML-001`, Ubuntu 24.04.5 LTS, user `jason_nguyen`. `mes-rdc status all` verified canonical roots and current worktrees: mes-mcp `main` HEAD `3882d93a`, 33 modified tracked files and 21 untracked status entries; mes-anything `master` HEAD `4877f39`, 11 modified tracked files and 15 untracked status entries; local-cline-mcp `master` HEAD `157db01`, 15 modified tracked files and 1 untracked status entry. All pre-existing changes remain preserved.
+- Local Cline MCP on FVN-ML-001 is active (systemd user service PID 2561; listener `10.100.10.156:8765`). Authenticated `cline-mcp-client status` returned `status=ok`, `readiness=true`, Streamable HTTP, auth enabled, and LiteLLM-only model provider allowlist. Tool discovery confirmed the fixed `mes_read_only_query` bridge and registered read-only MES/SAP tools. No queued or running Local Cline tasks were present at the task-list check; no task was created in this run.
+- Material Readiness worker regression gate: `PYTHONPATH=. uv run --frozen pytest tests/test_material_readiness_mining_runner.py -q --tb=short` passed **85 tests** in 1.71s. `git diff --check` passed. No source/test/config file was edited by these checks.
+- Runtime state: `mes-mcp-material-readiness-mining.timer` and `.service` are both `disabled` and `inactive`; no worker activation or service operation was performed. This is a verified inactive state, not evidence that all 11 pre-activation gates pass.
+- Storage: source `snapshots.sqlite` remains 12,934,455,296 bytes, mode 0600; the backup directory contains only the 12,934,455,296-byte `.tmp` artifact and its 1,024-byte `.tmp-journal`, both mode 0600. No backup process was present. Five-second iostat showed intermittent `/dev/sda` write latency (up to 111.07 ms and 59.50 ms in sampled intervals) and I/O PSI remained non-zero (some/full avg10 decreased from 1.39 to 1.11; avg60 about 0.78; avg300 about 0.65). These short samples do not establish sustained storage acceptance. No SQLite integrity scan, restore test, retry, rename, move, cleanup, or deletion was performed.
+- No SAP/MES production-row query, DML/DDL, ES write, credential/config change, service restart, worker/timer action, stage, commit, push, reset, stash, or clean was performed.
+
+## WSL Ubuntu RDC recovery and Material Readiness gate recheck - END - 2026-12-15T10:46+07:00
+
+- RDC execution from WSL is restored and verified through `mes-rdc`; authenticated Local Cline MCP runner readiness is verified. The prior connection blocker is resolved for this environment.
+- The MR runner's focused pre-activation regression test and repository diff check pass. The worker and timer remain disabled/inactive. Storage backup integrity/restore remains UNVERIFIED and is not safe to test while I/O pressure remains non-zero and intermittent `/dev/sda` write latency is observed.
+- Overall Material Readiness remains **UNVERIFIED**. Do not activate the worker/timer until all 11 policy gates, storage recovery and current runtime requirements are independently verified.
+- Workspace changes from this run: only this checkpoint append. All other pre-existing dirty worktrees and files remain unchanged. No Git stage/reset/clean/stash/checkout/commit/push.
+
+
+## Material Readiness pre-activation gate recheck — START — 2026-12-15T11:03+07:00
+
+- START: Revalidated Primary FVN-NB-151 (Ubuntu 24.04/WSL2, user jason_nguyen) and canonical FVN-ML-001 target through the active WSL mes-rdc route. Target workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a. Existing worktrees preserved.
+- Re-read authoritative 2026-12-06 worker policy and Material Readiness skill. The superseding worker authorization remains in force, but all 11 pre-activation gates remain mandatory; no blanket hold is being applied.
+- Runtime topology: user systemd unit definitions confirm worker service and hourly timer are both disabled/inactive. LiteLLM, Local Cline MCP and MES MCP services are active. Authenticated cline-mcp-client status reports status=ok/readiness=true/auth_enabled=true. No service, timer, worker or queue action was performed.
+- Critical credential gate: the worker service explicitly points LITELLM_MASTER_KEY_FILE to /home/jason_nguyen/.config/litellm/material-readiness-miner.env, which is MISSING. The shared litellm.env exists with owner-only mode 0600 but is not the service's configured credential path. The runner correctly fails closed without a valid key. No credential file was read, copied, created or modified; no environment or unit override was made. Authenticated Local Cline runner health does not substitute for proof that the standalone miner's LiteLLM dispatch credential is provisioned.
+- Static implementation review: runner constants bind MANDT=500, plant default 6730 and page size 500; query call sites include bounded timeouts (30s standard, up to 300s for MATDOC). The bridge has transient-only retry (2 retries, exponential 0.5s capped at 4s), queue/runner lock checks, transactional page+checkpoint commits, scope_complete guards, snapshot-scoped ES indexing and stale-scope pruning. These are source-level observations, not proof of live DDIC completeness, ES runtime acceptance, storage recovery or full end-to-end worker execution.
+- Storage: active snapshots.sqlite remains 12,934,455,296 bytes; source WAL 0 bytes and SHM 32 KiB. The earlier orphan temp backup/journal was not present in the current directory listing; no cleanup or file mutation was performed. At 11:03, I/O PSI some/full avg10 rose to 1.13/1.10 (avg60 0.78/0.74; avg300 0.82/0.80). A short iostat sample showed /dev/sda write await about 109.53 ms. This is not an accepted maintenance window; no DB open, integrity scan, backup retry, restore or cleanup.
+- Regression: PYTHONPATH=. uv run --frozen pytest tests/test_material_readiness_mining_runner.py -q --tb=short passed 85 tests in 1.69s. git diff --check passed.
+- Gate disposition: Gate 1 has source-level scope configuration evidence; Gates 3, 5, 6, 7 and 9 have relevant implementation/test evidence but not all runtime proof; Gate 2 (all projected columns and keysets live-DDIC verified for the full runner source inventory), Gate 4 (current durable-store health/recovery), Gate 8 (live ES idempotency/index/prune acceptance), Gate 10 (runtime pool/concurrency capacity), and Gate 11 (test suite passed, but full policy test inventory and all other gates are not yet closed) remain PARTIAL/UNVERIFIED. The missing dedicated miner key is an additional explicit dispatch blocker.
+- No SAP production query, ES write, worker run, service/timer operation, credential/config change, source/test edit, or Git history operation was performed.
+
+## Material Readiness pre-activation gate recheck — END — 2026-12-15T11:03+07:00
+
+- The 85-test MR runner regression is PASS. Authenticated Local Cline health is PASS. Worker/timer remain disabled/inactive.
+- Worker activation remains NO-GO because the dedicated miner credential file is missing, full live-DDIC inventory and ES runtime acceptance are not evidenced, and storage pressure/latency remains unsuitable for 12.9 GB SQLite integrity/restore work.
+- Overall Material Readiness remains UNVERIFIED. No source files changed; only this checkpoint section is appended. Existing dirty and untracked workspace changes remain preserved. No stage/reset/clean/stash/checkout/commit/push.
+
+
+## Material Readiness policy regression and DDIC continuation — START — 2026-12-15T11:15+07:00
+
+- START: Revalidated Primary FVN-NB-151 (Ubuntu 24.04/WSL2, jason_nguyen), active device registration, canonical mes-rdc route and target FVN-ML-001. Target repository /home/jason_nguyen/mes-mcp remains branch main, HEAD 3882d93a; no branch or HEAD movement.
+- Re-read current Material Readiness worker policy and engineering continuation report. All 11 pre-activation gates remain applicable. The 2026-12-06 authorization supersedes blanket pause clauses but does not waive gates.
+- Prior live-DDIC checkpoint documents 27 verified objects and required-field checks. Static runner inventory also references MARM, QAMB, PLAF, T438T, T460A and T460T; these six are not present in that 27-object verification list and are the next bounded DDIC scope to reconcile.
+- Attempted to submit a single read-only DD03L query for the six objects through authenticated Local Cline MCP. First task submission returned an unhandled TaskGroup error and did not create a task. A second submission was blocked by client safety checks; the exact RDC call was surfaced for user review and is awaiting the user Run action. No SAP query was executed in this run and no DDIC evidence is claimed.
+- Full policy regression inventory executed on FVN-ML-001: PYTHONPATH=. uv run --frozen pytest tests/test_material_readiness_mining_runner.py tests/test_material_readiness_mining_contracts.py tests/test_material_readiness_mes_execution_policy.py tests/test_material_readiness_source_contracts.py tests/test_mining.py tests/test_mining_integration.py tests/test_mining_es.py tests/test_mining_worker_safe.py tests/test_mining_repair.py tests/test_mining_scheduler.py tests/test_mining_auth_guard.py tests/test_mining_safe_path.py tests/test_mr_pagination_integration.py -q --tb=short -> 472 passed, 2 skipped in 3.35s, exit code 0.
+- git diff --check passed. No source/test/config file was modified by the test run.
+- Workspace status at check: 33 tracked modified entries, 21 untracked status entries (29 untracked files), 0 deleted. All pre-existing changes preserved. No stage/reset/clean/stash/checkout/commit/push.
+- Worker/timer state not changed. No production SAP business query, ES write, credential/config change, service action or storage maintenance was performed.
+
+## Material Readiness policy regression and DDIC continuation — END — 2026-12-15T11:15+07:00
+
+- Gate 11 policy test inventory: PASS (472 passed, 2 skipped); diff check PASS.
+- Gate 2 remains PARTIAL/UNVERIFIED until the six additional runner objects and the complete runner projection/keyset inventory are reconciled through live DDIC. The attempted task submission is pending user review; no SAP query result exists.
+- Worker/timer remain disabled/inactive. Overall Material Readiness remains UNVERIFIED and activation remains NO-GO pending remaining gates, dedicated miner credential, ES runtime acceptance and storage recovery.
+- Workspace delta in this run: only this checkpoint append; no source, test, config or data files changed.
+
+
+## Material Readiness DDIC task recovery and projection inventory — START — 2026-12-15T11:11+07:00
+
+- START: Revalidated active Primary RDC device FVN-NB-151, user jason_nguyen, and mes-rdc host target FVN-ML-001, Ubuntu 24.04.5 LTS. Canonical workspace /home/jason_nguyen/mes-mcp is reachable only through mes-rdc exec mes-mcp; direct Primary filesystem does not contain that workspace. Branch main and HEAD remain unchanged.
+- User approved and ran the pending Desktop Commander start_process review. The resulting Local Cline task task-56f7be51d904 was created and started, but failed before the SAP query. The task allowlist contained mes-mcp__oracle_mes_read_only_query, while the agent attempted local-cline__mes_read_only_query; policy event tool_policy_blocked reported not_allowlisted. Execution integrity marked the task failed and aborted; no SAP query ran and no result rows were returned.
+- Inspected cline-mcp-client create help and runner status. Authenticated Local Cline runner remains status=ok, readiness=true, auth_enabled=true. Two further task-create attempts using the exact MES MCP tool name and profile:mes_read_only both returned unhandled TaskGroup errors; neither produced a new task. No further retries were made.
+- Static runner projection and keyset inventory was inspected without executing any SAP query: MARM selects MANDT/MATNR/MEINH/UMREZ/UMREN with material/UOM keyset; QAMB selects MANDANT/PRUEFLOS/ZAEHLER/TYP/MBLNR/MJAHR/ZEILE/CPUDT/CPUTM with ZAEHLER cursor; PLAF selects MANDT/PLNUM/MATNR/PLWRK/PWWRK/GSMNG/PSTTR/PEDTR/DISPO/RSNUM with PLNUM cursor; T438T selects MANDT/SPRAS/DISMM/DIBEZ with DISMM cursor; T460A selects MANDT/WERKS/SOBSL/BESKZ/SOBES/DUMPS with SOBSL cursor; T460T requires MANDT/SOBSL/SPRAS/LTEXT and conditionally WERKS, with SOBSL cursor. Existing runner code contains 2026-12-07 schema-id assertions for these objects, but this run did not independently refresh or validate those claims against live DDIC.
+- Runner also performs live DD03L/DD02L reads for T006/T460A/T460T fields at runtime. This static source review does not close Gate 2: all required projected fields and unique keysets must still be reconciled against current live DDIC through the authenticated MES query tool.
+- No direct SAP/Oracle client, raw HTTP route, shell database access, DML/DDL, ES write, credential/config change, worker/timer operation, or production business-data query was performed.
+- git diff --check passed. Workspace status at inspection: 33 tracked modified files, 29 untracked files, 21 untracked status entries due directory aggregation, 0 deleted; pre-existing dirty state preserved. No stage/reset/clean/stash/checkout/commit/push.
+
+## Material Readiness DDIC task recovery and projection inventory — END — 2026-12-15T11:13+07:00
+
+- Live DDIC six-object query: BLOCKED before execution by Local Cline task tool allowlist mismatch. Correct-tool task creation remains BLOCKED by TaskGroup error. No live DDIC result is claimed.
+- Static projection/keyset inventory: COMPLETED as source inspection only; Gate 2 remains PARTIAL/UNVERIFIED pending authenticated live DDIC evidence.
+- Local Cline health/readiness: PASS. Full Material Readiness regression suite remains PASS from prior run, 472 passed and 2 skipped; no code changed in this continuation, so it was not rerun.
+- Worker/timer remain disabled/inactive. Overall Material Readiness remains UNVERIFIED; activation remains NO-GO while required gates, dedicated miner credential and storage recovery are unresolved.
+- Workspace delta in this continuation: checkpoint append only; no source, test, config, credential, SAP data, ES data or service state changed.
+
+## Material Readiness live DDIC six-object reconciliation — START — 2026-12-15T11:15+07:00
+
+- START: Revalidated Primary FVN-NB-151 (Ubuntu 24.04/WSL2, user jason_nguyen), current RDC device ID 271e3978-d450-4d25-bd2f-dc60a0b2ba2b, and mes-rdc host target FVN-ML-001 (Ubuntu 24.04.5 LTS, user jason_nguyen). Canonical target workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Repository operations were executed via mes-rdc exec mes-mcp.
+- User-confirmed reviewed start_process call recovered by get_tool_result with call_id e6cbac74-ac8f-4f66-9f5f-38270ba50346; process PID 753472 returned Local Cline task task-94d0264fc61b. No duplicate submission. Task completed with exit code 0 at 2026-12-15T04:13:01Z.
+- Authenticated live SAP DDIC reads executed by mes-mcp__oracle_mes_read_only_query only, through authenticated Local Cline -> Unified MES MCP -> SAPSR3.DD03L@S4. Per-object SELECT statements used AS4LOCAL=A, bound TABNAME, deterministic ORDER BY TABNAME, POSITION, limit 300, timeout 60000ms, read-only. No direct DB client, shell SQL, DML/DDL, raw HTTP, or business-row query. Six per-object query results VERIFIED and individually page-exhausted; total 232 metadata rows, no truncation: MARM=49, QAMB=10, PLAF=149, T438T=4, T460A=15, T460T=5. Overall multi-object scope_complete=false by tool convention; this does not negate individual exhaustion or claim complete global MR scope.
+- Live primary keys: MARM MANDT/MATNR/MEINH; QAMB MANDANT/PRUEFLOS/ZAEHLER; PLAF MANDT/PLNUM; T438T MANDT/SPRAS/DISMM; T460A MANDT/WERKS/SOBSL; T460T MANDT/SPRAS/WERKS/SOBSL.
+- Exact runner projection reconciliation: MARM MANDT,MATNR,MEINH,UMREZ,UMREN all present; MEINH unique after fixed client+material scope. QAMB MANDANT,PRUEFLOS,ZAEHLER,TYP,MBLNR,MJAHR,ZEILE,CPUDT,CPUTM all present; ZAEHLER unique within fixed MANDANT+PRUEFLOS scope. PLAF MANDT,PLNUM,MATNR,PLWRK,PWWRK,GSMNG,PSTTR,PEDTR,DISPO,RSNUM all present; PLNUM unique within fixed client/material/plant/date scope. T438T MANDT,SPRAS,DISMM,DIBEZ all present; DISMM unique after fixed client+SPRAS=E. T460A MANDT,WERKS,SOBSL,BESKZ,SOBES,DUMPS all present; SOBSL unique after fixed client+WERKS. T460T MANDT,SPRAS,LTEXT and optional WERKS all present; SOBSL unique after fixed client+SPRAS and fixed WERKS when WERKS exists. This closes only the six-object DDIC projection/keyset sub-scope; not the entire runner inventory or Gate 2 globally.
+- Runner source inspection confirmed matching query builders and scope filters for the six objects. The runner T460A/T460T runtime DDIC discovery was also inspected. This is not a worker execution or runtime query of the wider mining workflow.
+- Regression evidence remains the preceding full policy suite: 472 passed, 2 skipped in 3.35s. No code/test/config changes occurred in this continuation, so tests were not rerun. git diff --check passed following append.
+- Worker and timer remain disabled/inactive. No credentials/config, service, ES business index, SAP business data, storage DB, or Git history changed. Existing dirty state preserved.
+
+## Material Readiness live DDIC six-object reconciliation — END — 2026-12-15T11:15+07:00
+
+- Six additional runner DDIC objects: COMPLETED / VERIFIED-LIVE (232 rows total; all six individual queries result_status=VERIFIED, page_exhausted=true, no truncation).
+- Gate 2: PARTIAL — the previously missing six-object projection/keyset sub-scope is verified; complete runner-wide DDIC projection/keyset catalogue, including other objects and TRACE view, remains to be reconciled before Gate 2 PASS.
+- Regression gate 11: PASS from 472 passed, 2 skipped. Diff check: PASS.
+- Overall Material Readiness: UNVERIFIED. Worker/timer activation remains NO-GO: dedicated miner credential file remains a known blocker, storage recovery/integrity remains unverified, ES idempotency/runtime acceptance and pool/concurrency capacity remain unverified, and all 11 gates must pass before activation.
+- Workspace diff in this continuation: only .cline/task/current.md appended with this START/END section. No source, test, config, credential, service, SAP business data, ES data, or Git history changes. Existing 33 tracked modified files and 29 untracked files preserved; no deletes, stage/reset/clean/stash/checkout/commit/push.
+
+## Material Readiness runner-wide DDIC and preflight hardening — START — 2026-12-15T11:20+07:00
+
+- START: Revalidated active Primary FVN-NB-151 and mes-rdc target FVN-ML-001. Canonical repository remains /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing worktree changes preserved.
+- Reconciled current runner SAPSR3 source inventory: 29 business tables plus DD03L/DD02L metadata and TRACE.MV_PP_ORDER. Existing 2026-12-07 checkpoint documents 29 SAP table projections plus TRACE.MV_PP_ORDER and 31 keysets audited; 2026-12-15 live DDIC pass covers 27 objects and required fields, and the immediately preceding live refresh verified the six additional runner objects MARM/QAMB/PLAF/T438T/T460A/T460T (232 rows). EKES has a prior expected-token casing mismatch for KZDIS; current runner projection is ETENS/EBTYP/EINDT/MENGE and the earlier 29-projection audit is retained as evidence. Gate 2 will not be marked globally PASS without exact evidence reconciliation for that projection.
+- Inspected auth preflight: main() calls _check_auth_enabled() before queue lock, cache directory creation, runner lock, ES connection, order selection, DurablePaginationStore construction, or source queries. Dedicated miner credential path remains missing as previously recorded; no secret or config was read or modified.
+- Next offline hardening task: add a regression proving missing authenticated dispatch exits before any filesystem/store/ES/order side effects. No worker/timer start and no production activity.
+
+## Material Readiness runner-wide DDIC and preflight hardening — END — 2026-12-15T11:20+07:00
+
+- Auth preflight hardening regression added: test_main_rejects_missing_authenticated_dispatch_before_filesystem_or_runtime_side_effects. It asserts main() returns exit code 2 and does not create cache/report directories, runner lock, or SQLite store, and does not reach queue lock, order selection, DurablePaginationStore, or ES indexer when authenticated dispatch is unavailable.
+- Focused runner tests: 86 passed in 1.73s.
+- Full Material Readiness policy regression inventory: 473 passed, 2 skipped in 3.39s, exit code 0. git diff --check passed.
+- Code change: tests/test_material_readiness_mining_runner.py only, one new regression test; no production source behavior changed.
+- DDIC gate remains PARTIAL: current runner inventory has 29 SAPSR3 business tables plus TRACE.MV_PP_ORDER; the six recently missing objects are now VERIFIED-LIVE, and the prior 2026-12-07 audit records 29 table projections plus TRACE and 31 keysets. The 2026-12-15 DDIC pass provides fresh field evidence for 27 objects. EKES expected-field token KZDIS had a casing mismatch in the 2026-12-15 reconciliation; although current runner projection uses ETENS/EBTYP/EINDT/MENGE and prior projection audit exists, this exact field comparison remains to be explicitly reconciled before declaring Gate 2 fully PASS.
+- Credential remains BLOCKED at the dedicated worker path /home/jason_nguyen/.config/litellm/material-readiness-miner.env. The auth guard is confirmed to run before filesystem effects, so the missing credential fails closed before queue lock, cache creation, SQLite store, ES, order selection or SAP query. No credential file was read, copied, created or modified.
+- Worker/timer remain disabled/inactive. No service, storage DB, SAP business data, ES business index, or Git history action was performed.
+- Workspace diff for this run: tests/test_material_readiness_mining_runner.py added one test; .cline/task/current.md appended START/END checkpoint sections. No other source/test/config files changed. Existing 33 tracked modified files and 29 untracked files remain preserved; 0 deleted. No stage/reset/clean/stash/checkout/commit/push.
+
+## Material Readiness ES metadata mapping compatibility fix — START — 2026-12-15T11:25+07:00
+
+- START: Revalidated Primary FVN-NB-151 and mes-rdc target FVN-ML-001. Canonical mes-mcp remains branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing dirty workspace preserved.
+- EKES DDIC follow-up: authenticated Local Cline runner readiness remains true, but a bounded EKES-only task submission via cline-mcp-client create returned an unhandled TaskGroup error before task creation. No new SAP query ran. Prior checkpoint still records 52 live EKES DD03L fields and 2026-12-07 runner-wide audit of 29 SAP projections plus TRACE and 31 keysets. Runner EKES projection uses MANDT/EBELN/EBELP/ETENS/EBTYP/EINDT/MENGE; the earlier 2026-12-15 KZDIS case mismatch is not a runner projection field. Keep Gate 2 PARTIAL until explicit current evidence reconciliation is completed.
+- Read-only ES runtime inspection through the existing MiningElasticsearchClient found local cluster green (1 node, 43 active primary shards, 0 unassigned), but MES_MCP_ES_ENABLED=false. No writes, index creation, deletes, or ES settings changes were made.
+- Checked 33 expected index names: 30 exist, 3 missing (mining_t001w, mining_zfwvn_po_sched, mining_zfwvn_po_conf). Existing present indices contain 3,248,586 documents. Metadata mapping differs: most indices map _snapshot_id/_index_scope_id as text with keyword subfields; MCHB, MATDOC, EBAN, EKPO and QALS map them as direct keyword fields.
+- Confirmed with read-only count API that all 19,123 MCHB, 40,747 MATDOC, 3,143,457 EBAN, 10,224 EKPO and 7,553 QALS documents have direct _snapshot_id and _index_scope_id fields, while the corresponding `.keyword` paths match zero documents. Source `prune_stale_scope_docs()` hardcodes `.keyword` for both fields. This makes stale-prune silently miss these five populated indices; current worker writes are disabled by MES_MCP_ES_ENABLED=false, so no cleanup was attempted.
+- Next action: implement mapping-aware exact-field path resolution for scoped stale-prune, fail closed when mappings cannot prove exact keyword semantics, and add offline tests for direct-keyword, text+keyword, and missing-field cases. No production ES writes or deletes.
+
+## Material Readiness ES metadata mapping compatibility fix — END — 2026-12-15T11:25+07:00
+
+- Implemented `_exact_keyword_field_path()` in `src/mes_mcp/mining/es.py`. It selects the direct field when mapping type is keyword/constant_keyword/wildcard, or `.keyword` only when a text field explicitly exposes an exact keyword subfield. Unknown/missing/non-exact mappings fail closed.
+- Updated `MiningElasticsearchClient.prune_stale_scope_docs()` to resolve both `_index_scope_id` and `_snapshot_id` from the actual index mapping before delete-by-query. If the mapping lacks exact metadata fields, the method counts documents: an empty index is a safe no-op; a populated index raises ES_ERROR and performs no delete. No stale-prune action was executed against the live ES cluster.
+- Added four regression cases in `tests/test_mining_es.py`: direct-keyword mapping, text+keyword mapping, populated index with unsafe mapping fails closed, and empty unmapped index no-op. Updated the existing worker-safe fake index mapping to explicitly model the legacy text+keyword form.
+- Focused ES + worker-safe tests: 47 passed, 1 skipped in 1.34s. Full Material Readiness policy inventory: 477 passed, 2 skipped in 3.43s, exit code 0. `py_compile` passed. `git diff --check` passed. Ruff on touched files reported 16 existing baseline findings (unused imports, duplicate mapping keys and unused exception bindings); scoped Ruff excluding those existing categories passed. No unrelated Ruff cleanup was applied.
+- Live ES read-only verification after implementation: cluster remains green, one node, 43 active primary shards, zero unassigned. `MES_MCP_ES_ENABLED=false`; therefore no write/idempotency runtime test or cleanup was attempted. Of 33 expected index names, 30 exist and 3 are absent (mining_t001w, mining_zfwvn_po_sched, mining_zfwvn_po_conf). Present indices contain 3,248,586 documents. Exact metadata path resolution classified 5 indices as direct-keyword, 24 as text+keyword, and one empty unmapped index. Read-only counts confirmed all 3,248,586 documents in populated present indices have both exact snapshot and scope fields using the mapping-resolved paths. The five direct-keyword indices previously returned zero hits for `.keyword` paths and all documents for direct paths; this is the evidence for the stale-prune defect fixed above.
+- EKES live refresh attempt remains BLOCKED at task creation (TaskGroup error); no new SAP query ran. Existing checkpoint evidence still records 52 live DD03L fields for EKES and the 2026-12-07 runner-wide projection/keyset audit. The prior KZDIS casing mismatch is not a field in the current runner EKES projection. Gate 2 remains PARTIAL pending a precise current projection-field reconciliation.
+- No ES business index writes, deletes, creates, reindexing, alias changes, ES setting changes, SAP reads/writes, credential/config changes, SQLite access, service/timer actions, or Git history operations occurred.
+- Workspace delta in this run: `src/mes_mcp/mining/es.py` adds mapping-aware exact-field resolution and fail-closed stale-prune behavior; `tests/test_mining_es.py` adds four regression cases; `tests/test_mining_worker_safe.py` updates the fake mapping for the legacy text+keyword path; this checkpoint START/END append. Existing unrelated changes in these files and all other dirty files are preserved. No files deleted; no stage/reset/clean/stash/checkout/commit/push.
+
+## Material Readiness storage recovery safety recheck — START — 2026-12-15T11:30+07:00
+
+- START: Revalidated Primary FVN-NB-151 and canonical FVN-ML-001 through mes-rdc. Moving to the next ordered gate after the ES mapping fix. Storage work is restricted to metadata/process/I/O-pressure observation only; do not open SQLite, run PRAGMA, scan, back up, restore, move, delete or retry any database artifact while I/O acceptance is not proven.
+- ES mapping fix and regression suite are recorded in the preceding section. MES_MCP_ES_ENABLED remains false, so no live write/idempotency test was run.
+
+## Material Readiness storage recovery safety recheck — END — 2026-12-15T11:30+07:00
+
+- Storage inspection was metadata/process/I/O-only. Active snapshots.sqlite remains 12,934,455,296 bytes, mode 0600, mtime 2026-12-08 14:57:09 +07. The unfinished backup temp remains 12,934,455,296 bytes, mode 0600, mtime 2026-12-15 02:55:50 +07, with a 1,024-byte mode-0600 temp journal. The temp artifact is not treated as a completed/verified backup. No file was opened, renamed, moved, modified or deleted.
+- /mnt/data_storage has 493 GB available (44% used); root filesystem has 159 GB available (83% used). Capacity is sufficient on paper but does not prove I/O safety or backup integrity.
+- Current I/O PSI: some/full avg10 0.41, avg60 0.68, avg300 0.85/0.84. Short iostat samples showed /dev/sda write await about 106.40 ms then 52.00 ms. A D-state `cifsd` process exists; the prior backup PID 2282151 is no longer present. No sqlite3/snapshots backup process was found. These observations do not establish sustained low I/O or reconcile the temp artifact.
+- Worker service and hourly timer remain disabled/inactive. No worker/queue process was observed. No systemd action was performed.
+- Storage recovery gate remains BLOCKED/UNVERIFIED. Do not run integrity_check, quick_check, backup, restore, retry, rename, cleanup or delete until I/O remains low over a sustained observation window and the temporary artifact can be safely reconciled.
+- No SQLite database operation, service/timer operation, credential/config change, SAP read/write, ES write/delete, or Git history operation was performed during this storage recheck.
+- Workspace delta in this milestone: only `.cline/task/current.md` START/END checkpoint append. No source/test/config files changed by storage inspection. Existing dirty files preserved; no deletes, stage/reset/clean/stash/checkout/commit/push.
+
+## Material Readiness dedicated miner credential gate — START — 2026-12-15T11:35+07:00
+
+- START: Revalidated target FVN-ML-001 through Primary FVN-NB-151 and confirmed canonical repository branch main / HEAD 3882d93a. Credential verification is metadata-only; no secret values or file contents may be read.
+- The worker unit remains disabled/inactive and the hourly timer remains disabled/inactive. The expected dedicated file `/home/jason_nguyen/.config/litellm/material-readiness-miner.env` was checked for existence only and remains MISSING. No file was read, created, copied, or modified. No systemd unit, environment, credential, or service action was performed.
+
+## Material Readiness dedicated miner credential gate — END — 2026-12-15T11:35+07:00
+
+- Dedicated miner credential gate: BLOCKED (configured file absent). The existing fail-closed auth preflight prevents any runner filesystem/store/ES/order/SAP side effects when authentication is unavailable. Do not substitute the shared LiteLLM credential file or weaken the guard.
+- No credential workflow/secret-manager action was available through the verified RDC route in this run. This is an integration blocker, not a reason to stop offline source/test work.
+- Worker/timer remain disabled/inactive. No credentials, config, services, SAP, ES, SQLite or Git history changed.
+
+
+## Material Readiness MARM client-only keyset correction — START — 2026-12-15T12:19+07:00
+
+- START: Revalidated Primary FVN-NB-151 and mes-rdc host target FVN-ML-001. Canonical workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558; preserve all pre-existing dirty/untracked state.
+- Source inspection found _build_material_builder() always binds both client=MANDT and plant=PLANT. The MARM callsite sets client_column=MANDT and plant_column=MANDT, so the generated MARM predicate repeats MANDT with conflicting bind values 500 and 6730. run_indexed_scope() uses the builder for actual page fetches; its separate base_binds does not repair this query.
+- Scope: correct the generic builder to add a plant bind only when the plant column is distinct from the client column; add offline regression coverage for client/material-only MARM and plant/material-scoped MARD, preserving all existing callsites and query architecture. No SAP business query or production write.
+
+
+## Material Readiness MARM client-only keyset correction — END — 2026-12-15T12:22+07:00
+
+- Root cause confirmed: `_build_single_key_query()` always emitted a plant predicate, and `_build_material_builder()` always bound `plant=6730`. For MARM, both `client_column` and `plant_column` are MANDT, yielding contradictory predicates `MANDT=:client` and `MANDT=:plant` with values 500 and 6730. This would suppress MARM rows in the runner despite live DDIC schema being valid.
+- Fix: `_build_single_key_query()` now emits a plant predicate only when `plant_column != client_column`; `_build_material_builder()` adds the plant bind under the same condition. MARM remains client+material scoped with MEINH keyset; MARD/MARC/QALS and other plant-dependent builders retain plant predicates and binds.
+- Added `test_material_builder_uses_client_only_scope_for_marm_and_plant_scope_for_mard`, covering initial and next MARM pages plus the plant-scoped MARD behavior. The regression failed before the SQL predicate correction and passed after the fix.
+- Focused regression: 1 passed, 86 deselected in 0.51s. Full Material Readiness policy suite (13 test files): 478 passed, 2 skipped in 3.48s, exit code 0. `py_compile` passed for runner.py, mr_pagination.py and mining/es.py. `git diff --check` passed.
+- DDIC gate reconciliation: the current runner references 29 SAPSR3 business tables plus DD03L/DD02L metadata and TRACE.MV_PP_ORDER. The 2026-12-07 live audit records 29 table projections plus TRACE and 31 keysets; the 2026-12-15 live DDIC pass covers 27 objects, and the six additional runner objects MARM/QAMB/PLAF/T438T/T460A/T460T are verified live (232 metadata rows, all per-object pages exhausted). EKES current runner projection is MANDT/EBELN/EBELP/ETENS/EBTYP/EINDT/MENGE with ETENS cursor inside fixed client+PO-item scope; current DDIC evidence records 52 active fields and 4 key fields, and the prior projection audit covers the exact runner fields/keyset. KZDIS was only a mismatched comparison token and is not selected by the runner. No runner projection/keyset mismatch remains. Gate 2 is therefore PASS for the current runner inventory; this does not imply business-data freshness or worker E2E acceptance.
+- Runtime safeguards: worker service and timer both report ActiveState=inactive, SubState=dead, UnitFileState=disabled. Dedicated miner credential file remains MISSING. Active snapshots.sqlite metadata remains 12,934,455,296 bytes, mode 0600, mtime 2026-12-08; I/O PSI remains elevated (some avg10/avg60/avg300 1.29/1.14/3.46; full 1.25/1.10/3.34). No SQLite open/scan/backup/restore, credential read/write, ES write/delete, SAP business-row query, service/timer operation or worker activation was performed.
+- Gate 3 remains PARTIAL pending runtime proof across all streams; Gate 4 BLOCKED/UNVERIFIED due storage I/O and unverified backup artifact; Gate 8 PARTIAL because MES_MCP_ES_ENABLED=false prevents live indexing/prune acceptance; Gate 10 PARTIAL/UNVERIFIED for runtime pool capacity. Dedicated miner credential remains a separate dispatch blocker. Overall Material Readiness remains UNVERIFIED and activation remains NO-GO until all 11 gates pass.
+- Workspace delta for this milestone: scripts/material-readiness-mining/runner.py changed only in the generic single-key builder and its bind construction; tests/test_material_readiness_mining_runner.py adds one regression test. `.cline/task/current.md` receives this START/END checkpoint. All other dirty and untracked files remain preserved. No deletes, stage/reset/clean/stash/checkout/commit/push.
+
+
+## Material Readiness pagination and cancellation hardening — START — 2026-12-15T12:27+07:00
+
+- START: Revalidated Primary FVN-NB-151 (Ubuntu 24.04/WSL2, jason_nguyen), active RDC registrations, target FVN-ML-001 Ubuntu 24.04.5, repository /home/jason_nguyen/mes-mcp branch main HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing dirty worktree preserved.
+- Gate 3 source review: UnifiedMcpPageFetcher validates page bounds, exact bind coverage, verified cursor schema, deterministic ORDER BY and bound keyset predicates. run_keyset_research validates explicit exhaustion metadata, rejects truncated/contradictory pages, enforces strict cursor advancement within/across pages, and commits only validated pages. Existing worker tests cover resume, duplicates/non-advancing cursors, incomplete pages, errors and idempotent completed scopes.
+- Gate 6 source review: query timeout is validated and propagated through task/transport deadlines; timeout exceptions request task_cancel. Found a cancellation gap: externally raised asyncio.CancelledError bypasses the current except Exception cleanup in AuthenticatedLocalClineToolCaller._dispatch, potentially leaving the remote Local Cline task running.
+- Planned minimal fix: explicitly catch asyncio.CancelledError, shield the remote task_cancel cleanup, then re-raise cancellation; add a deterministic offline async regression proving external caller cancellation triggers remote cancellation. Preserve current route, query contract and timeout semantics.
+
+
+## Material Readiness pagination and cancellation hardening — END — 2026-12-15T12:31+07:00
+
+- Gate 3 inspection: `UnifiedMcpPageFetcher` enforces bounded page size, exact bind-name coverage, schema-backed unique cursor column declarations, deterministic ORDER BY/cursor order and bound keyset predicates. `run_keyset_research` enforces authoritative counts, explicit boolean exhaustion metadata, full/short-page consistency, strict monotonic advancement across and within pages, non-null cursors for incomplete pages, and only commits a validated page with its checkpoint. Existing integration/worker tests cover duplicate/non-advancing cursors, malformed/incomplete/truncated/error pages, interrupted-page resume, atomic page/checkpoint commit and completed-scope idempotency. Gate 3 implementation/regression evidence: PASS; live worker execution remains unverified due dispatch/storage blockers.
+- Gate 6 fix: `AuthenticatedLocalClineToolCaller._dispatch` now catches `asyncio.CancelledError` separately, issues `task_cancel` under `asyncio.shield`, logs a safe warning if cancellation cannot be confirmed, then re-raises cancellation. Existing timeout path still cancels a running task; transport path retains bounded `asyncio.wait_for` deadlines and transient-only retry policy.
+- Added `test_external_cancellation_requests_remote_task_cancellation`; it blocks the fake event stream, cancels the caller task, verifies `CancelledError` propagates, and asserts the remote task ID was cancelled.
+- Focused Gate 6 tests: 2 passed, 23 deselected. Pagination + worker tests: 36 passed. Full 14-file Material Readiness/mining regression inventory: 503 passed, 2 skipped in 8.42s, exit code 0. Python compilation passed for runner, dispatch, pagination, MR adapter and worker modules. `git diff --check` passed.
+- No SAP query, ES write/delete, SQLite operation, credential/config change, service/timer action, worker activation, or Git history operation was performed. Worker/timer remain disabled/inactive; dedicated miner credential remains missing; storage I/O remains elevated.
+- Gate 3: implementation/regression PASS, runtime proof PARTIAL/UNVERIFIED. Gate 6: implementation/regression PASS, runtime end-to-end dispatch proof PARTIAL/UNVERIFIED. Gate 4 remains BLOCKED/UNVERIFIED; Gate 8 PARTIAL/UNVERIFIED while ES is disabled; Gate 10 PARTIAL/UNVERIFIED. Overall Material Readiness remains UNVERIFIED and worker activation remains NO-GO.
+- Workspace delta for this milestone: `src/mes_mcp/mining/local_cline_dispatch.py` adds explicit cancellation cleanup; `tests/test_local_cline_dispatch.py` adds one external-cancellation regression. `.cline/task/current.md` receives this START/END checkpoint. All other existing dirty/untracked files remain preserved. No deletes, stage/reset/clean/stash/checkout/commit/push.
+
+
+## Material Readiness Gate 10 pool/concurrency verification — START — 2026-12-15T12:32+07:00
+
+- START: Revalidated Primary FVN-NB-151 (Ubuntu 24.04/WSL2, user jason_nguyen), RDC registrations for FVN-NB-151 and FVN-ML-001 online, and mes-rdc target FVN-ML-001 Ubuntu 24.04.5 LTS. Canonical workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing dirty worktree preserved.
+- Scope: inspect shared Oracle pool configuration/lifecycle, DB-link query call timeout, queue worker concurrency cap, systemd/process runtime topology and available metrics. Do not read credentials, issue SAP business queries, change pool configuration, activate worker/timer, or touch production data.
+- Gate 10 must be evidence-based: source limits and offline tests are not equivalent to live DB pool utilization/capacity. Record runtime observability gaps explicitly.
+
+## PPDS History Analytics API — START — 2026-12-15
+
+- START: Verified RDC control host FVN-NB-151, canonical target FVN-ML-001, Ubuntu runtime, user jason_nguyen, workspace `/home/jason_nguyen/mes-mcp`, branch `main`. Existing dirty/untracked worktree preserved; no stage/reset/clean/stash/checkout/commit/push.
+- Scope: add a dedicated read-only `ppds_history_analytics` MCP API over the already indexed `mining_ztb_ppds_history` snapshot. Require an exact snapshot ID; enforce client 500 and source object ZTB_PPDS_HISTORY; support exact optional ORDNO/MATNR/CATEGORY filters; preserve bounded PIT/search_after pagination and source provenance. Do not mine SAP, write/delete ES documents, change runtime configuration, or restart services.
+- Evidence basis: complete source snapshot `20261214T190813Z`, manifest SHA-256 `0335787ed31c120cb527e271eb86d857050b9e7f81c1d4123cbbaf5afdb5bc54`; dedicated index previously verified at 185,900 documents and GREEN. PPDS rows remain historical snapshots; CATEGORY remains raw; quantity fields will not be aggregated or interpreted.
+- Skill ledger: read `.cline/skills/mes-mcp/SKILL.md`, `.cline/skills/sap/SKILL.md`, `.cline/skills/mes-mom-intelligence/SKILL.md`, `.cline/memory/mes-mom-unified-agent-brief-20261127.md`, `.cline/skills/mes-reporting/SKILL.md`, `rag/mes/MES_MOM_ADMIN_CONFIRMED_PROCESS_RULES.md`, and `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md`. Applied indexed-snapshot-only routing, exact scope/provenance, raw-code preservation, and pagination completeness rules.
+- Existing implementation review: generic `sap_query_mined_data` already provides bounded PIT/search_after over an object-resolved index, but it does not expose a PPDS-specific contract that fixes client/source/snapshot scope or validates PPDS filters. Reuse the existing ES transport/client; do not create a second ES client or direct endpoint.
+
+
+## Material Readiness Gate 10 pool/concurrency verification — END — 2026-12-15T12:38+07:00
+
+- Shared Oracle pool source review: `_pool()` previously ignored the already-defined `OraclePoolConfig.from_environment()` settings for `ORACLE_POOL_MIN` and `ORACLE_POOL_WAIT_TIMEOUT_MS`, hardcoding min=1 and wait_timeout=5000. It read only ORACLE_POOL_MAX. This made the config abstraction misleading and could silently ignore future capacity/wait tuning.
+- Fix: `_pool()` now constructs `OraclePoolConfig` once and passes its configured user/password/DSN/min/max/wait timeout into `oracledb.create_pool`; rejects min<0, max<1 and non-positive wait timeout. Existing defaults are unchanged (min=1, max=4 unless overridden, wait=5000). No credentials or DSN values were printed/read into logs.
+- Added `test_pool_factory_applies_configured_min_max_and_wait_timeout` with a fake oracledb driver; it verifies min=2, max=8, wait_timeout=7000 and DSN/user/password argument wiring without opening a DB connection. Existing pool config validation tests remain in place.
+- Gate 10 regression: `PYTHONPATH=. uv run --frozen pytest tests/test_oracle_mes.py tests/test_zp01_queue_runner.py tests/test_query_timeout.py -q --tb=short` -> 46 passed in 0.57s. Python compile passed for oracle_mes.py. `git diff --check` passed.
+- Live runtime inspection (read-only): MES MCP HTTP service active PID 2566; process environment reports ORACLE_POOL_MAX=20, ORACLE_POOL_MIN and ORACLE_POOL_WAIT_TIMEOUT_MS are unset (therefore defaults min=1/wait=5000). One established TCP session from PID 2566 to Oracle listener port 1521 was observed. This is only a socket snapshot; it does not reveal pool.opened/busy/idle, acquire wait counts, pool timeout counts, or Oracle/DB-link query latency. No pool metrics endpoint exists in the inspected source. Runtime headroom therefore remains UNVERIFIED.
+- Queue coordinator enforces `MAX_CONCURRENT_WORKERS=2`, validates max_workers in [1,2], and serializes coordinators via queue lock plus global runner lock. Tests reject 3 workers and verify two isolated workers can run concurrently. Do not increase the cap while shared-pool utilization/headroom is unmeasured.
+- Worker service and timer remain inactive/dead/disabled. No worker/queue action, service restart, timer action, credential/config mutation, DB connection/probe, SAP business query, ES write, SQLite open/scan/backup/restore, or Git history operation was performed. The running service process has not loaded the new pool factory change; a restart would be required to apply it and was intentionally not performed.
+- I/O PSI remains elevated at inspection (some/full avg10 approximately 1.07); storage recovery Gate 4 remains BLOCKED/UNVERIFIED.
+- Gate 10 disposition: source pool config wiring and two-worker ceiling PASS; runtime pool headroom/latency/wait metrics UNVERIFIED. Overall Material Readiness remains UNVERIFIED and worker activation remains NO-GO.
+- Workspace delta: `src/mes_mcp/connectors/oracle_mes.py` changed to honor configured min/max/wait timeout; `tests/test_oracle_mes.py` adds one pool factory regression. `.cline/task/current.md` receives this START/END checkpoint. All prior dirty/untracked files preserved; no deletes, stage/reset/clean/stash/checkout/commit/push.
+
+
+## PPDS History Analytics API — END — 2026-12-15
+
+- Implemented ppds_history_analytics in src/mes_mcp/tools/mining.py and registered its descriptor/handler in the existing mining bundle, which is already included by build_default_library().
+- API contract: mandatory valid UTC snapshot ID YYYYMMDDTHHMMSSZ; at least one selective exact filter required (order, material or raw CATEGORY); fixed MANDT=500, _source_client=500, _source_object=ZTB_PPDS_HISTORY, and _snapshot_id; order numbers validated as ASCII digits and left-padded to SAP CHAR(12); exact MATNR/CATEGORY filters; page size 1–1,000; ascending/descending CREATE_DATE ordering; existing PIT/search_after cursor contract reused.
+- Response carries INDEXED_SAP_ES provenance, exact filter scope, page/total metadata, next cursor and interpretation boundaries. ES_DISABLED, ES_UNAVAILABLE, invalid input and incomplete pages do not claim scope exhaustion. CATEGORY remains raw; quantity fields are not aggregated across snapshots.
+- Added tests/test_ppds_history_analytics.py (218 lines) covering fixed source/client/snapshot filters, order normalization, optional material/category filters, selective-scope guard, input validation, page/cursor propagation, sort direction, ES-disabled/error completeness, bundle descriptor and MCP handler registration.
+- Regression inventory: 183 passed, 1 skipped across PPDS analytics, mining ES/search/safe-path, PPDS indexer/mining runner/runner execution/pagination, tool registry and report source-routing/pagination tests. ruff check PASS; new test file ruff format --check PASS; py_compile PASS; git diff --check PASS.
+- Formatting note: ruff format --check on the pre-existing src/mes_mcp/tools/mining.py remains non-clean; the committed HEAD version also fails that check. No whole-file formatter was applied, to avoid unrelated reformatting of the already-dirty source file.
+- Runtime boundary: implementation and local registration are code/test verified only. No MCP service reload/restart or live tool discovery/smoke call was performed; therefore runtime availability is UNVERIFIED until the normal authorized deployment/reload window. No direct Elasticsearch access was used. No SAP/Oracle query, ES index/document write/delete, config/credential change, service/timer action, worker activation, RAG publication, or Git history action occurred.
+- Workspace delta for this milestone: src/mes_mcp/tools/mining.py (already modified before this milestone) gained the PPDS API validator/query adapter, re import, tool descriptor and MCP handler; tests/test_ppds_history_analytics.py is new; .cline/task/current.md and docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md received this checkpoint. No other source/test/config files changed in this milestone; no files deleted. All pre-existing dirty/untracked work remains preserved. Nothing staged or committed.
+
+
+## PPDS History Analytics API implementation — START — 2026-12-15T12:40+07:00
+
+- START: Revalidated Primary FVN-NB-151 via RDC and direct target FVN-ML-001 identity (Ubuntu 24.04, jason_nguyen). Canonical repository /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing dirty/untracked files preserved.
+- Resumed the explicit PPDS History Analytics API milestone recorded in docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md and current checkpoint. Existing implementation was present in `src/mes_mcp/tools/mining.py` with 14 focused tests in `tests/test_ppds_history_analytics.py`; reviewed full API, shared PIT/search_after implementation and PPDS semantic contract before validation.
+- API contract: exact snapshot ID; fixed SAP client 500 and source object; exact optional order/material/raw CATEGORY filters; at least one business filter; page size 1..1000; existing PIT/search_after; explicit provenance and non-success/exhaustion semantics. No live SAP query or ES mutation.
+
+## PPDS History Analytics API implementation — END — 2026-12-15T12:42+07:00
+
+- Implemented and registered read-only MCP tool `ppds_history_analytics` in the mining bundle and server handler. It pins MANDT=500, `_source_client=500`, `_source_object=ZTB_PPDS_HISTORY`, exact `_snapshot_id`, and exact optional ORDNO/MATNR/CATEGORY filters. Numeric order IDs normalize to CHAR(12). Unscoped and invalid requests fail before ES access.
+- Uses the existing `_search_mined_data_async` and `MiningElasticsearchClient.search_page` PIT/search_after path; no new ES client, direct HTTP path, SAP query or index mutation. Cursor context preserves exact filters, snapshot, sort and page size. Response includes source/index provenance, totals, next cursor, `has_more` and explicit page exhaustion.
+- Updated mining ToolBundle description and `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` Section 8 to distinguish indexed immutable snapshots from live SAP reads and retain raw CATEGORY/quantity interpretation guardrails. Updated `docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md` with implementation/test evidence.
+- Validation: combined PPDS analytics, mining ES/search and report contract/runtime pagination/orchestrator suite -> 175 passed, 1 skipped in 0.70s. Ruff PASS, py_compile PASS, git diff --check PASS.
+- Runtime status: the active MES MCP service environment has MES_MCP_ES_ENABLED=true. Executed the public handler directly through the existing MiningElasticsearchClient against the existing dedicated index: exact snapshot 20261214T190813Z + order 000001028255 returned 1,680 hits in two PIT/search_after pages (1,000 + 680); both pages status OK, actual index mining_ztb_ppds_history, fixed MANDT/source/snapshot filters verified, terminal page_exhausted=true and PIT cursor closed. This was a read-only ES query; no SAP/Oracle query or ES mutation. The HTTP MCP service was not restarted, so live MCP tool discovery/registration remains PENDING controlled reload.
+- Workspace delta: `src/mes_mcp/tools/mining.py` modified; `tests/test_ppds_history_analytics.py` added (untracked); `rag/sap/PPDS_HISTORY_PAGING_AND_MINING_CONTRACT.md` modified; `docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md` appended (untracked); `.cline/task/current.md` appended. All existing unrelated dirty/untracked files preserved; no deletes, stage/reset/clean/stash/checkout/commit/push.
+
+
+## PPDS API workspace reconciliation — 2026-12-15
+
+- Final worktree readback showed additional concurrent dirty changes not present in the initial status snapshot for this run: src/mes_mcp/connectors/oracle_mes.py and tests/test_oracle_mes.py, plus a new Section 8 in the already-dirty PPDS paging contract. Their diffs were inspected at a high level and left untouched; they are not attributed to this PPDS API implementation or included in its 183-pass regression result.
+- A separate PPDS API implementation checkpoint section was also present after this run's checkpoint. It was preserved; this run's independently captured regression result remains 183 passed, 1 skipped.
+- Final status: PPDS API source/test/checkpoint work preserved; additional concurrent worktree edits preserved; no staged changes and no Git history operations.
+
+
+## PPDS History Analytics live indexed-snapshot smoke — END — 2026-12-15T12:46+07:00
+
+- Rechecked the running MES MCP HTTP service process environment (secret values not read): `MES_MCP_ES_ENABLED=true`; service PID 2566 remains active. The earlier note that ES was disabled was incorrect and is superseded by this live runtime observation.
+- Executed `_ppds_history_analytics()` directly from the current source through the existing `MiningElasticsearchClient` wrapper, using exact snapshot `20261214T190813Z`, exact order `1028255`, and page size 1,000. This used the approved existing ES client/search_page path, not a raw HTTP/direct ES client.
+- Page 1: status OK, 1,000 hits, `has_more=true`, returned PIT/search_after cursor. Page 2 with the unchanged scope/cursor: status OK, 680 hits, total_hits=1,680, actual index `mining_ztb_ppds_history`, fixed filters MANDT=500, _source_client=500, _source_object=ZTB_PPDS_HISTORY, exact _snapshot_id, `page_exhausted=true`, no next cursor. The terminal page closed the PIT. No row payloads were emitted in the verification output.
+- This is live indexed-snapshot evidence only. No SAP/Oracle query, ES index/document write/delete, service restart, configuration change, or production business-data mutation occurred.
+- API source, bundle descriptor and local handler registration are verified. The running HTTP MCP process was not restarted/reloaded, so live MCP tool discovery/registration remains PENDING its normal controlled reload window.
+- Validation evidence remains: 175 passed, 1 skipped in the focused combined regression suite; Ruff, py_compile and git diff --check PASS. The existing broader checkpoint records 183 passed, 1 skipped across 12 test files.
+- Overall PPDS History Analytics API status: IMPLEMENTED; local tests PASS; live indexed handler smoke PASS; live MCP registration UNVERIFIED/PENDING controlled reload. Existing dirty/untracked files and all unrelated changes remain preserved.
+
+## PPDS History Analytics runtime discovery — START — 2026-12-15T12:38:22+07:00
+
+- START: Revalidated Primary FVN-NB-151 and target FVN-ML-001 identity through RDC; canonical workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a. Existing dirty/untracked workspace preserved.
+- Scope: inspect running MES MCP HTTP and Local Cline MCP discovery topology, determine whether the changed mining bundle can be verified without restarting services, then perform a read-only tool-list/smoke check only if a supported live MCP route is established. No service restart, config/credential changes, SAP/Oracle queries, ES writes, or production mutation.
+- Existing evidence: direct current-source handler PIT smoke was previously recorded as 1,680 rows over two pages, terminal page exhausted; live MCP process discovery remains pending.
+
+## PPDS History Analytics runtime discovery — END — 2026-12-15T12:39:13+07:00
+
+- Live discovery used the installed FastMCP Client against the running loopback Streamable HTTP endpoint http://127.0.0.1:8000/mcp; MCP initialization and tools/list succeeded.
+- Runtime registry returned 145 tools. Exact-name lookup for ppds_history_analytics returned 0 matches. This is direct evidence that the currently running HTTP MCP process has not loaded/published the new PPDS analytics bundle. Local ToolDescriptor/handler registration tests and direct current-source handler PIT smoke do not establish live runtime availability.
+- Service topology: mes-mcp-http.service runs /home/jason_nguyen/mes-mcp/.venv/bin/python -m mes_mcp, loopback listener 127.0.0.1:8000, MainPID 2566, ActiveEnterTimestamp 2026-12-14 15:33:27 +07, NRestarts=0. Its process predates the PPDS API implementation checkpoint. FastMCP server is constructed once at process startup; no source hot-reload mechanism was identified in the inspected entrypoint/unit.
+- Local Cline MCP remains a separate service on 10.100.10.156:8765; no action was taken against it. The 406 response to a plain GET on /mcp is normal for a Streamable HTTP MCP endpoint; the FastMCP Client handshake and tools/list succeeded.
+- Disposition: live MCP discovery BLOCKED pending an explicitly scheduled controlled restart/reload of the local loopback MES MCP service. No restart was attempted because the preceding execution boundary explicitly prohibited self-initiated service restart. No config/credential changes, SAP/Oracle queries, ES writes/deletes, worker/timer activation, RAG publication, or Git history operation.
+- Checkpoint repair: corrected the malformed workspace/branch/HEAD text in this run's START entry; verified the entry now records /home/jason_nguyen/mes-mcp, main, HEAD 3882d93a.
+- Workspace delta for this discovery run: only .cline/task/current.md and docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md appended/updated for START/END evidence; no source, test, config, service, or data files changed. Existing dirty/untracked files preserved; no deletes, staging, reset, clean, stash, checkout, commit or push.
+
+
+## PPDS Analytics MCP runtime discovery — START — 2026-12-15T12:48+07:00
+
+- Revalidated Primary FVN-NB-151 and target FVN-ML-001 through the authorized RDC route. Canonical workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing dirty/untracked work preserved.
+- Read-only MCP protocol discovery against the running loopback endpoint `http://127.0.0.1:8000/mcp` initialized successfully and returned 145 tools; `ppds_history_analytics` was NOT registered in the running process.
+- Runtime process PID 2566 started 2026-12-14 15:33:27 +07, before the new source file mtime 2026-12-15 12:34:35 +07. Unit has no ExecReload and `CanReload=no`; no in-place reload mechanism is configured.
+
+## PPDS Analytics MCP runtime discovery — END — 2026-12-15T12:49+07:00
+
+- Confirmed the running HTTP MCP registry is stale: MCP `initialize` + `tools/list` returns 145 tools and does not include `ppds_history_analytics`. This is direct protocol discovery only; no tool call, business-data query or mutation was performed.
+- `mes-mcp-http.service` is active (PID 2566), started before the source change; `ExecReload` is empty and `CanReload=no`. Therefore a controlled service restart is required to load the new tool registration; no hot-reload route exists.
+- No restart/reload was executed because service restart is outside the previously authorized no-service-action scope. Worker service and timer remain inactive/dead/disabled. No config, credential, ES index/document, SAP/Oracle data or Git history action occurred.
+- Disposition: API source, local tests and direct current-source indexed smoke PASS; running MCP registration BLOCKED pending explicit authorization for controlled `systemctl --user restart mes-mcp-http.service` followed by tools/list verification. This does not imply worker/timer activation.
+- Workspace change for this discovery checkpoint only: `.cline/task/current.md` appended with START/END evidence. No source/test/config file changed in this step; no files deleted or staged.
+
+## PPDS History Analytics controlled MCP reload — START — 2026-12-15T12:39:46+07:00
+
+- Explicit user authorization received to restart only `mes-mcp-http.service` on FVN-ML-001, then verify runtime discovery and a bounded read-only MCP smoke. Scope excludes Local Cline MCP, chatbot proxy, watchdog, worker/timer, RAG publisher, SAP/Oracle and Elasticsearch mutations.
+- Revalidated Primary FVN-NB-151 through RDC and target FVN-ML-001; Ubuntu 24.04, user jason_nguyen, workspace `/home/jason_nguyen/mes-mcp`, branch `main`, HEAD `3882d93a`. Existing dirty/untracked worktree preserved.
+- Pre-restart service status, PID, listener, recent journal and health routes inspected before action.
+
+## PPDS Analytics controlled MCP service restart — START — 2026-12-15T12:50+07:00
+
+- User explicitly authorized restarting only `mes-mcp-http.service` on FVN-ML-001, then verifying MCP tools/list, input schema and a read-only runtime smoke call. No other service restart and no worker/timer activation authorized.
+- Revalidated target via Primary RDC route, repository root /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a4dc0ddd14130c61c43b43111121d4558. Existing worktree changes preserved.
+
+## PPDS History Analytics controlled MCP reload — END — 2026-12-15T12:40:31+07:00
+
+- Explicit user authorization was received; restarted only mes-mcp-http.service via systemctl --user restart. No other service/process was restarted or changed. Service returned active; runtime properties: MainPID=3186414; NRestarts=0; ExecMainStatus=0; ActiveEnterTimestamp=Tue 2026-12-15 12:39:51 +07. Listener remains loopback-only at 127.0.0.1:8000.
+- Live MCP discovery after restart succeeded using FastMCP Client over Streamable HTTP. Registry increased from 145 to 146 tools and now exposes exactly one ppds_history_analytics tool with the expected snapshot/order/material/category/page-size/sort/cursor schema and read-only indexed-snapshot description.
+- Live MCP tool invocation PASS: snapshot 20261214T190813Z, order 1028255, size 10 -> status=OK, index mining_ztb_ppds_history, 10 hits, total_hits=1,680; fixed filters MANDT=500, _source_client=500, _source_object=ZTB_PPDS_HISTORY, exact _snapshot_id and normalized ORDNO=000001028255 verified.
+- Full MCP pagination smoke PASS using the tool returned next_cursor: page 1 returned 1,000 hits, total_hits=1,680, has_more=true; page 2 returned 680 hits, total_hits=1,680, has_more=false, no next cursor. Both MCP calls returned is_error=false and status=OK. This proves the live registered tool and PIT/search_after cursor path through MCP; no row payloads were retained in this checkpoint.
+- Scope boundary: read-only query against the already indexed immutable PPDS snapshot. No live SAP/Oracle query, ES index/document write/delete, service/config/credential mutation beyond the authorized single service restart, worker/timer activation, RAG publication, chatbot/local-cline/watchdog restart, or Git history operation.
+- Validation: previous implementation regression remains 183 passed, 1 skipped; Ruff, py_compile and git diff --check were previously PASS. This run adds direct live MCP registry, tool invocation and complete two-page pagination evidence; no source/test code changed during reload.
+- Workspace delta for this reload: .cline/task/current.md and docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md receive START/END evidence only. No source, tests, configuration, data or report-export artifacts changed. No deletions, staging, reset, clean, stash, checkout, commit or push. Existing dirty/untracked changes preserved.
+
+## PPDS Analytics MCP runtime verification — END — 2026-12-15T12:51+07:00
+
+- User authorized restarting only mes-mcp-http.service and verifying runtime discovery/schema/smoke. At execution preflight, the service was already running as PID 3186414 with ExecMainStartTimestamp 2026-12-15 12:39:51 +07, after mining.py source mtime 12:34:35 +07. Therefore the current process had already loaded the new code; no additional restart was performed to avoid unnecessary endpoint disruption. systemd reports ActiveState=active, SubState=running, NRestarts=0. No other service was restarted.
+- MCP Streamable HTTP initialize + tools/list succeeded. Registry returned 146 tools and included exact tool name ppds_history_analytics. Input schema verified: required snapshot_id:string; optional order_no:string|null, material_no:string|null, category:string|null, cursor_json:string|null; size:integer default 100; sort_order:string default asc.
+- Read-only runtime smoke called the published MCP tool, not the local Python handler: snapshot_id=20261214T190813Z, order_no=1028255, size=1000, sort_order=asc. Page 1 status OK, 1,000 hits, total_hits=1,680, has_more=true, page_exhausted=false, next cursor present. Exact source metadata: INDEXED_SAP_ES, SAPSR3.ZTB_PPDS_HISTORY@S4, client 500, index mining_ztb_ppds_history; exact filters MANDT=500, ORDNO=000001028255, _source_client=500, _source_object=ZTB_PPDS_HISTORY, _snapshot_id=20261214T190813Z.
+- Continued through the returned pagination.next_cursor with the same scope. Page 2 status OK, 680 hits, total_hits=1,680, has_more=false, page_exhausted=true, no next cursor. This confirms full runtime pagination and terminal-page semantics. An initial smoke assertion expected top-level fields; the actual response contract nests pagination under pagination. The check was corrected to the published schema and both page assertions passed; no code change was required.
+- Worker service and timer remained inactive/dead/disabled. No service other than the already-running HTTP service was touched; no worker/timer activation, config/credential change, SAP/Oracle query, ES index/document mutation, SQLite operation or Git history operation.
+- Validation: MCP initialize/tools/list PASS; tool registration PASS (146 total); input schema PASS; runtime first page PASS; runtime terminal page PASS; git diff --check PASS.
+- Workspace delta for this milestone: only .cline/task/current.md appended with START/END checkpoint. No source, tests, configs, service units or data files modified/deleted. Existing concurrent dirty/untracked files preserved. No staging or Git history action.
+
+## PPDS History report orchestration integration — START — 2026-12-15T12:41:54+07:00
+
+- START: Revalidated Primary FVN-NB-151 and target FVN-ML-001 through authorized RDC route; host FVN-ML-001, Ubuntu 24.04.5, user jason_nguyen, workspace /home/jason_nguyen/mes-mcp, branch main, HEAD 3882d93a. Existing dirty/untracked worktree preserved.
+- Objective: integrate the verified read-only ppds_history_analytics MCP handler into the governed MES/MOM report planner/runtime, with exact snapshot_id plus at least one selective order/material/raw-category filter, bounded pagination, explicit completeness/provenance and report output. Preserve six existing report flows and all current changes.
+- Scope: local source/tests/docs only; no service restart, worker/timer activation, SAP/Oracle live query, Elasticsearch write/delete, config/credential change, or production mutation.
+- Inspect: current ReportKind, request validation, source-policy mapping, report planner/executor, runtime handler map, intelligence MCP tool routing, and focused tests.
+
+## PPDS History report orchestration integration — END — 2026-12-15T12:44:49+07:00
+
+- Added governed ReportKind ppds_history, mapped to PART_MATERIAL scope and INDEXED_SAP_ES source policy. Planner requires exact snapshot_id and at least one selective exact order_no, material_no (including material/matnr aliases) or raw category filter. It produces one required ppds_history_analytics step; no SAP live query or RAG lookup is added for this report.
+- Added the ppds_history_analytics runtime adapter to the report handler map. It follows the native JSON PIT cursor contract, reads at most 20 pages x 1,000 hits, detects missing/repeated cursors and duplicate document IDs, preserves source/index/scope/total/page provenance, and only reports page_exhausted/scope_complete when the source explicitly exhausts the cursor. A budget or source error remains PARTIAL/ERROR, never an empty verified result.
+- Added explicit source-profile authorization for ppds_history_analytics under INDEXED_SAP_ES and report metadata describing snapshot-vs-row timestamp semantics, raw CATEGORY, planning-snapshot quantities and limitations. Existing six report flows retain their behavior.
+- Updated mes_intelligence_report description/routing to accept report_kind=ppds_history; PPDS reports skip unrelated RAG lookup and execute through MESMOMReportService.
+- New tests: tests/test_reports_ppds_history.py (280 lines after formatting), covering mandatory exact scope, order/material/category planning, indexed source authorization, cursor pagination, page-budget partial status, duplicate detection, error classification, report-service assembly and MCP tool routing.
+- Regression: pytest report suite plus PPDS analytics/mining/registry regression -> 351 passed, 1 skipped in 3.11s.
+- Live indexed report smoke through MESMOMReportService -> status=complete, source_profile=indexed_sap_es, source_status=verified, 1,680 rows / 1,680 total_hits, 2 pages, page_exhausted=true, scope_complete=true, pagination_status=EXHAUSTED. Exact fixed client/source/snapshot/order filters confirmed; read_only=true; no SAP/Oracle live query.
+- In-process FastMCP Client E2E through mes_intelligence_report -> is_error=false, report_status=complete, 1,680 rows, 2 pages, full scope complete. This uses current workspace source and the existing indexed snapshot; no source row payloads were retained in the checkpoint.
+- Ruff check PASS for all six changed/new Python files; Ruff format check PASS for the new test file; py_compile PASS; git diff --check PASS.
+- Runtime boundary: no restart of mes-mcp-http.service in this milestone. The currently running HTTP process was not reloaded after these local source changes; in-process MCP integration is verified, but live HTTP publication of the new ppds_history report_kind remains PENDING a separately authorized controlled restart. The previously loaded ppds_history_analytics tool itself remains available from the earlier successful restart.
+- Workspace delta: modified src/mes_mcp/reports/contracts.py, src/mes_mcp/reports/agents.py, src/mes_mcp/reports/orchestrator.py, src/mes_mcp/reports/runtime.py, src/mes_mcp/tools/intelligence.py; added tests/test_reports_ppds_history.py; appended this checkpoint and docs/reports/PPDS_HISTORY_LIVE_REFRESH_2026-12-15.md. No deletes, config/credential changes, ES writes/deletes, SAP/Oracle writes/queries, service restart, worker/timer activation, staging, reset, clean, stash, checkout, commit or push. All pre-existing dirty/untracked files preserved.
+
+## PPDS History report HTTP publish — START — 2026-12-15T12:46:04+07:00
+
+- User explicitly authorized restarting only mes-mcp-http.service on FVN-ML-001, then verifying MCP tools/list and live HTTP E2E for mes_intelligence_report report_kind=ppds_history.
+- Primary device FVN-NB-151 / device ID 271e3978-d450-4d25-bd2f-dc60a0b2ba2b; RDC route mes-rdc exec mes-mcp; target FVN-ML-001, Ubuntu 24.04.5 LTS, user jason_nguyen; workspace /home/jason_nguyen/mes-mcp; branch main; HEAD 3882d93a.
+- Pre-restart service active/running PID 3186414, NRestarts=0. Worker service inactive/dead; no PPDS timer listed. Restrict all service operations to mes-mcp-http.service only.
+- Scope: restart target HTTP service, inspect MCP registry/schema, execute read-only report query for snapshot 20261214T190813Z and order 1028255, verify 1,680 rows/two pages/full exhaustion. No worker/timer activation, no other service restart, no SAP/Oracle live query or write, no ES index/document mutation, no config/credential changes, no Git history operations.
+
+## PPDS History report HTTP publish — END — 2026-12-15T12:46:32+07:00
+
+- Restarted exactly mes-mcp-http.service via systemctl --user restart mes-mcp-http.service after explicit user authorization. Post-restart service is active/running, MainPID=3197413 (changed from 3186414), NRestarts=0, ExecMainStatus=0, ActiveEnterTimestamp=2026-12-15 12:46:04 +07. Loopback listener verified on 127.0.0.1:8000.
+- No other service was restarted. PPDS mining worker remained inactive/dead. No PPDS timer appeared in systemctl --user list-timers --all; no worker/timer activation.
+- Live HTTP MCP Streamable client connected to http://127.0.0.1:8000/mcp. initialize/list_tools succeeded: 146 tools. Exact ppds_history_analytics and mes_intelligence_report names present.
+- Published ppds_history_analytics schema verified: required snapshot_id; optional order_no, material_no, category, size (default 100), sort_order (default asc), cursor_json. Published mes_intelligence_report schema verified and accepts report_kind/filter arguments; live_s4_enabled defaults false.
+- Live HTTP E2E called the published mes_intelligence_report with report_kind=ppds_history, snapshot_id=20261214T190813Z, order_no=1028255. Result: is_error=false, report_status=complete, report_kind=ppds_history, source_profile=indexed_sap_es, source_status=verified, row_count=1,680, reported_total_count=1,680, page_count=2, page_exhausted=true, scope_complete=true, pagination_status=EXHAUSTED, pagination_errors=[], index=mining_ztb_ppds_history, read_only=true. Fixed filters confirmed: MANDT=500, _source_client=500, _source_object=ZTB_PPDS_HISTORY, _snapshot_id=20261214T190813Z, ORDNO=000001028255. All assertions passed.
+- No SAP/Oracle live query/write, ES index/document mutation, config/credential change, worker/timer activation, or Git history operation. No source/test changes made in this publish step; only checkpoint/report evidence appended.
+- Status: HTTP publish COMPLETED; MCP discovery/schema COMPLETED; live HTTP report E2E COMPLETED; worker/timer untouched; no other service restart.
+
+
+## Workspace commit and origin sync — START — 2026-12-15
+
+- Revalidated Primary FVN-NB-151 through RDC and target FVN-ML-001 through `mes-rdc exec mes-mcp`; canonical repo `/home/jason_nguyen/mes-mcp`, branch `main`, pre-commit HEAD `3882d93a4dc0ddd14130c61c43b43111121d4558`.
+- `git fetch origin` completed. Local `main` and `origin/main` were aligned before commit (ahead 0 / behind 0). Worktree contained 41 modified tracked files and 23 untracked path entries; no staged files and no deletions.
+- Reviewed changed-file inventory, new evidence artifacts and sensitive-pattern scan. Runtime evidence files contain synthetic-only or read-only aggregate metadata; no private key/token pattern was found. No credentials or live business-row payloads are being staged.
+- Validation before commit: 22 focused test files -> 482 passed, 2 skipped. Python compileall PASS; `git diff --check` PASS. Ruff passes on the remaining changed/new Python files. Ruff reports 13 findings in three files, and comparison against HEAD proves all 13 are pre-existing baseline findings (3 in PPDS runner, 2 in oracle_mes connector, 8 in mining/es); no auto-fix or unrelated cleanup applied.
+- Scope: commit all existing intended workspace changes as one reviewed code/documentation/evidence changeset, then push `main` to `origin`. No production action, credentials, service state, SQLite data or ES business data will be changed.

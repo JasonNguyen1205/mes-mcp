@@ -1,0 +1,26 @@
+{
+  "status": "PASS",
+  "test_mode": "synthetic_source_snapshots_and_manifests",
+  "logical_window_days": 180,
+  "retention_cutoff": "2026-06-15T00:00:00+00:00",
+  "anchor_baseline_id": "base-1",
+  "retained_snapshots": [
+    "snap-1",
+    "snap-2",
+    "snap-3",
+    "snap-4"
+  ],
+  "target_snapshot_id": "snap-4",
+  "replayed_baseline_id": "base-2",
+  "schema_contract_version": "v2",
+  "replayed_row_count": 3,
+  "applied_delta_events": 3,
+  "full_source_snapshot_row_count": 3,
+  "replay_parity": true,
+  "schema_change_handled_by_new_baseline": "PASS",
+  "delete_authorization_required": "PASS",
+  "production_data_used": false,
+  "deletion_performed": false,
+  "focused_tests": "77 passed",
+  "full_mes_mcp_suite": "1566 passed, 2 skipped, 1 existing Authlib deprecation warning"
+}

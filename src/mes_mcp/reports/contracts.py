@@ -54,7 +54,7 @@ SOURCE_PROFILE_DENY_LIVE_S4_IN_DEFAULT = True
 
 
 class ReportKind(str, Enum):
-    """Six governed MES/MOM report families defined by the project contracts."""
+    """Governed MES/MOM report families, including indexed PPDS history."""
 
     TRACEABILITY = "traceability"
     PRODUCTION_ORDER = "production_order"
@@ -62,6 +62,7 @@ class ReportKind(str, Enum):
     EFFICIENCY_OEE = "efficiency_oee"
     TECHNICAL_PROCESS = "technical_process"
     CONTINUOUS_IMPROVEMENT = "continuous_improvement"
+    PPDS_HISTORY = "ppds_history"
 
 
 class ReportEntityType(Enum):

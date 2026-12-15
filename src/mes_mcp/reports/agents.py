@@ -40,7 +40,7 @@ AGENT_REGISTRY = MappingProxyType({
     "mes_orchestrator": AgentContract(
         "mes_orchestrator", "Resolve intent, plan evidence, route specialists and reconcile results.",
         ("all_supported_reports",), _COORDINATOR,
-        ("oracle_mes_*", "sap_query_mined_data", "sap_knowledge_search", "sap_order_component_requirements"),
+        ("oracle_mes_*", "sap_query_mined_data", "ppds_history_analytics", "sap_knowledge_search", "sap_order_component_requirements"),
         max_steps=24, max_pages_per_source=200,
     ),
     "mes_reporting": AgentContract(
@@ -128,7 +128,10 @@ def validate_agent_tool_access(
     elif source_profile == SourceProfile.LIVE_MES:
         profile_tool_ok = tool.startswith("oracle_mes_") or tool.startswith("mes-mcp__oracle_mes_")
     elif source_profile == SourceProfile.INDEXED_SAP_ES:
-        profile_tool_ok = tool in {"sap_query_mined_data", "mes-mcp__sap_query_mined_data"}
+        profile_tool_ok = tool in {
+            "sap_query_mined_data", "mes-mcp__sap_query_mined_data",
+            "ppds_history_analytics", "mes-mcp__ppds_history_analytics",
+        }
     elif source_profile == SourceProfile.GENERAL_SAP_REF:
         profile_tool_ok = tool in {
             "sap_knowledge_search", "mes-mcp__sap_knowledge_search",

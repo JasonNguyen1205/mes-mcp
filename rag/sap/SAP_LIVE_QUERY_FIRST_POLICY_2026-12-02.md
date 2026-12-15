@@ -1,3 +1,9 @@
+---
+is_current: true
+category: live_sap_access_policy
+event_date: "2026-12-05"
+---
+
 # SAP Live Read-Only Access and Schema Discovery Policy — 2026-12-05
 
 **ACTIVE AUTHORIZATION.** This policy authorizes live SAP S/4 read-only and DDIC/catalog metadata access through authenticated Local Cline MCP → unified MES MCP. When current SAP facts are required, use live SAP. Keep all existing safeguards: allowlists, SELECT/WITH only, verified metadata, binds, narrow predicates, bounded deterministic pagination, explicit timeouts. The Material Readiness background worker/miner remains paused unless explicitly re-enabled.

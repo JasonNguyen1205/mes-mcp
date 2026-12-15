@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_order_case_assessment
+event_date: "2026-10-22"
+---
+
 # Historical Material Readiness Case — SAP Production Order 000001030275
 
 **Assessment date:** 2026-10-22  

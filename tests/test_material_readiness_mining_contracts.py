@@ -10,12 +10,10 @@ cannot be proved. No live SAP/MES/Oracle/Elasticsearch queries.
 from __future__ import annotations
 
 import sys
-import json
 import datetime as dt
 import hashlib
 import re
 from pathlib import Path
-from typing import Any, Mapping
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
@@ -33,9 +31,15 @@ ALL_OBJECT_TYPES = tuple(s.name.split("@")[0].split(".")[-1] for s in ALL_SCOPES
 
 def test_all_scopes_are_frozen_dataclasses():
     """Every scope is immutable — no accidental mutation of safety notes."""
-    from dataclasses import fields as dc_fields
+    from dataclasses import FrozenInstanceError
+
     for scope in ALL_SCOPES:
         assert isinstance(scope, SourceScope)
+        try:
+            scope.name = "MUTATED"
+        except FrozenInstanceError:
+            continue
+        raise AssertionError(f"{scope.name} must be immutable")
 
 
 def test_all_scopes_have_required_attributes():

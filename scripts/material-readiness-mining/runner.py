@@ -751,11 +751,11 @@ def _build_single_key_query(
             raise ValueError(f"{source} cursor must contain {cursor_column}")
         binds["after_cursor"] = after[0]
         keyset = f" AND {cursor_column} > :after_cursor"
-    sql = (
-        f"SELECT {selected_fields} FROM {source} WHERE {client_column} = :client "
-        f"AND {plant_column} = :plant AND {material_column} = :material"
-        + keyset + f" ORDER BY {cursor_column} ASC"
-    )
+    where = f"{client_column} = :client"
+    if plant_column != client_column:
+        where += f" AND {plant_column} = :plant"
+    where += f" AND {material_column} = :material"
+    sql = f"SELECT {selected_fields} FROM {source} WHERE {where}" + keyset + f" ORDER BY {cursor_column} ASC"
     return sql, binds
 
 
@@ -777,7 +777,9 @@ def _build_mara_query(material: str, after: tuple[Any, ...] | None, size: int) -
 
 def _build_material_builder(source: str, fields: str, client_column: str, plant_column: str,
                             material_column: str, cursor_column: str, material: str):
-    base = {"client": MANDT, "plant": PLANT, "material": material}
+    base = {"client": MANDT, "material": material}
+    if plant_column != client_column:
+        base["plant"] = PLANT
     def builder(after: tuple[Any, ...] | None, size: int) -> tuple[str, Mapping[str, Any]]:
         return _build_single_key_query(
             source=source, selected_fields=fields, client_column=client_column,
@@ -1096,33 +1098,6 @@ def _build_eban_query_impl(
         base_binds={"client": MANDT, "plant": PLANT, "material": material},
         cursor_columns=("BANFN", "BNFPO"), after=after,
     )
-def make_fetcher(
-    caller: LocalUnifiedMcpToolCaller,
-    *, source: str,
-    columns: tuple[str, ...],
-    directions: tuple[str, ...],
-    schema_id: str,
-    builder: Any,
-    page_size: int = PAGE_SIZE,
-    expressions: tuple[str, ...] | None = None,
-) -> UnifiedMcpPageFetcher:
-    """Return a standard UnifiedMcpPageFetcher for any source.
-
-    EBAN LOEKZ/STATU filtering is done in on_page after complete keyset traversal,
-    not inside the page fetcher, so cursor advancement always sees raw rows.
-    """
-    return UnifiedMcpPageFetcher(
-        tool_call=caller,
-        query_builder=builder,
-        page_size=page_size,
-        cursor_columns=columns,
-        verified_columns=columns,
-        schema_evidence_id=schema_id,
-        cursor_directions=directions,
-        cursor_predicate_expressions=expressions,
-    )
-
-
 def _build_ekpo_query(material: str, after: tuple[Any, ...] | None, size: int) -> tuple[str, Mapping[str, Any]]:
     return _build_lexicographic_query(
         source="SAPSR3.EKPO@S4",
@@ -1419,6 +1394,7 @@ def make_fetcher(
     page_size: int = PAGE_SIZE,
     expressions: tuple[str, ...] | None = None,
 ) -> UnifiedMcpPageFetcher:
+    """Build the single standard fetcher; EBAN status filtering stays post-page."""
     return UnifiedMcpPageFetcher(
         caller,
         builder,
@@ -2761,7 +2737,6 @@ def main() -> int:
             marm_rows_by_material: dict[str, list[dict[str, Any]]] = {}
             for component in material_scope_by_key.values():
                 material = component["material_no"]
-                material_tag = material.lstrip("0") or "0"
                 material_streams: dict[str, Any] = {}
                 for source, object_name, fields, client_col, plant_col, mat_col, cursor_col, columns, schema_id, builder_factory in [
                     ("SAPSR3.MARA@S4", "MARA", "MANDT, MATNR, MTART, MEINS, MATKL, LVORM, XCHPF", "MANDT", "MANDT", "MATNR", "MATNR", ("MATNR",), "SAPSR3.MARA live DDIC verified 2026-12-07", lambda m: (lambda after, size: _build_mara_query(m, after, size))),

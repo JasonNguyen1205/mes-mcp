@@ -13,6 +13,7 @@ from mes_mcp.connectors.oracle_mes import (
     _table,
     database_link_status,
     so_station_wip_by_routing,
+    _pool,
 )
 
 
@@ -91,6 +92,40 @@ class OracleMesScopeTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "ORACLE_POOL_MIN"):
                 OraclePoolConfig.from_environment()
 
+    def test_pool_factory_applies_configured_min_max_and_wait_timeout(self) -> None:
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        values = {
+            "DB_USER": "mes_ro",
+            "DB_PASSWORD": "offline-secret",
+            "DB_HOST": "oracle.example",
+            "DB_PORT": "1521",
+            "DB_SERVICE": "MES",
+            "ORACLE_POOL_MIN": "2",
+            "ORACLE_POOL_MAX": "8",
+            "ORACLE_POOL_WAIT_TIMEOUT_MS": "7000",
+        }
+        captured = {}
+
+        def create_pool(**kwargs):
+            captured.update(kwargs)
+            return object()
+
+        fake_oracledb = SimpleNamespace(create_pool=create_pool)
+        with (
+            patch.dict("os.environ", values, clear=True),
+            patch.dict(sys.modules, {"oracledb": fake_oracledb}),
+        ):
+            pool = _pool()
+
+        self.assertIsNotNone(pool)
+        self.assertEqual(captured["min"], 2)
+        self.assertEqual(captured["max"], 8)
+        self.assertEqual(captured["wait_timeout"], 7000)
+        self.assertEqual(captured["dsn"], "oracle.example:1521/MES")
+        self.assertEqual(captured["user"], "mes_ro")
+        self.assertEqual(captured["password"], "offline-secret")
 
     def test_routing_wip_classifies_exact_order_no_data_as_not_found(self) -> None:
         from types import SimpleNamespace

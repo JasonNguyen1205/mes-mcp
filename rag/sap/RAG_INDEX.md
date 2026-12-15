@@ -1,3 +1,9 @@
+---
+is_current: true
+category: canonical_index
+reviewed_at: "2026-12-14"
+---
+
 # SAP Knowledge Index
 
 ## Active SAP/S4 live-read authorization (2026-11-25)

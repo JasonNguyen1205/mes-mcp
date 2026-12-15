@@ -30,6 +30,8 @@ from ..query_timeout import (
 
 # Primary unified query tool — always permitted for production reads.
 _UNIFIED_QUERY_NAME = "oracle_mes_read_only_query"
+# The bridge response identifies the provider-qualified tool registered by mes_bridge.MES_MCP_TOOL.
+_UNIFIED_QUERY_SOURCE_TOOL = "mes_mcp-oracle_mes_read_only_query"
 _UNIFIED_CLINE_NAME = f"mes-mcp__{_UNIFIED_QUERY_NAME}"
 
 # Public-facing identifiers — used by tests and other modules to reference the unified query tool.
@@ -358,6 +360,13 @@ class AuthenticatedLocalClineToolCaller:
                 status = str(batch.get("status") or status).lower()
                 if status in _TERMINAL:
                     break
+        except asyncio.CancelledError:
+            if status not in _TERMINAL:
+                try:
+                    await asyncio.shield(client.call("task_cancel", {"task_id": task_id}))
+                except (Exception, asyncio.CancelledError):
+                    logger.warning("Unable to confirm Local Cline task cancellation after caller cancellation")
+            raise
         except Exception:
             if status not in _TERMINAL:
                 try:
@@ -475,7 +484,7 @@ class AuthenticatedLocalClineBridgeCaller(AuthenticatedLocalClineToolCaller):
                 raise PaginationContractError("Local Cline bridge returned no structured response")
             if (
                 response.get("result_type") != "mes_read_only_query"
-                or response.get("source_tool") != _UNIFIED_QUERY_NAME
+                or response.get("source_tool") != _UNIFIED_QUERY_SOURCE_TOOL
                 or "result" not in response
             ):
                 raise PaginationContractError(

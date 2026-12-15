@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_ddic_metadata_snapshot
+event_date: "2026-11-30"
+---
+
 # ZTB_PPDS_HISTORY — SAP DDIC Metadata (2026-11-30)
 
 **Object:** `SAPSR3.ZTB_PPDS_HISTORY@S4`  
@@ -51,6 +57,8 @@ Task: `task-28dee9853b98` (completed 2026-11-30). The approved `sap_object_colum
 - A separate catalog metadata attempt timed out with DPY-4011; that timeout is inconclusive.
 
 The workbook contains 123 field definitions while the live metadata scan reported 135 columns. Preserve this as a source-layer discrepancy; do not merge or overwrite one inventory with the other. The common order-field definitions agree on the names and character lengths above.
+
+<!-- rag-status: current -->
 
 ## Query and modeling guardrails
 

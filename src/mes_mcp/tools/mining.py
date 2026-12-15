@@ -10,9 +10,9 @@ from __future__ import annotations
 
 import json
 import logging
-import time
+import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 from ..bundles import ToolBundle
 from ..config import AppSettings
@@ -146,42 +146,13 @@ def _validate_search_size(size: int) -> int:
 
 
 def _run_async_safely(coro):
-    """Run an async operation from sync MCP handlers via EventDrivenRunner when available.
+    """Run an async operation from a synchronous MCP handler.
 
-    Falls back to thread pool isolation if the runner is unavailable (backward compatible).
-    This replaces direct ThreadPoolExecutor usage with event-chain dispatch for bounded retries.
+    Keep the async client's connect/search/close lifecycle on one event loop.
+    If the caller already owns a running loop, isolate the coroutine in a
+    worker thread with its own loop rather than trying to nest run_until_complete.
     """
     import asyncio
-
-    # Attempt EventDrivenRunner dispatch first (bounded retries/backoff).
-    try:
-        from ..runner.chain import EventDrivenRunner, ChainBuilder
-        if not asyncio.get_running_loop():
-            raise RuntimeError("no running loop — use direct execution")
-        # Build a minimal chain for the ES I/O operation.
-        chain = ChainBuilder(label="es_mining_operation").add_step(
-            label="es_io", worker="elasticsearch_client", request={}, retry=None,
-        ).build()
-        runner = EventDrivenRunner(store=None)
-        cid = runner.deploy_definition(chain)
-
-        async def _es_runner(event_id: str, request: dict, event) -> dict:
-            # Execute the provided coroutine inside the chain context.
-            return await coro  # type: ignore[misc]
-
-        import inspect
-        if asyncio.iscoroutine(coro):
-            result = asyncio.get_running_loop().run_until_complete(
-                runner.execute(cid, _es_runner)
-            )
-            if result.get("status") and isinstance(result["status"], dict):
-                # Chain completed; unwrap the inner coroutine result.
-                pass  # Already returned above via await
-        return result
-
-    except (ImportError, RuntimeError, TypeError):
-        # Runner unavailable — fall back to thread pool isolation (backward compatible).
-        pass
 
     try:
         asyncio.get_running_loop()
@@ -368,6 +339,200 @@ def _sap_query_mined_data(
     return hits
 
 
+_PPDS_SNAPSHOT_ID_RE = re.compile(r"^\d{8}T\d{6}Z$")
+_PPDS_MAX_PAGE_SIZE = 1000
+
+
+def _ppds_history_analytics(
+    *,
+    snapshot_id: str,
+    order_no: str | None = None,
+    material_no: str | None = None,
+    category: str | None = None,
+    size: int = 100,
+    sort_order: str = "asc",
+    cursor_json: str | None = None,
+) -> dict[str, Any]:
+    """Read one bounded page from the immutable indexed PPDS history snapshot."""
+    from datetime import datetime
+
+    if not isinstance(snapshot_id, str) or not _PPDS_SNAPSHOT_ID_RE.fullmatch(snapshot_id):
+        return {
+            "status": "INVALID_SNAPSHOT_ID",
+            "error": "snapshot_id must use the exact YYYYMMDDTHHMMSSZ format",
+        }
+    try:
+        datetime.strptime(snapshot_id, "%Y%m%dT%H%M%SZ")
+    except ValueError:
+        return {
+            "status": "INVALID_SNAPSHOT_ID",
+            "error": "snapshot_id is not a valid UTC timestamp",
+        }
+
+    if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= _PPDS_MAX_PAGE_SIZE:
+        return {
+            "status": "INVALID_SIZE",
+            "error": f"size must be an integer between 1 and {_PPDS_MAX_PAGE_SIZE}",
+        }
+    if sort_order not in {"asc", "desc"}:
+        return {"status": "INVALID_SORT", "error": "sort_order must be asc or desc"}
+    if cursor_json is not None and (
+        not isinstance(cursor_json, str) or not cursor_json.strip()
+    ):
+        return {"status": "INVALID_CURSOR", "error": "cursor_json must be a non-empty JSON string"}
+
+    filters: dict[str, Any] = {
+        "MANDT": "500",
+        "_source_client": "500",
+        "_source_object": "ZTB_PPDS_HISTORY",
+        "_snapshot_id": snapshot_id,
+    }
+
+    if order_no is not None:
+        normalized_order = str(order_no).strip()
+        if not re.fullmatch(r"[0-9]{1,12}", normalized_order):
+            return {
+                "status": "INVALID_ORDER_NO",
+                "error": "order_no must contain 1 to 12 numeric characters",
+            }
+        filters["ORDNO"] = normalized_order.zfill(12)
+
+    if material_no is not None:
+        material = str(material_no).strip()
+        if not material:
+            return {
+                "status": "INVALID_MATERIAL_NO",
+                "error": "material_no must be non-empty when supplied",
+            }
+        filters["MATNR"] = material
+
+    if category is not None:
+        raw_category = str(category).strip()
+        if not raw_category:
+            return {
+                "status": "INVALID_CATEGORY",
+                "error": "category must be non-empty when supplied",
+            }
+        filters["CATEGORY"] = raw_category
+
+    if not any(field in filters for field in ("ORDNO", "MATNR", "CATEGORY")):
+        return {
+            "status": "MISSING_SCOPE",
+            "error": "Provide at least one exact filter: order_no, material_no, or category.",
+        }
+
+    settings = _es_settings_or_none()
+    if settings is None:
+        return {
+            "status": "ES_DISABLED",
+            "source": {
+                "profile": "INDEXED_SAP_ES",
+                "object": "SAPSR3.ZTB_PPDS_HISTORY@S4",
+                "client": "500",
+                "index": "mining_ztb_ppds_history",
+                "snapshot_id": snapshot_id,
+            },
+            "scope": {
+                "filters": filters,
+                "sort_by": "CREATE_DATE",
+                "sort_order": sort_order,
+            },
+            "hits": [],
+            "hits_count": 0,
+            "has_more": False,
+            "pagination": {
+                "page_size": size,
+                "total_hits": None,
+                "total_relation": None,
+                "has_more": False,
+                "page_exhausted": False,
+                "next_cursor": None,
+            },
+        }
+
+    try:
+        result = _run_async_safely(
+            _search_mined_data_async(
+                settings=settings,
+                query_text=None,
+                filters=filters,
+                object_type="ZTB_PPDS_HISTORY",
+                sort_by="CREATE_DATE",
+                size=size,
+                sort_order=sort_order,
+                cursor_json=cursor_json,
+            )
+        )
+    except Exception as exc:
+        logger.exception("PPDS history analytics search failed")
+        return {
+            "status": "ES_ERROR",
+            "error": f"{type(exc).__name__}: {exc}",
+            "hits": [],
+            "hits_count": 0,
+            "has_more": False,
+            "pagination": {
+                "page_size": size,
+                "total_hits": None,
+                "total_relation": None,
+                "has_more": False,
+                "page_exhausted": False,
+                "next_cursor": None,
+            },
+        }
+
+    if not isinstance(result, dict):
+        return {
+            "status": "ES_ERROR",
+            "error": "Unexpected PPDS history search result envelope",
+            "hits": [],
+            "hits_count": 0,
+            "has_more": False,
+            "pagination": {
+                "page_size": size,
+                "total_hits": None,
+                "total_relation": None,
+                "has_more": False,
+                "page_exhausted": False,
+                "next_cursor": None,
+            },
+        }
+
+    has_more = bool(result.get("has_more"))
+    response = dict(result)
+    response.update(
+        {
+            "source": {
+                "profile": "INDEXED_SAP_ES",
+                "object": "SAPSR3.ZTB_PPDS_HISTORY@S4",
+                "client": "500",
+                "index": result.get("index_name") or "mining_ztb_ppds_history",
+                "snapshot_id": snapshot_id,
+                "snapshot_id_semantics": "immutable capture identifier; distinct from row CREATE_DATE/CREATE_TIME",
+            },
+            "scope": {
+                "filters": filters,
+                "sort_by": "CREATE_DATE",
+                "sort_order": sort_order,
+            },
+            "pagination": {
+                "page_size": size,
+                "total_hits": result.get("total_hits"),
+                "total_relation": result.get("total_relation"),
+                "has_more": has_more,
+                "page_exhausted": not has_more if result.get("status") == "OK" else False,
+                "next_cursor": result.get("next_cursor"),
+            },
+            "interpretation": {
+                "category": "raw source code; no semantic mapping applied",
+                "quantity": "snapshot values; do not sum across history rows or snapshots",
+                "freshness": "indexed snapshot; not current live SAP state",
+            },
+        }
+    )
+    return response
+
+
 # ---------------------------------------------------------------------------
 # ToolBundle registration
 # ---------------------------------------------------------------------------
@@ -383,6 +548,9 @@ def build_mining_bundle() -> ToolBundle:
         ToolDescriptor(name="sap_query_mined_data", namespace="mining",
                        description="Search mined SAP data in Elasticsearch with exact filters (JSON string or object), explicit index/error status, sort direction, and bounded PIT/search_after pagination. Repeat the same query parameters with cursor_json from next_cursor to continue. Unscoped searches (both 'query_text' and 'object_type' empty with no filters) are rejected.",
                        tags=["sap", "mining", "search", "elasticsearch"]),
+        ToolDescriptor(name="ppds_history_analytics", namespace="mining",
+                       description="Read-only, snapshot-scoped PPDS history analytics from the dedicated indexed ZTB_PPDS_HISTORY source. Requires snapshot_id; fixes SAP client 500 and source object; supports exact order_no, material_no and raw category filters with bounded PIT/search_after pagination. Does not query live SAP or aggregate snapshot quantities.",
+                       tags=["sap", "ppds", "history", "analytics", "elasticsearch"]),
     )
 
     def register(server, settings: AppSettings, library) -> None:
@@ -418,4 +586,24 @@ def build_mining_bundle() -> ToolBundle:
                 cursor_json=cursor_json,
             )
 
-    return ToolBundle(name="mining", description="Mining service — read-only index inventory, coverage, and ES-based mined-data search.", tools=tools, register=register)
+        @server.tool(name="ppds_history_analytics", description="Read-only snapshot-scoped PPDS history analytics from the dedicated indexed ZTB_PPDS_HISTORY source. Requires snapshot_id; fixes SAP client 500 and source object; supports exact order_no, material_no and raw category filters with bounded PIT/search_after pagination. Does not query live SAP or aggregate snapshot quantities.")
+        def _tool_ppds_history_analytics(
+            snapshot_id: str,
+            order_no: str | None = None,
+            material_no: str | None = None,
+            category: str | None = None,
+            size: int = 100,
+            sort_order: str = "asc",
+            cursor_json: str | None = None,
+        ) -> dict:
+            return _ppds_history_analytics(
+                snapshot_id=snapshot_id,
+                order_no=order_no,
+                material_no=material_no,
+                category=category,
+                size=size,
+                sort_order=sort_order,
+                cursor_json=cursor_json,
+            )
+
+    return ToolBundle(name="mining", description="Mining service — read-only index inventory, coverage, ES-based mined-data search, and snapshot-scoped PPDS history analytics.", tools=tools, register=register)

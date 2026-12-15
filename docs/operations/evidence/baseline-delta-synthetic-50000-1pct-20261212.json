@@ -1,0 +1,21 @@
+{
+  "profile": "SYNTHETIC_OFFLINE_ONLY",
+  "row_count": 50000,
+  "change_every_n_rows": 100,
+  "changed_rows": 500,
+  "unchanged_rows": 49500,
+  "baseline_generation_seconds": 0.669574,
+  "diff_generation_seconds": 0.841311,
+  "replay_seconds": 0.011289,
+  "baseline_json_bytes": 31844501,
+  "delta_json_bytes": 390901,
+  "patch_delta_json_bytes": 350401,
+  "patch_to_after_image_delta_ratio": 0.896393,
+  "hybrid_json_bytes": 32235402,
+  "two_full_snapshots_json_bytes": 63939002,
+  "comparison_note": "Both alternatives include equivalent per-row identity and provenance metadata; synthetic JSON bytes are not an Elasticsearch capacity forecast.",
+  "hybrid_to_two_full_snapshot_ratio": 0.504159,
+  "replay_matches_independent_current_snapshot": true,
+  "production_data_used": false,
+  "persistence_used": false
+}

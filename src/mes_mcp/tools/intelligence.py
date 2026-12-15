@@ -17,7 +17,7 @@ def build_intelligence_bundle() -> ToolBundle:
             name="mes_intelligence_report",
             namespace="mes_intelligence",
             description=(
-                "High-level MES Intelligence orchestration, six governed MES/MOM report families, and exact-entity "
+                "High-level MES Intelligence orchestration, governed MES/MOM report families including indexed PPDS history, and exact-entity "
                 "lookups for customer/internal barcode, Box, Pallet, Part, Line and Shift. Read-only; SAP evidence defaults to indexed Elasticsearch. Live S/4 is available only "
                 "through the fixed-purpose RESB reader on explicit per-report opt-in for exact SO-scoped Production Order "
                 "or Technical/Process reports; arbitrary live S/4 SQL is not exposed by this report."
@@ -30,9 +30,11 @@ def build_intelligence_bundle() -> ToolBundle:
         @server.tool(
             name="mes_intelligence_report",
             description=(
-                "Run the P7 MES Intelligence semantic workflow, one of six governed MES/MOM reports, or an exact-entity "
+                "Run the P7 MES Intelligence semantic workflow, a governed MES/MOM report, or an exact-entity "
                 "lookup. For a structured report, set report_kind to traceability, production_order, production_health, "
-                "efficiency_oee, technical_process, or continuous_improvement. For exact barcode/Box/Pallet/Part/Line/Shift "
+                "efficiency_oee, technical_process, continuous_improvement, or ppds_history. PPDS history reports require "
+                "an exact snapshot_id plus at least one exact order_no, material_no, or raw category filter. "
+                "For exact barcode/Box/Pallet/Part/Line/Shift "
                 "lookups, set entity_type and pass exact filters. All source calls are read-only. "
                 "For this governed report, "
                 "live_s4_enabled defaults false and must be set true only for an exact SO-scoped Production Order "
@@ -67,14 +69,17 @@ def build_intelligence_bundle() -> ToolBundle:
                     if value and key not in report_filters:
                         report_filters[key] = value
                 kind = ReportKind(report_kind)
-                knowledge = _mes_rag_search(
-                    f"{kind.value} {question} " + " ".join(f"{k} {v}" for k, v in report_filters.items()),
-                    limit=12,
-                )
-                knowledge_context = [
-                    {"source": item["source"], "section": item["section"], "score": item["score"], "text": item["text"]}
-                    for item in knowledge["results"]
-                ]
+                if kind == ReportKind.PPDS_HISTORY:
+                    knowledge_context = []
+                else:
+                    knowledge = _mes_rag_search(
+                        f"{kind.value} {question} " + " ".join(f"{k} {v}" for k, v in report_filters.items()),
+                        limit=12,
+                    )
+                    knowledge_context = [
+                        {"source": item["source"], "section": item["section"], "score": item["score"], "text": item["text"]}
+                        for item in knowledge["results"]
+                    ]
                 return MESMOMReportService().execute(
                     report_kind=kind,
                     objective=question,

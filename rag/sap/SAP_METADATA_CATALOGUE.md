@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_workbook_metadata_baseline
+event_date: "2026-10-30"
+---
+
 # SAP Metadata Catalogue — Shared Baseline
 
 **Catalogue version:** 1.0.0

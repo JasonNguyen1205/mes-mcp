@@ -323,10 +323,10 @@ class TestDomainBoundaryInvariants:
                 if isinstance(func, ast.Attribute) and func.attr == "tool":
                     for kw in node.keywords:
                         if kw.arg == "name" and isinstance(kw.value, ast.Constant):
-                            name_val = str(kw.value.value)
-                            # If this is in sap.py, it shouldn't register oracle_mes_* tools
-                            # (except the shared oracle_mes_read_only_query which lives here)
-                            pass  # read_only_query is allowed in sap.py
+                            tool_name = str(kw.value.value)
+                            # The shared read-only query is the only oracle_mes_* tool
+                            # permitted in the SAP tool module.
+                            assert not tool_name.startswith("oracle_mes_") or tool_name == "oracle_mes_read_only_query"
 
     def test_oracle_mes_does_not_register_sap_specific_tools(self):
         """oracle_mes.py must not register SAP-specific tool names directly."""

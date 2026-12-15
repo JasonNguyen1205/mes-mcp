@@ -1,3 +1,9 @@
+---
+is_current: false
+category: historical_sap_architecture_memory
+event_date: "2026-11-16"
+---
+
 # SAP S/4 via DB Link S4 — Historical Agent Memory
 
 **Status as of 2026-11-16:** The connection/probe details below are dated historical observations, not current connectivity status. The active application boundary is the unified MES MCP; there is no separate SAP MCP service. Current SAP business-row access is governed by the explicit SAP_OBJECTS/namespaced-object allowlist and the unified read-only query path. Verify current connectivity and scope before relying on any historical probe.
@@ -16,6 +22,8 @@ MV_PP_ORDER columns observed: AUFNR, OBJNR, AUART, ERDAT, DISPO, FEVOR, GAMNG, G
 MV_PP_STATUS_HISTORY columns: OBJNR, STAT, UDATE, UTIME, USNAM, INACT.
 These are local TRACE objects; their names do not prove the live SAP source table mapping.
 
+<!-- rag-status: current -->
+
 ## Agent guidance
 - Prefer local replicated/MV objects for routine MES reporting when freshness and refresh semantics are understood.
 - Treat SAP source queries as read-only and bound by approved object allowlists.
@@ -23,6 +31,8 @@ These are local TRACE objects; their names do not prove the live SAP source tabl
 - Before querying live SAP business tables, verify catalog discovery and exact schema/table identifiers; no SAPSR3 base table has been confirmed in this investigation.
 - Do not include credentials, connection strings or employee/user data in RAG.
 
+
+<!-- rag-status: historical -->
 
 ## 2026-10-04 SAP MCP verification update
 - Fresh local Oracle query `SELECT 1 FROM DUAL` succeeded; fresh `SELECT 1 FROM DUMMY@S4` succeeded with `REACHABLE=1` in approximately 12.6 seconds. This confirms the DB link probe, not broad SAP table visibility.
@@ -36,6 +46,8 @@ These are local TRACE objects; their names do not prove the live SAP source tabl
 - DDL metadata requests for `TRACE.MV_PP_ORDER` and `TRACE.MV_PURCHASE_ORDERS` reported `VALID`; both definitions reference remote objects through `@S4`. DDL validity does not establish current SAP reachability or local data freshness.
 
 ---
+
+<!-- rag-status: current -->
 
 ## 2026-10-16 HANA SDA Reference Integration
 
@@ -66,6 +78,8 @@ This section cross-references the new knowledge file:
 
 
 
+<!-- rag-status: historical -->
+
 ## 2026-10-17 SQL sample correction gate
 
 See `SAP_SQL_QUERY_CORRECTIONS.md` before copying generic SAP SQL examples. `VBEP.EDATU` is a sales schedule-line date, not production-order Basic Start Date. Admin Rule (2026-10-18): SO / MES `ORDER_NO` and SAP `AUFNR` are the same production-order identifier with formatting differences; no identity bridge is required. `TRACE.MV_PP_ORDER` is the confirmed source for production-order date milestones: `GSTRP`/`GLTRP` Basic Start/Finish and `GSTRS`/`GLTRS` Scheduled Start/Finish. Historical notes claiming a separate SO relationship is required are superseded for identity. `VBAK`/`VBAP`/`VBEP`/`VBFA`/`PRCD_ELEMENTS`/`PLAF`/`ACDOCA` remain metadata-discovery candidates based on the supplied reference, not live-verified facts or approved business-row SELECTs; use deterministic pagination and explicit validation/approval.
@@ -78,6 +92,8 @@ The SAP SQL Builder / metadata tools must never present caller-supplied columns 
 `SAP_S4_TABLE_FIELD_REFERENCE.md` records the user-provided table/field guide. The document is a reference hypothesis, not evidence that the remote object or each field is visible through the current Oracle DB Link. The metadata discovery set is separate from `SAP_OBJECTS` (business-row allowlist). `sap_object_columns` and `oracle_mes_schema` may inspect only named metadata candidates; the shared `oracle_mes_read_only_query` rejects SAPSR3 business-row sources outside the explicit business allowlist.
 
 The reference identifies `VBEP.EDATU` as a sales schedule-line delivery date (not production Basic Start Date), `AFKO.GSTRS`/`GLTRP` as planned production-order dates, `AFPO.KDAUF`/`KDPOS` as an MTO relationship candidate, `RESB.BDMNG` as component requirement quantity, `EKBE` as PO history, `MATDOC` as S/4 material document source, `MARD` as storage-location stock, `MARC` as plant-level material data, and `ACDOCA` as Universal Journal. Every field and join remains subject to live metadata and key/cardinality validation. Prefer `MATDOC` for S/4 material-document investigation. `MKPF`/`MSEG` are now metadata-only compatibility candidates, not approved business-row sources.
+
+<!-- rag-status: historical -->
 
 ## PPDS planning history source — 2026-11-30
 

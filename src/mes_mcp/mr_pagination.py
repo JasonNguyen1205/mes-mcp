@@ -7,26 +7,19 @@ SQL with bound predicates and deterministic ORDER BY matching the cursor keys.
 """
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import os
 import re
 import sqlite3
-from urllib.parse import urlparse
+import tempfile
 from collections.abc import Callable, Mapping, Sequence
 from functools import cmp_to_key
 from pathlib import Path
 from typing import Any
 
 from .pagination import KeysetCheckpoint, PaginationContractError
-from .query_timeout import (
-    DEFAULT_QUERY_TIMEOUT_MS,
-    MAX_SAP_DB_LINK_TIMEOUT_MS,
-    TRANSPORT_CLEANUP_MARGIN_SECONDS,
-    is_sap_s4_db_link_query,
-    validate_query_timeout_ms,
-)
+from .query_timeout import DEFAULT_QUERY_TIMEOUT_MS, MAX_SAP_DB_LINK_TIMEOUT_MS
 
 TOOL_NAME = "oracle_mes_read_only_query"
 MAX_PAGE_SIZE = 1000
@@ -75,7 +68,7 @@ def _decode_tool_result(value: Any) -> Mapping[str, Any]:
     raise PaginationContractError("unified MCP tool returned no decodable structured result")
 
 
-from .mining.local_cline_dispatch import AuthenticatedLocalClineBridgeCaller as LocalUnifiedMcpToolCaller
+from .mining.local_cline_dispatch import AuthenticatedLocalClineBridgeCaller as LocalUnifiedMcpToolCaller  # noqa: E402,F401
 
 
 class UnifiedMcpPageFetcher:
@@ -489,6 +482,81 @@ class DurablePaginationStore:
             "remaining_expired_complete_rows": remaining_rows,
         }
 
+    @staticmethod
+    def verify_backup(path: str | Path) -> dict[str, Any]:
+        """Verify a standalone SQLite backup without modifying the database."""
+        backup_path = Path(path).resolve(strict=True)
+        uri = f"{backup_path.as_uri()}?mode=ro"
+        with sqlite3.connect(uri, uri=True, timeout=10.0) as conn:
+            integrity = str(conn.execute("PRAGMA integrity_check").fetchone()[0])
+            if integrity != "ok":
+                raise PaginationContractError("SQLite backup integrity_check failed")
+            tables = {
+                row[0]
+                for row in conn.execute(
+                    "SELECT name FROM sqlite_master WHERE type = 'table'"
+                ).fetchall()
+            }
+            required = {"mr_checkpoints", "mr_page_rows"}
+            if not required.issubset(tables):
+                raise PaginationContractError("SQLite backup is missing required Material Readiness tables")
+            checkpoint_count = int(conn.execute("SELECT COUNT(*) FROM mr_checkpoints").fetchone()[0])
+            row_count = int(conn.execute("SELECT COUNT(*) FROM mr_page_rows").fetchone()[0])
+        return {
+            "path": str(backup_path),
+            "bytes": backup_path.stat().st_size,
+            "integrity_check": integrity,
+            "checkpoint_count": checkpoint_count,
+            "row_count": row_count,
+        }
+
+    def backup_to(self, destination: str | Path) -> dict[str, Any]:
+        """Create a consistent, owner-only SQLite backup without changing the source.
+
+        The backup is first written to a temporary file in the destination
+        directory, verified read-only, and then published with an atomic
+        no-overwrite hard link. Existing destinations are never replaced.
+        """
+        destination_path = Path(destination).expanduser()
+        destination_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        destination_parent = destination_path.parent.resolve(strict=True)
+        destination_path = destination_parent / destination_path.name
+        source_path = self.path.resolve(strict=True)
+        if destination_path == source_path:
+            raise ValueError("backup destination must differ from the source database")
+        if destination_path.exists() or destination_path.is_symlink():
+            raise FileExistsError(destination_path)
+
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{destination_path.name}.", suffix=".tmp", dir=destination_parent
+        )
+        temporary_path = Path(temporary_name)
+        try:
+            os.fchmod(descriptor, 0o600)
+            os.close(descriptor)
+            source_uri = f"{source_path.as_uri()}?mode=ro"
+            with sqlite3.connect(source_uri, uri=True, timeout=10.0) as source_conn:
+                with sqlite3.connect(temporary_path, timeout=10.0) as backup_conn:
+                    source_conn.backup(backup_conn, pages=256, sleep=0.05)
+                    backup_conn.commit()
+            verification = self.verify_backup(temporary_path)
+            with temporary_path.open("rb") as backup_file:
+                os.fsync(backup_file.fileno())
+            os.link(temporary_path, destination_path)
+            os.chmod(destination_path, 0o600)
+            directory_fd = os.open(destination_parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+            try:
+                os.fsync(directory_fd)
+            finally:
+                os.close(directory_fd)
+            verification["path"] = str(destination_path)
+            return verification
+        finally:
+            try:
+                temporary_path.unlink()
+            except FileNotFoundError:
+                pass
+
     def read_rows(self, scope_id: str) -> list[dict[str, Any]]:
         checkpoint = self.load_checkpoint(scope_id)
         if checkpoint is None:
@@ -606,13 +674,16 @@ def select_nearest_future_order_for_customer(
                     and row.get("basic_start_date_verified") is True)
         order_no, start_raw = str(row.get("order_no", "")).strip(), row.get("basic_start_date")
         if not verified or not order_no or not start_raw:
-            rejected += 1; continue
+            rejected += 1
+            continue
         try:
             start_date = date.fromisoformat(str(start_raw)[:10])
         except (TypeError, ValueError):
-            rejected += 1; continue
+            rejected += 1
+            continue
         if start_date <= today_value:
-            rejected += 1; continue
+            rejected += 1
+            continue
         eligible.append((start_date, order_no.lstrip("0") or "0", row))
 
     if not eligible:

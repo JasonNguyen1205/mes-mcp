@@ -5,7 +5,7 @@ import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 from mes_mcp.mr_pagination import (
     DurablePaginationStore,
@@ -17,7 +17,6 @@ from mes_mcp.mr_pagination import (
     PRODUCTION_PLAN_CURSOR_DIRECTIONS,
     PRODUCTION_PLAN_CURSOR_EXPRESSION,
     PRODUCTION_PLAN_NEED_DATE_EXPRESSION,
-    PRODUCTION_PLAN_QUERY_TEMPLATE,
     summarize_production_order_candidates,
     select_nearest_future_order_for_customer,
 )
@@ -482,8 +481,49 @@ class MaterialReadinessPaginationIntegrationTests(unittest.TestCase):
                 store.load_checkpoint(self.scope_id)
 
 
-if __name__ == "__main__":
-    unittest.main()
+    def test_sqlite_backup_is_consistent_owner_only_and_restorable(self):
+        with TemporaryDirectory() as tmp:
+            source_path = Path(tmp) / "active.sqlite3"
+            backup_path = Path(tmp) / "backup" / "mr.sqlite3"
+            store = DurablePaginationStore(source_path)
+            checkpoint = KeysetCheckpoint(
+                cursor_columns=("ID",),
+                scope_id=self.scope_id,
+                after_values=(2,),
+                pages_completed=1,
+                rows_seen=2,
+                scope_complete=True,
+            )
+            expected_rows = [{"ID": 1, "VALUE": "one"}, {"ID": 2, "VALUE": "two"}]
+            store.commit_page(expected_rows, checkpoint)
+
+            result = store.backup_to(backup_path)
+            self.assertEqual(result["integrity_check"], "ok")
+            self.assertEqual(result["checkpoint_count"], 1)
+            self.assertEqual(result["row_count"], 2)
+            self.assertEqual(backup_path.stat().st_mode & 0o777, 0o600)
+
+            verification = DurablePaginationStore.verify_backup(backup_path)
+            self.assertEqual(verification["row_count"], 2)
+            restored = DurablePaginationStore(backup_path)
+            self.assertEqual(restored.load_checkpoint(self.scope_id), checkpoint)
+            self.assertEqual(restored.read_rows(self.scope_id), expected_rows)
+            self.assertEqual(store.read_rows(self.scope_id), expected_rows)
+
+            with self.assertRaises(FileExistsError):
+                store.backup_to(backup_path)
+
+    def test_sqlite_backup_rejects_source_path_and_corrupt_backup(self):
+        with TemporaryDirectory() as tmp:
+            store = DurablePaginationStore(Path(tmp) / "active.sqlite3")
+            with self.assertRaisesRegex(ValueError, "differ"):
+                store.backup_to(store.path)
+            corrupt = Path(tmp) / "corrupt.sqlite3"
+            corrupt.write_bytes(b"not a sqlite database")
+            with self.assertRaises((sqlite3.DatabaseError, PaginationContractError)):
+                DurablePaginationStore.verify_backup(corrupt)
+
+
 
     def test_durable_store_accepts_null_cursor_rows_only_on_terminal_scope(self):
         with TemporaryDirectory() as tmp:
@@ -517,3 +557,6 @@ if __name__ == "__main__":
                 )
             self.assertEqual(store.count_rows(self.scope_id), 0)
             self.assertIsNone(store.load_checkpoint(self.scope_id))
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,10 +9,11 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import datetime, timezone
+import json
 from typing import Any
 
 from ..connectors import oracle_mes, sap_oracle
-from ..tools.mining import _sap_query_mined_data
+from ..tools.mining import _ppds_history_analytics, _sap_query_mined_data
 from .contracts import ReportEntityType, ReportKind, build_report_request
 from .execution import execute_report_chain
 
@@ -31,6 +32,7 @@ _OBJECTS: dict[str, tuple[str, ...]] = {
     "oracle_mes_so_wip_by_routing": ("TRACE.ROUTING", "TRACE.COUNT_BY_ORDER_NO_PRC"),
     "oracle_mes_so_quality_wip_material": ("TRACE.DATA_*", "TRACE.MATERIAL_TRANSFER", "TRACE.MATERIAL_TRANSFER_BB", "TRACE.ROUTING"),
     "sap_query_mined_data": ("ELASTICSEARCH:INDEXED_SAP_DATA",),
+    "ppds_history_analytics": ("ELASTICSEARCH:mining_ztb_ppds_history",),
     "sap_order_component_requirements": ("SAPSR3.RESB@S4", "TRACE.MV_PP_ORDER"),
     "oracle_mes_daily_production_report": ("TRACE.FINISHED_GOOD_PS", "TRACE.SEMI_GOOD_SMD", "TRACE.DATA_ATE"),
     "oracle_mes_line_output": ("LINECONTROL.V_LINE_OUTPUT",),
@@ -581,6 +583,152 @@ def _pallet_traceability_report_envelope(**kwargs: Any) -> dict[str, Any]:
     )
 
 
+def _ppds_history_analytics_envelope(
+    *,
+    snapshot_id: str,
+    order_no: str | None = None,
+    material_no: str | None = None,
+    category: str | None = None,
+    size: int = 1000,
+    max_pages: int = 20,
+) -> dict[str, Any]:
+    """Exhaust a bounded PPDS snapshot scope using the registered PIT cursor contract."""
+    if isinstance(max_pages, bool) or not isinstance(max_pages, int) or not 1 <= max_pages <= 20:
+        raise ValueError("max_pages must be between 1 and 20")
+    if isinstance(size, bool) or not isinstance(size, int) or not 1 <= size <= 1000:
+        raise ValueError("size must be between 1 and 1000")
+
+    hits: list[dict[str, Any]] = []
+    pages: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    cursor_json: str | None = None
+    seen_cursors: set[str] = set()
+    errors: list[str] = []
+    first_result: dict[str, Any] = {}
+    total_hits: int | None = None
+    total_relation: str | None = None
+    page_exhausted = False
+
+    for page_number in range(1, max_pages + 1):
+        result = _ppds_history_analytics(
+            snapshot_id=snapshot_id,
+            order_no=order_no,
+            material_no=material_no,
+            category=category,
+            size=size,
+            sort_order="asc",
+            cursor_json=cursor_json,
+        )
+        if not isinstance(result, dict):
+            errors.append("PPDS analytics returned a non-object response.")
+            break
+        if page_number == 1:
+            first_result = result
+            total_hits = result.get("total_hits") if isinstance(result.get("total_hits"), int) else None
+            total_relation = result.get("total_relation")
+        if result.get("status") != "OK":
+            errors.append(str(result.get("error") or result.get("status") or "PPDS_QUERY_ERROR"))
+            break
+
+        page_hits = result.get("hits")
+        if not isinstance(page_hits, list):
+            errors.append("PPDS analytics response did not contain a hits array.")
+            break
+        duplicate = False
+        for hit in page_hits:
+            if not isinstance(hit, dict):
+                errors.append("PPDS analytics returned a non-object hit.")
+                duplicate = True
+                break
+            doc_id = hit.get("_id")
+            if doc_id is not None:
+                normalized_id = str(doc_id)
+                if normalized_id in seen_ids:
+                    errors.append("Duplicate PPDS document _id detected across pages.")
+                    duplicate = True
+                    break
+                seen_ids.add(normalized_id)
+        if duplicate:
+            break
+        hits.extend(page_hits)
+
+        pagination = result.get("pagination") if isinstance(result.get("pagination"), dict) else {}
+        has_more = result.get("has_more")
+        if not isinstance(has_more, bool):
+            has_more = pagination.get("has_more")
+        if not isinstance(has_more, bool):
+            errors.append("PPDS analytics response omitted explicit has_more state.")
+            break
+        pages.append({
+            "page": page_number,
+            "hits_count": len(page_hits),
+            "has_more": has_more,
+            "cursor_used": cursor_json is not None,
+        })
+        if not has_more:
+            page_exhausted = True
+            break
+
+        next_cursor = result.get("next_cursor") or pagination.get("next_cursor")
+        if isinstance(next_cursor, str):
+            next_cursor_json = next_cursor
+            try:
+                parsed_cursor = json.loads(next_cursor_json)
+            except (TypeError, ValueError):
+                errors.append("PPDS continuation cursor is not valid JSON.")
+                break
+            if not isinstance(parsed_cursor, dict) or not parsed_cursor:
+                errors.append("PPDS continuation cursor must encode a non-empty object.")
+                break
+        elif isinstance(next_cursor, dict) and next_cursor:
+            next_cursor_json = json.dumps(next_cursor, separators=(",", ":"), sort_keys=True)
+        else:
+            errors.append("PPDS continuation required but next_cursor is missing.")
+            break
+        if next_cursor_json in seen_cursors or next_cursor_json == cursor_json:
+            errors.append("PPDS continuation cursor repeated and did not advance.")
+            break
+        seen_cursors.add(next_cursor_json)
+        cursor_json = next_cursor_json
+    else:
+        errors.append(f"Maximum PPDS page budget reached ({max_pages}).")
+
+    complete = page_exhausted and not errors
+    source = first_result.get("source", {}) if isinstance(first_result.get("source"), dict) else {}
+    scope = first_result.get("scope", {}) if isinstance(first_result.get("scope"), dict) else {}
+    response = {
+        "status": "OK" if not errors else ("ERROR" if not hits else "PARTIAL"),
+        "source": source,
+        "scope": scope,
+        "snapshot_id": snapshot_id,
+        "index_name": source.get("index") or first_result.get("index_name") or "mining_ztb_ppds_history",
+        "hits": hits,
+        "hits_count": len(hits),
+        "row_count": len(hits),
+        "total_hits": total_hits,
+        "total_relation": total_relation,
+        "page_count": len(pages),
+        "pages": pages,
+        "has_more": not complete,
+        "next_cursor": cursor_json if not complete else None,
+        "page_exhausted": complete,
+        "scope_complete": complete,
+        "empty_result_is_valid": complete and not hits,
+        "pagination_status": "EXHAUSTED" if complete else ("CONTINUATION_ERROR" if errors else "CONTINUATION_REQUIRED"),
+        "pagination_errors": errors,
+        "read_only": True,
+        "objects_queried": ["ELASTICSEARCH:mining_ztb_ppds_history"],
+        "source_profile": "INDEXED_SAP_ES",
+        "snapshot_semantics": "immutable indexed snapshot; not current live SAP state",
+    }
+    return _envelope(
+        "ppds_history_analytics",
+        response,
+        page_exhausted=complete,
+        scope_complete=complete,
+    )
+
+
 def build_report_tool_handlers() -> dict[str, Any]:
     """Return the report's explicitly approved MES/ES tool adapter map."""
     def wrap(name: str, fn):
@@ -619,6 +767,7 @@ def build_report_tool_handlers() -> dict[str, Any]:
         ),
         "oracle_mes_so_quality_wip_material": wrap("oracle_mes_so_quality_wip_material", oracle_mes.so_quality_wip_material),
         "sap_query_mined_data": wrap("sap_query_mined_data", _sap_query_mined_data),
+        "ppds_history_analytics": _ppds_history_analytics_envelope,
         "sap_order_component_requirements": _sap_order_components_envelope,
         "oracle_mes_daily_production_report": wrap("oracle_mes_daily_production_report", oracle_mes.daily_production_report),
         "oracle_mes_line_output": wrap("oracle_mes_line_output", oracle_mes.line_output),
@@ -654,11 +803,12 @@ _REPORT_ENTITY_TYPES = {
     ReportKind.EFFICIENCY_OEE: ReportEntityType.LINE,
     ReportKind.TECHNICAL_PROCESS: ReportEntityType.SO_ORDER,
     ReportKind.CONTINUOUS_IMPROVEMENT: ReportEntityType.PART_MATERIAL,
+    ReportKind.PPDS_HISTORY: ReportEntityType.PART_MATERIAL,
 }
 
 
 class MESMOMReportService:
-    """Build and execute one of the six governed MES/MOM report families."""
+    """Build and execute a governed MES/MOM report family."""
 
     def execute(
         self,

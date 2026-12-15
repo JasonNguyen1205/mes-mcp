@@ -1,3 +1,9 @@
+---
+is_current: true
+category: operational_answer_policy
+reviewed_at: "2026-12-14"
+---
+
 # Material Readiness — AnythingLLM Answer Playbook
 
 **Purpose:** Enable AnythingLLM to answer questions about production-order material readiness using the MES Intelligence MCP live evidence tools plus this document for semantics. This document is guidance, not live stock or production evidence.
@@ -91,6 +97,8 @@ For order-specific questions, return:
 
 Keep facts, inferences, and unknowns visibly separate. A current answer should cite the tool/source names and scope in plain language so the user can audit it.
 
+<!-- rag-status: historical -->
+
 ## 6. Known case checkpoint — SO 1029950 / product 20007574 / plant 6730
 
 As of 2026-10-20, the overall Material Readiness verdict remains **UNVERIFIED**. Do not promote it to READY or SHORTAGE based on the evidence below.
@@ -103,6 +111,8 @@ Verified exact-key EBAN diagnostic through the unified MES MCP:
 
 This confirms the PR rows are in the requested EBAN scope only. It does **not** prove production-order allocation, open PO quantity, receipt by need date, current eligible stock, quality release, or UOM coverage. The known component need date is 2026-10-24; these two PR delivery dates are later than that date, but a shortage verdict still requires complete component demand and all other eligible supply sources to be reconciled. Existing evidence also includes zero rows in specific stock scopes and historical GR/QM activity; those scopes are not proof of global absence or current availability.
 
+<!-- rag-status: current -->
+
 ## 7. Governance and query completeness
 
 - Production queries are read-only and must use the unified MES MCP tools. Do not use direct Oracle clients, SQL*Plus, SAP clients, generic SQL wrappers, or database shells.
@@ -111,6 +121,8 @@ This confirms the PR rows are in the requested EBAN scope only. It does **not** 
 - Preserve existing work and secrets. No production writes, view refreshes, configuration changes, service restarts, deployments, commits, or pushes are authorized by this knowledge document.
 - RAG documents are explanatory knowledge. Current order, procurement, inventory, material-document and quality facts must be fetched live through the approved MCP tools and attributed to their exact source scope.
 
+
+<!-- rag-status: historical -->
 
 ## Workflow correction — P1 step 5 (2026-10-26)
 P1 checkpoint step 5 is production-stage material issue and fulfillment (material issue → preparation/distribution/kanban → line fulfillment/MI or BB receipt as applicable), not EKBE PO history. This issue/fulfillment trace is deferred/incomplete. EKBE PO history is a separate SAP supply-side activity and must be tracked independently. Card 83835 remains open and Material Readiness remains `UNVERIFIED` until the remaining material identity, eligibility, quality-release, allocation and fulfillment gates are supported by approved evidence.
@@ -203,6 +215,8 @@ Canonical detailed evidence: rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28
 - SAP-to-ES mining was not verified active at the latest checkpoint: ES HTTP 200 but no mining* indices, and no separate miner process was visible. Discovery should read ES; missing/stale index data is a pipeline gap, not a business conclusion. Do not claim continuous mining is active or restart/enable services as part of knowledge sync.
 - Current Material Readiness remains UNVERIFIED. No READY_FOR_RELEASE or formal SHORTAGE verdict is justified until effective BOM, recursive material classification, UOM, eligible stock, GR/reversal/QM, allocation and need-date coverage are verified.
 
+<!-- rag-status: current -->
+
 ## 8. PPDS planning-history supplement — 2026-12-08
 
 `SAPSR3.ZTB_PPDS_HISTORY@S4` is an additional, direct-S/4 planning-history source for order-level context. Use the capture only with its exact client/order/date scope and timestamp. It supplements, but never replaces, the complete effectivity-aware BOM/STPO and live RESB component-demand denominator.
@@ -216,6 +230,8 @@ Canonical detailed evidence: rag/mes-anything/MR_CROSS_TOOL_LEARNINGS_2026-10-28
 - Keep `CATEGORY`, `CATEGORY_TYPE`, `TYPE`, `ORDTYPE`, `STATUS`, and `DELKZ` as unmapped source codes until approved domain-value semantics are established. `DD07T` domain-value text was not retrievable through the current SAP business-query allowlist; do not widen that allowlist or invent code meanings.
 - `IS_ISSUED`, `RELEASED`, `STARTED`, `PART_CONFIRMED`, and `FINAL_CONFIRMED` are PPDS planning/order flags, not proof of MES physical issue, warehouse pick, line receipt, MI/BB fulfillment or QM usage decision. Actual material-issued quantities continue to require approved `TRACE.MV_MATERIAL_ISSUE` / `TRACE.MV_MATERIAL_ISSUE_SMT` evidence as applicable.
 - Null `PEG_ORDNO`, `PEG_TEXT10`, or `SPERRGRUND` values do not prove there is no allocation or block reason elsewhere. PPDS alone does not establish order-to-PR/PO allocation, eligible stock, GR/reversal, QM release, UOM compatibility or need-date coverage.
+
+<!-- rag-status: historical -->
 
 ### 2026-12-08 capture evidence (descriptive, not a readiness verdict)
 
