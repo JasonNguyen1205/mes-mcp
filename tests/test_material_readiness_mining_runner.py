@@ -968,6 +968,51 @@ def test_build_report_uses_order_scoped_finished_good_identity():
     assert "20003377" not in report
 
 
+
+def test_pre_release_report_separates_post_release_execution_evidence():
+    assert "line-side staging/MI" not in runner.PRE_RELEASE_MISSING_GATES
+    assert runner.ORDER_ALLOCATION_MISSING_GATE == "order allocation"
+    assert "MES line-side staging/Kanban" in runner.POST_RELEASE_EXECUTION_SCOPE["items"]
+    assert "material issue (MI)" in runner.POST_RELEASE_EXECUTION_SCOPE["items"]
+
+    snapshot = {
+        "snapshot_id": "snapshot-scope-separation",
+        "order_no": "1031364",
+        "plant": "6730",
+        "client": "500",
+        "status": "COMPLETE_WITH_GAPS",
+        "read_only": True,
+        "inference": {
+            "readiness_verdict": "UNVERIFIED",
+            "inference_signal": "OPEN_DEMAND_WITHOUT_VERIFIED_SUPPLY_COVERAGE",
+            "missing_gates": ["current eligible stock", "order allocation"],
+            "post_release_execution_scope": runner.POST_RELEASE_EXECUTION_SCOPE,
+        },
+        "open_components": [{
+            "material_no": "000000000001823772",
+            "open_qty": 10,
+            "uom": "ST",
+            "mes_line_staging": {
+                "fg_fulfillment": {"matching_row_count": 0},
+                "mi_fulfillment": {"matching_row_count": 0},
+            },
+        }],
+        "streams": {
+            "MES_LINE_STAGING": {"status": "UNVERIFIED"},
+        },
+    }
+
+    report = runner.build_report(snapshot)
+
+    assert "- Pre-release missing evidence gates: current eligible stock, order allocation" in report
+    assert "Separate post-release execution/destination evidence" in report
+    assert "MES line-side staging/Kanban" in report
+    assert "material issue (MI)" in report
+    assert "MES line-staging evidence" not in report
+    assert "MES FG/MI staging match rows" not in report
+
+
+
 def test_build_report_includes_live_bom_change_and_status_validation():
     snapshot = {
         "snapshot_id": "snapshot-bom-validation",

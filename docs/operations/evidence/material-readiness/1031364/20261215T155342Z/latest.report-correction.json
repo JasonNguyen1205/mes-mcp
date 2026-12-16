@@ -1,0 +1,36 @@
+{
+  "correction_version": "2026-12-16-pre-release-post-release-scope-separation-v1",
+  "snapshot_id": "20261215T155342Z",
+  "source_json_path": "/tmp/mr-worker-e2e/new-runner/1031364/20261215T155342Z/latest.json",
+  "source_json_sha256": "85eadcedb427da5c24f38ec2663d519000d0e84b3007424bc093fae7d816c134",
+  "original_markdown_path": "/tmp/mr-worker-e2e/new-runner/1031364/20261215T155342Z/latest.md",
+  "original_markdown_sha256": "81db439f50435de0d4dfcadc9f00a85965bd3d49dccbe04637541ec34b20a754",
+  "preserved_original_markdown_path": "docs/operations/evidence/material-readiness/1031364/20261215T155342Z/latest.original.md.gz",
+  "corrected_markdown_path": "/tmp/mr-worker-e2e/new-runner/1031364/20261215T155342Z/latest.corrected.md",
+  "corrected_markdown_sha256": "a4d6af95237e5952f80460915c186c124ab2b8ea8fce5dee41d8e45a4657f12f",
+  "removed_pre_release_missing_gates": [
+    "line-side staging/MI"
+  ],
+  "corrected_pre_release_missing_gates": [
+    "current eligible stock",
+    "special stock/EWM and cross-plant transfer coverage",
+    "GR/reversal reconciliation",
+    "QM release",
+    "order allocation"
+  ],
+  "post_release_execution_scope": {
+    "status": "SEPARATE_POST_RELEASE_REPORT_REQUIRED",
+    "items": [
+      "MES line-side staging/Kanban",
+      "warehouse transfer/issue history",
+      "material issue (MI)",
+      "final destination receipt"
+    ],
+    "reason": "These are post-release execution/destination evidence and are not inputs to pre-release SAP Material Readiness."
+  },
+  "raw_snapshot_json_modified": false,
+  "original_latest_markdown_modified": false,
+  "generated_at_utc": "2026-12-16T03:00:28.223886+00:00",
+  "preserved_original_markdown_archive_sha256": "1ce627b3d5883e225b303e5f44308e3642842d25598eaf288da740f526d6ef41",
+  "preserved_original_markdown_archive_bytes": 3530
+}

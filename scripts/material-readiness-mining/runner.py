@@ -41,6 +41,26 @@ PAGE_SIZE = 500  # bounded MCP page; lower round-trip overhead while remaining b
 MAX_AUFK_ORDER_BINDS = 199  # bridge allows 200 total binds; MANDT consumes one.
 MARD_STOCK_FIELDS = ("LABST", "INSME", "SPEME", "UMLME", "EINME", "RETME")
 MCHB_STOCK_FIELDS = ("CLABS", "CINSM", "CSPEM", "CUMLM", "CEINM", "CRETM")
+PRE_RELEASE_MISSING_GATES = (
+    "current eligible stock",
+    "special stock/EWM and cross-plant transfer coverage",
+    "GR/reversal reconciliation",
+    "QM release",
+)
+ORDER_ALLOCATION_MISSING_GATE = "order allocation"
+POST_RELEASE_EXECUTION_SCOPE = {
+    "status": "SEPARATE_POST_RELEASE_REPORT_REQUIRED",
+    "items": (
+        "MES line-side staging/Kanban",
+        "warehouse transfer/issue history",
+        "material issue (MI)",
+        "final destination receipt",
+    ),
+    "reason": (
+        "These are post-release execution/destination evidence and are not inputs "
+        "to pre-release SAP Material Readiness."
+    ),
+}
 MATDOC_WINDOW_DAYS = 90
 MATDOC_LOOKBACK_DAYS = 365
 LITELLM_MCP_ENDPOINT = os.environ.get("LITELLM_MCP_URL", "http://127.0.0.1:4000/mcp")
@@ -2807,8 +2827,9 @@ async def collect_matdoc_windows(
 
 def build_report(snapshot: dict[str, Any]) -> str:
     summary = snapshot.get("inference", {})
+    post_release_scope = summary.get("post_release_execution_scope") or POST_RELEASE_EXECUTION_SCOPE
+    post_release_items = post_release_scope.get("items", POST_RELEASE_EXECUTION_SCOPE["items"])
     finished_good = snapshot.get("streams", {}).get("FINISHED_GOOD_MASTER", {})
-    staging = snapshot.get("streams", {}).get("MES_LINE_STAGING", {})
     finished_good_brief = {
         key: {"status": value.get("status"), "rows_returned": value.get("rows_returned", 0), "rows": value.get("rows", [])}
         for key, value in finished_good.items() if isinstance(value, dict)
@@ -2865,10 +2886,11 @@ def build_report(snapshot: dict[str, Any]) -> str:
         f"- SAP basic/scheduled dates: `{json.dumps(snapshot.get('order_dates', {}), sort_keys=True, default=str)}`",
         f"- MATDOC lookback days: {summary.get('matdoc_lookback_days', 'UNVERIFIED')}",
         f"- UOM consistency: {summary.get('uom_consistency_status', 'UNVERIFIED')}",
-        f"- MES line-staging evidence: {staging.get('status', 'UNVERIFIED')} / {staging.get('staging_status', 'UNVERIFIED')} (scope {staging.get('readiness_scope', 'UNVERIFIED')})",
         "",
         "## Evidence-based inference",
         f"- Signal: `{summary.get('inference_signal', 'UNVERIFIED')}`",
+        f"- Pre-release missing evidence gates: {', '.join(str(item) for item in summary.get('missing_gates', [])) or 'none recorded'}",
+        f"- Separate post-release execution/destination evidence: {', '.join(str(item) for item in post_release_items)}; not evaluated by this pre-release report.",
         f"- Local model synthesis: `{json.dumps(snapshot.get('model_inference', {}), sort_keys=True, default=str)}`",
         f"- Finished-good master checks: `{json.dumps(finished_good_brief, sort_keys=True, default=str)}`",
         f"- Finished-good master identity: material `{finished_good_material or 'UNVERIFIED'}` / plant `{finished_good_plant or 'UNVERIFIED'}`; MARA identity match `{mara_identity_status}`, MARC plant match `{marc_plant_status}` for client `{client}`.",
@@ -2932,10 +2954,7 @@ def build_report(snapshot: dict[str, Any]) -> str:
             f"procurement rows={component.get('procurement_rows', 0)} [{component.get('procurement_status', 'UNVERIFIED')}], "
             f"QM lots={component.get('qm_lots', 0)}; "
             f"base UOM={component.get('base_uom', 'UNVERIFIED')} [{component.get('uom_evidence_status', 'UNVERIFIED')}], "
-            f"global T006={component.get('global_unit_status', 'UNVERIFIED')}; "
-            f"MES FG/MI staging match rows="
-            f"{(component.get('mes_line_staging', {}).get('fg_fulfillment', {}) or {}).get('matching_row_count', 'UNVERIFIED')}/"
-            f"{(component.get('mes_line_staging', {}).get('mi_fulfillment', {}) or {}).get('matching_row_count', 'UNVERIFIED')}"
+            f"global T006={component.get('global_unit_status', 'UNVERIFIED')}"
         )
     lines += [
         "",
@@ -2943,7 +2962,7 @@ def build_report(snapshot: dict[str, Any]) -> str:
         "",
         "- This is evidence collection, not a release decision. `READY_FOR_RELEASE` and formal `SHORTAGE` are never emitted by this runner.",
         "- A zero-row result is scoped to the exact query and does not establish global absence or shortage.",
-        "- Reconcile receipt/reversal history, current eligible stock, QM release, allocation and line-side staging/MI before any readiness conclusion. UOM consistency is considered verified only when component/base units and 1:1 material-unit evidence match.",
+        "- Reconcile receipt/reversal history, current eligible stock, QM release and order allocation before any pre-release readiness conclusion. MES staging/Kanban, warehouse transfer/issue history, MI and final destination receipt belong to a separate post-release execution/destination report. UOM consistency is considered verified only when component/base units and 1:1 material-unit evidence match.",
         "- Raw ES documents carry `_snapshot_id` and `_index_scope_id`; filter with exact keyword subfields such as `_snapshot_id.keyword` to exclude stale rows not returned in this cycle.",
         "",
     ]
@@ -4153,12 +4172,7 @@ def main() -> int:
         uom_consistency_verified = uom_consistency_status == "VERIFIED_BASE_UNIT_MATCH"
         bom_gate = snapshot.get("streams", {}).get("BOM", {})
         bom_unresolved = list(bom_gate.get("unresolved_validation_gates", [])) if isinstance(bom_gate, dict) else []
-        missing_gates = [
-            "current eligible stock",
-            "special stock/EWM and cross-plant transfer coverage",
-            "GR/reversal reconciliation",
-            "QM release",
-        ]
+        missing_gates = list(PRE_RELEASE_MISSING_GATES)
         if not isinstance(bom_gate, dict) or not bom_gate.get("selection_complete"):
             missing_gates.append("BOM assignment and production version")
         if bom_unresolved:
@@ -4177,7 +4191,7 @@ def main() -> int:
             missing_gates.append("T460A/T460T special-procurement semantics")
         if open_by_key and not uom_consistency_verified:
             missing_gates.append("UOM conversion")
-        missing_gates.extend(["order allocation", "line-side staging/MI"])
+        missing_gates.append(ORDER_ALLOCATION_MISSING_GATE)
         snapshot["inference"] = {
             "readiness_verdict": "UNVERIFIED",
             "inference_signal": (
@@ -4221,6 +4235,7 @@ def main() -> int:
             "aufk_identity_verified": bool(snapshot.get("streams", {}).get("AUFK", {}).get("identity_verified")),
             "mv_pp_order_date_scope_complete": bool(snapshot.get("streams", {}).get("MV_PP_ORDER", {}).get("scope_complete")),
             "missing_gates": missing_gates,
+            "post_release_execution_scope": POST_RELEASE_EXECUTION_SCOPE,
         }
         snapshot["model_inference"] = run_local_model_inference(snapshot)
         snapshot["status"] = "PARTIAL" if snapshot["source_errors"] or snapshot["incomplete_streams"] else "COMPLETE_WITH_GAPS"

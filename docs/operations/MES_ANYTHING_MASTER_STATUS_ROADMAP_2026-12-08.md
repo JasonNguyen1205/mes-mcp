@@ -232,3 +232,45 @@ Order 1031364 foreground acceptance has 53 EKKO header scopes complete and conti
 ### 2026-12-16 00:30 +07 — MES Anything commit/push milestone
 
 MES Anything work committed and pushed to origin/master at 6eb797c23312c01c5c0f2d6b60b6501dee681472 (42 files; 14,015 insertions / 608 deletions). Post-push HEAD equals origin/master. Only superseded 14:05 and 14:15 RAG staging generations remain untracked and preserved locally; they were not deleted or included.
+
+### 2026-12-16 00:34 +07 — Three-repository synchronization
+
+- local-cline-mcp pushed at 0f1de13e246a62d48aa6b1106267dfd6f484f926; mes-anything pushed at 6eb797c23312c01c5c0f2d6b60b6501dee681472; mes-mcp pushed at d5054ae82da46ae097768dfdc9c595b19d475b0f. Each remote ref matches local HEAD.
+- Regression: Local Cline 223 passed; MES Anything 64 passed + 6 subtests; MES-MCP focused 293 passed + 1 skipped. Ruff/compile/diff checks passed.
+- Material Readiness run continues: all seven EBAN scopes / 266,818 rows complete; EKKO 100, EKPO 114, EKET 107, EKES 107, EKBE 106 scopes complete at latest sample; no errors/retries. Final report still pending.
+- P1 hourly evidence remains unstaged and the seven-day collection window remains incomplete. RAG upload-only restore remains deferred until the active MR run completes.
+
+### 2026-12-16 00:35 +07 — EKKO header scopes complete
+
+Order 1031364 has 103 EKKO header scopes complete. Associated detail scopes continue (EKPO 117, EKET 110, EKES 110, EKBE 109 complete at latest sample), with zero source errors/retries. Overall runner remains active; final report and ES reconciliation are pending.
+
+### 2026-12-16 00:37 +07 — SAP PO scope continuation
+
+The 1031364 foreground runner resumed after a transient journal commit wait. EKKO is now 109/109 complete; EKPO 120, EKET 112, EKES 112 and EKBE 112 scopes complete at latest sample. No errors or retries; final report/reconciliation still pending.
+
+## 2026-12-16 09:36 +07 — Material Readiness acceptance terminal verification
+
+- Foreground acceptance for order 1031364 / client 500 / plant 6730 / snapshot 20261215T155342Z finished at 01:15:07 +07. Runner PID 2298328 absent; no MR runner/queue-runner process remains. Final JSON/Markdown reports exist; status COMPLETE_WITH_GAPS, read-only, source_errors empty, incomplete_streams empty.
+- All seven EBAN scopes complete: 538 pages / 266,818 rows. PO scopes complete: EKKO 207, EKPO 225, EKET 218, EKES 218, EKBE 218. Order identity, AFKO/AFPO/MV_PP_ORDER reconciliation, effective BOM selection (12 STAS nodes / 12 STPO items), and base-UOM match are verified.
+- SQLite/ES reconciliation PASS: isolated SQLite integrity_check=ok; 1,798 complete checkpoints, 2,336 pages, 277,903 rows. ES snapshot scope-status has 1,798 docs (1,591 completed with rows / 207 completed empty), 2,336 pages and 277,903 rows. Snapshot-specific key index counts match the final report.
+- Readiness remains UNVERIFIED / HIGH follow-up: 7 open reservation items, 7 components, 5,403 ST. Missing current eligible stock, special stock/EWM/cross-plant transfer coverage, GR/reversal reconciliation, QM release, order allocation, and line-side staging/MI. No formal shortage or release conclusion.
+- Gate refresh: 1 PASS (bounded foreground scope); 2 PARTIAL (DD03L field/key evidence incomplete); 3 PASS; 4 PASS (isolated store integrity/parity); 5 PASS; 6 BLOCKED for scheduled activation (TimeoutStartSec=3600 vs ~2h21m run); 7 PASS; 8 PASS; 9 PASS for foreground no-overlap; 10 PASS for foreground isolation but activation NO-GO; 11 PASS at focused regression scope.
+- Correct user units mes-mcp-material-readiness-mining.service and mes-mcp-material-readiness-mining.timer remain disabled/inactive. P1 has 110 samples, below the 168-sample/seven-day minimum. No service/timer change, SAP write, production mutation or RAG publication.
+
+## 2026-12-16 09:57 +07 — Live business-gate discovery
+
+- Current MARD/MCHB classic stock evidence for the seven open components is zero across queried categories at plant 6730; MARD across plants 1020 and 6730 is also zero. MARC stock-in-transit/transfer fields TRAME and UMLMC are zero. MSKU/MSLB have no rows at plant 6730. This does not prove no total supply: EWM and MSKA/MSPR/MKOL special-stock categories remain unverified.
+- EKKN and EBKN exact AUFNR 000001031364 queries returned no order-specific account assignments. Candidate POs remain material-matched but are not explicitly allocated to the order in available evidence.
+- EWM DDIC keys verified; TMAPSTLOC has 17 mappings for 10 storage locations, all LGNUM 6730 but multiple LOGSYS values. T000 validation is currently blocked by the generic business-query allowlist, so no AQUA query was run and EWM stock remains UNVERIFIED.
+- QM QAVE configuration indicates AUTO = Auto UD (SKIPLOT), AC10 = Released; selected set ZIQC-010 and follow-up P_EWM_A are configured for valuation A/EWM follow-up. Current QALS-QAVE join timed out at 30 seconds and JEST/JCDS business rows are not allowlisted; current QM release remains UNVERIFIED.
+- DDIC keys verified for MSKU/MSLB/EKKN/EBKN/QALS/QAVE/QAMB/MATDOC and key EWM tables. MATDOC runner uses full DDIC key MANDT+KEY1..KEY6.
+- Report contract defect: line-side staging/MI is currently treated as a pre-release missing gate, but the Material Readiness skill defines it as a separate post-release execution/destination contract. Fix runner/report/tests and create a corrected derived report without changing the immutable raw snapshot.
+- Host I/O pressure is elevated; pause further heavy live SAP/ES reads until recovery.
+
+## 2026-12-16 10:02 +07 — Report contract correction
+
+- Fixed runner/report semantics: line-side staging/MI, warehouse transfer/issue history and final destination receipt are separate post-release execution/destination evidence, not pre-release SAP Material Readiness gates.
+- Pre-release missing gates now contain current eligible stock, special stock/EWM and cross-plant transfer coverage, GR/reversal reconciliation, QM release and order allocation.
+- Added regression coverage. Runner tests 97 passed; combined MES-MCP focused suite 294 passed / 1 skipped; Ruff, compileall and diff checks pass.
+- Generated corrected derived report latest.corrected.md plus correction metadata. Exact original latest.md is preserved in repository as docs/operations/evidence/material-readiness/1031364/20261215T155342Z/latest.original.md.gz; decompressed SHA-256 matches the source. Raw latest.json and original latest.md were not modified. No SAP/Oracle write or production mutation.
+- P1 evidence 111 samples, below 168/7-day minimum; collector timer remains active.
