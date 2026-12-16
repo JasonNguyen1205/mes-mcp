@@ -274,3 +274,10 @@ The 1031364 foreground runner resumed after a transient journal commit wait. EKK
 - Added regression coverage. Runner tests 97 passed; combined MES-MCP focused suite 294 passed / 1 skipped; Ruff, compileall and diff checks pass.
 - Generated corrected derived report latest.corrected.md plus correction metadata. Exact original latest.md is preserved in repository as docs/operations/evidence/material-readiness/1031364/20261215T155342Z/latest.original.md.gz; decompressed SHA-256 matches the source. Raw latest.json and original latest.md were not modified. No SAP/Oracle write or production mutation.
 - P1 evidence 111 samples, below 168/7-day minimum; collector timer remains active.
+
+## 2026-12-16 10:03 +07 — Report correction synchronization
+
+- MES-MCP report-contract correction and durable evidence committed/pushed at 694faf8d; MES-Anything 11-gate audit committed/pushed at 5b64f92; Local Cline MCP remains at 0f1de13. All three local HEADs match origin refs.
+- Focused regression 294 passed / 1 skipped; Ruff, compileall and diff checks PASS.
+- MES-MCP only has the P1 hourly evidence JSONL modified; MES-Anything retains two superseded RAG staging generations as untracked and preserved; Local Cline worktree clean.
+- Material Readiness remains UNVERIFIED pending current eligible stock/EWM, GR/reversal, QM release and order allocation evidence. Scheduled worker remains disabled/inactive.

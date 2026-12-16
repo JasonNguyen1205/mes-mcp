@@ -3989,3 +3989,13 @@ Read-only git status and git diff --check across all three repositories; all dif
 - Report artifact hashes: source JSON 85eadcedb427da5c24f38ec2663d519000d0e84b3007424bc093fae7d816c134; original Markdown 81db439f50435de0d4dfcadc9f00a85965bd3d49dccbe04637541ec34b20a754; corrected Markdown a4d6af95237e5952f80460915c186c124ab2b8ea8fce5dee41d8e45a4657f12f. All three derived Markdown/JSON correction artifacts are mode 0600.
 - P1 collector has 111 samples, latest 2026-12-16 10:00:27 +07; seven-day/168-sample minimum remains unmet. Timer is active; next scheduled run 11:03:29 +07.
 - No SAP/Oracle write, production mutation, service restart, worker/timer activation, raw snapshot rewrite, ES deletion or RAG publication. Branch main remains aligned with origin/main. Source/test changes and checkpoints are modified but not committed yet; P1 JSONL remains intentionally uncommitted.
+
+## 2026-12-16 10:03 +07 — Commit and remote synchronization verified
+
+- MES-MCP report-contract fix, tests, checkpoint and durable report evidence committed and pushed: 694faf8d (fix(material-readiness): separate post-release execution evidence). Local HEAD equals origin/main.
+- MES-Anything 11-gate audit addendum committed and pushed: 5b64f92 (docs(material-readiness): record live stock and QM evidence gaps). Local HEAD equals origin/master.
+- Local Cline MCP remains at 0f1de13, with HEAD equal to origin/master.
+- Final regression evidence remains 294 passed / 1 skipped; Ruff, compileall and git diff checks PASS.
+- Worktree exceptions are intentional: MES-MCP only has the hourly P1 evidence JSONL modified (111 samples; seven-day window incomplete); MES-Anything retains two untracked, superseded RAG staging generations from 14:05 and 14:15, preserved and excluded from commits; Local Cline worktree is clean.
+- Corrected report evidence is now durable in MES-MCP under docs/operations/evidence/material-readiness/1031364/20261215T155342Z/: latest.corrected.md, latest.original.md.gz and latest.report-correction.json. The compressed original decompresses to the recorded original Markdown SHA-256; raw 240 MB latest.json remains outside Git and unchanged.
+- MR runner has exited; no runner/queue-runner process. Correct user MR service and timer remain disabled/inactive. No service restart, SAP/Oracle write, production mutation or worker activation.

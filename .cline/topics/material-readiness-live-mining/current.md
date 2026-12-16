@@ -391,3 +391,10 @@ The ten-order ZP01 live validation is summarized in `outputs/mes-learning/MATERI
 - Current pre-release missing gates remain current eligible stock, special stock/EWM and cross-plant transfer coverage, GR/reversal reconciliation, QM release and order allocation.
 - Runner report tests 97 passed; combined focused MES-MCP regression 294 passed / 1 skipped; Ruff, compileall and diff checks pass.
 - P1 evidence 111 samples; seven-day/168-sample threshold not met. Collector timer active; next 11:03:29 +07.
+
+## 2026-12-16 10:03 +07 — Commit synchronization
+
+- MES-MCP report-contract fix and durable corrected-report evidence pushed at 694faf8d; MES-Anything 11-gate audit pushed at 5b64f92; Local Cline remains pushed at 0f1de13. All local HEADs match their origin refs.
+- Combined focused regression 294 passed / 1 skipped; Ruff, compileall and diff checks PASS.
+- MES-MCP only has the P1 JSONL modified (111 samples, seven-day minimum not reached); MES-Anything has only two preserved untracked superseded RAG staging generations; Local Cline is clean.
+- MR runner exited; worker service/timer remain disabled/inactive.
